@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getQuotes, createQuote } from "@/lib/actions/quote-actions";
+import { getQuotes, createQuote } from "@/backend/actions/quote-actions";
 import { QuoteStatus } from "@/generated/prisma";
 
 export async function GET(request: NextRequest) {

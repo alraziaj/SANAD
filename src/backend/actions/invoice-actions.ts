@@ -1,8 +1,8 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
-import { invoiceSchema } from "@/lib/validations/invoice";
-import { requireSession } from "@/lib/auth-utils";
+import { prisma } from "@/backend/prisma";
+import { invoiceSchema } from "@/frontend/validations/invoice";
+import { requireSession } from "@/backend/auth-utils";
 import { generateNumber } from "./numbering";
 import { InvoiceStatus } from "@/generated/prisma";
 

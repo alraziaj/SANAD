@@ -1,8 +1,8 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
-import { quoteSchema } from "@/lib/validations/quote";
-import { requireSession } from "@/lib/auth-utils";
+import { prisma } from "@/backend/prisma";
+import { quoteSchema } from "@/frontend/validations/quote";
+import { requireSession } from "@/backend/auth-utils";
 import { generateNumber } from "./numbering";
 import { QuoteStatus, InvoiceStatus } from "@/generated/prisma";
 

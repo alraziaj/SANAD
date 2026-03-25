@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getShipments, createShipment } from "@/lib/actions/shipment-actions";
+import { getShipments, createShipment } from "@/backend/actions/shipment-actions";
 import { ShipmentStatus } from "@/generated/prisma";
 
 export async function GET(request: NextRequest) {

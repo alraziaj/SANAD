@@ -1,8 +1,8 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
-import { shipmentSchema, statusUpdateSchema } from "@/lib/validations/shipment";
-import { requireSession } from "@/lib/auth-utils";
+import { prisma } from "@/backend/prisma";
+import { shipmentSchema, statusUpdateSchema } from "@/frontend/validations/shipment";
+import { requireSession } from "@/backend/auth-utils";
 import { generateNumber } from "./numbering";
 import { ShipmentStatus } from "@/generated/prisma";
 

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getClient, updateClient, deleteClient } from "@/lib/actions/client-actions";
+import { getClient, updateClient, deleteClient } from "@/backend/actions/client-actions";
 
 type Params = { params: Promise<{ id: string }> };
 

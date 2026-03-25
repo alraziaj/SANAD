@@ -17,11 +17,11 @@ export type {
   ShipmentStatus,
 } from "@/generated/prisma";
 
-export type { ClientFormData } from "@/lib/validations/client";
-export type { InvoiceFormData, InvoiceItemFormData } from "@/lib/validations/invoice";
-export type { QuoteFormData, QuoteItemFormData } from "@/lib/validations/quote";
-export type { ShipmentFormData, StatusUpdateFormData } from "@/lib/validations/shipment";
-export type { SettingsFormData } from "@/lib/validations/settings";
+export type { ClientFormData } from "@/frontend/validations/client";
+export type { InvoiceFormData, InvoiceItemFormData } from "@/frontend/validations/invoice";
+export type { QuoteFormData, QuoteItemFormData } from "@/frontend/validations/quote";
+export type { ShipmentFormData, StatusUpdateFormData } from "@/frontend/validations/shipment";
+export type { SettingsFormData } from "@/frontend/validations/settings";
 
 // API response types
 export type ApiResponse<T = unknown> = {

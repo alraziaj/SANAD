@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { recordPayment } from "@/lib/actions/invoice-actions";
+import { recordPayment } from "@/backend/actions/invoice-actions";
 
 type Params = { params: Promise<{ id: string }> };
 

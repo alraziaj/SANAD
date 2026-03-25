@@ -1,7 +1,7 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
-import { requireSession } from "@/lib/auth-utils";
+import { prisma } from "@/backend/prisma";
+import { requireSession } from "@/backend/auth-utils";
 import { InvoiceStatus, ShipmentStatus } from "@/generated/prisma";
 import type { DashboardStats, RecentActivityItem, ChartDataPoint } from "@/types";
 

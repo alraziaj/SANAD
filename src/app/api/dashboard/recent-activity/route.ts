@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getRecentActivity } from "@/lib/actions/dashboard-actions";
+import { getRecentActivity } from "@/backend/actions/dashboard-actions";
 
 export async function GET() {
   try {

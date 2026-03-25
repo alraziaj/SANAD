@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSettings, updateSettings } from "@/lib/actions/settings-actions";
+import { getSettings, updateSettings } from "@/backend/actions/settings-actions";
 
 export async function GET() {
   try {

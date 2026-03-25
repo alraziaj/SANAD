@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getQuote, updateQuote, deleteQuote } from "@/lib/actions/quote-actions";
+import { getQuote, updateQuote, deleteQuote } from "@/backend/actions/quote-actions";
 
 type Params = { params: Promise<{ id: string }> };
 

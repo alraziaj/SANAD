@@ -1,8 +1,8 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
-import { settingsSchema } from "@/lib/validations/settings";
-import { requireSession } from "@/lib/auth-utils";
+import { prisma } from "@/backend/prisma";
+import { settingsSchema } from "@/frontend/validations/settings";
+import { requireSession } from "@/backend/auth-utils";
 
 export async function getSettings() {
   await requireSession();

@@ -1,8 +1,8 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
-import { clientSchema } from "@/lib/validations/client";
-import { requireSession } from "@/lib/auth-utils";
+import { prisma } from "@/backend/prisma";
+import { clientSchema } from "@/frontend/validations/client";
+import { requireSession } from "@/backend/auth-utils";
 
 export async function getClients(params?: {
   search?: string;

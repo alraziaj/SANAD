@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getShipment, updateShipment, deleteShipment } from "@/lib/actions/shipment-actions";
+import { getShipment, updateShipment, deleteShipment } from "@/backend/actions/shipment-actions";
 
 type Params = { params: Promise<{ id: string }> };
 

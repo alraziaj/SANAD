@@ -1,6 +1,6 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/backend/prisma";
 
 type NumberType = "invoice" | "quote" | "shipment";
 

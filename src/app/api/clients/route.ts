@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getClients, createClient } from "@/lib/actions/client-actions";
+import { getClients, createClient } from "@/backend/actions/client-actions";
 
 export async function GET(request: NextRequest) {
   try {

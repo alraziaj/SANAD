@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { requireSession } from "@/lib/auth-utils";
+import { prisma } from "@/backend/prisma";
+import { requireSession } from "@/backend/auth-utils";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { InvoicePdfTemplate } from "@/lib/pdf/invoice-template";
+import { InvoicePdfTemplate } from "@/backend/pdf/invoice-template";
 import React from "react";
 
 type Params = { params: Promise<{ id: string }> };

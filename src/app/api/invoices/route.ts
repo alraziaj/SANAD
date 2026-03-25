@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getInvoices, createInvoice } from "@/lib/actions/invoice-actions";
+import { getInvoices, createInvoice } from "@/backend/actions/invoice-actions";
 import { InvoiceStatus } from "@/generated/prisma";
 
 export async function GET(request: NextRequest) {

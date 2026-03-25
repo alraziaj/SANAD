@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { addStatusUpdate } from "@/lib/actions/shipment-actions";
+import { addStatusUpdate } from "@/backend/actions/shipment-actions";
 
 type Params = { params: Promise<{ id: string }> };
 
