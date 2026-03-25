@@ -1,0 +1,131 @@
+"use server";
+
+import { prisma } from "@/lib/prisma";
+import { clientSchema } from "@/lib/validations/client";
+import { requireSession } from "@/lib/auth-utils";
+
+export async function getClients(params?: {
+  search?: string;
+  page?: number;
+  limit?: number;
+}) {
+  await requireSession();
+
+  const page = params?.page || 1;
+  const limit = params?.limit || 10;
+  const skip = (page - 1) * limit;
+
+  const where = params?.search
+    ? {
+        OR: [
+          { name: { contains: params.search, mode: "insensitive" as const } },
+          { company: { contains: params.search, mode: "insensitive" as const } },
+        ],
+      }
+    : {};
+
+  const [clients, total] = await Promise.all([
+    prisma.client.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip,
+      take: limit,
+    }),
+    prisma.client.count({ where }),
+  ]);
+
+  return {
+    success: true as const,
+    data: {
+      data: clients,
+      total,
+      pages: Math.ceil(total / limit),
+      page,
+    },
+  };
+}
+
+export async function getClient(id: string) {
+  await requireSession();
+
+  const client = await prisma.client.findUnique({
+    where: { id },
+    include: {
+      _count: {
+        select: {
+          invoices: true,
+          quotes: true,
+          shipments: true,
+        },
+      },
+    },
+  });
+
+  if (!client) {
+    return { success: false as const, error: "Client not found" };
+  }
+
+  return { success: true as const, data: client };
+}
+
+export async function createClient(data: unknown) {
+  await requireSession();
+
+  const parsed = clientSchema.safeParse(data);
+  if (!parsed.success) {
+    return { success: false as const, error: parsed.error.errors[0].message };
+  }
+
+  const client = await prisma.client.create({
+    data: parsed.data,
+  });
+
+  return { success: true as const, data: client };
+}
+
+export async function updateClient(id: string, data: unknown) {
+  await requireSession();
+
+  const parsed = clientSchema.partial().safeParse(data);
+  if (!parsed.success) {
+    return { success: false as const, error: parsed.error.errors[0].message };
+  }
+
+  const client = await prisma.client.update({
+    where: { id },
+    data: parsed.data,
+  });
+
+  return { success: true as const, data: client };
+}
+
+export async function deleteClient(id: string) {
+  await requireSession();
+
+  const related = await prisma.client.findUnique({
+    where: { id },
+    include: {
+      _count: {
+        select: { invoices: true, quotes: true, shipments: true },
+      },
+    },
+  });
+
+  if (!related) {
+    return { success: false as const, error: "Client not found" };
+  }
+
+  const totalRelated =
+    related._count.invoices + related._count.quotes + related._count.shipments;
+
+  if (totalRelated > 0) {
+    return {
+      success: false as const,
+      error: `Cannot delete client with ${totalRelated} related records. Delete related invoices, quotes, and shipments first.`,
+    };
+  }
+
+  await prisma.client.delete({ where: { id } });
+
+  return { success: true as const, data: { deleted: true } };
+}

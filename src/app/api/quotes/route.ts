@@ -1,0 +1,34 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getQuotes, createQuote } from "@/lib/actions/quote-actions";
+import { QuoteStatus } from "@/generated/prisma";
+
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const result = await getQuotes({
+      status: (searchParams.get("status") as QuoteStatus) || undefined,
+      clientId: searchParams.get("clientId") || undefined,
+      page: Number(searchParams.get("page")) || 1,
+      limit: Number(searchParams.get("limit")) || 10,
+    });
+    return NextResponse.json(result);
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, error: error instanceof Error ? error.message : "Internal server error" },
+      { status: error instanceof Error && error.message === "Unauthorized" ? 401 : 500 }
+    );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const result = await createQuote(body);
+    return NextResponse.json(result, { status: result.success ? 201 : 400 });
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, error: error instanceof Error ? error.message : "Internal server error" },
+      { status: error instanceof Error && error.message === "Unauthorized" ? 401 : 500 }
+    );
+  }
+}
