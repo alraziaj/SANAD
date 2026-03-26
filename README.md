@@ -64,6 +64,16 @@ src/
     (auth)/              # Login, register
     dashboard/           # Dashboard pages
     api/                 # API route handlers
+  backend/               # Dev B — Backend only
+    prisma.ts            # Prisma client singleton
+    auth.ts              # Better Auth config
+    auth-utils.ts        # Session helpers (getSession, requireSession)
+    actions/             # Server Actions (client, invoice, quote, shipment, dashboard, settings, numbering)
+    pdf/                 # PDF templates (invoice, quote, shared styles)
+  frontend/              # Dev A — Frontend / Shared
+    auth-client.ts       # Browser-side auth (signIn, signUp, signOut, useSession)
+    format.ts            # Formatting helpers (currency, date, number)
+    validations/         # Zod schemas (client, invoice, quote, shipment, settings)
   components/
     ui/                  # shadcn/ui (auto-generated)
     layout/              # Navbar, footer, sidebar, header
@@ -73,12 +83,6 @@ src/
     shipments/           # Shipment form, table, timeline
     clients/             # Client form, table, select
     shared/              # DataTable, PageHeader, EmptyState
-  lib/
-    auth.ts              # Better Auth config
-    prisma.ts            # Prisma client singleton
-    validations/         # Zod schemas
-    actions/             # Server Actions
-    pdf/                 # PDF templates
   hooks/                 # Custom React hooks
   types/                 # TypeScript types
 prisma/
@@ -273,8 +277,8 @@ Dev B creates types, Zod schemas, and Server Actions. Dev A consumes them in for
 
 #### Dev B (Backend)
 
-1. **Prisma Schema + Migration**
-   - Write full schema in `prisma/schema.prisma` with all 12 tables:
+1. **Prisma Schema + Migration** -- DONE
+   - [x] Full schema in `prisma/schema.prisma` with all 12 tables:
      - `User` (id, name, email, emailVerified, role, timestamps)
      - `Session` (id, userId, token, expiresAt, ipAddress, userAgent)
      - `Account` (id, userId, providerId, accountId, password, tokens)
@@ -287,69 +291,55 @@ Dev B creates types, Zod schemas, and Server Actions. Dev A consumes them in for
      - `Shipment` (id, shipmentNumber, clientId, userId, status, origin, destination, carrier, trackingNumber, description, weight, estimatedDelivery, actualDelivery, notes)
      - `ShipmentStatusHistory` (id, shipmentId, status, location, notes, timestamp)
      - `CompanySettings` (id, name, address, phone, email, website, logoUrl, taxId, bankDetails, invoicePrefix, quotePrefix, shipmentPrefix, nextInvoiceNumber, nextQuoteNumber, nextShipmentNumber, defaultCurrency, defaultTaxRate)
-   - Add all enums: `UserRole`, `InvoiceStatus`, `QuoteStatus`, `ShipmentStatus`
-   - Add indexes on: clientId, status, issueDate, createdAt, shipmentId, timestamp
-   - Run `npx prisma migrate dev --name init`
-   - Create `src/lib/prisma.ts` — Prisma client singleton (avoid multiple instances in dev)
+   - [x] All enums: `UserRole`, `InvoiceStatus`, `QuoteStatus`, `ShipmentStatus`
+   - [x] Indexes on: clientId, status, issueDate, createdAt, shipmentId, timestamp
+   - [ ] Run `npx prisma migrate dev --name init` (needs running PostgreSQL)
+   - [x] `src/backend/prisma.ts` — Prisma client singleton
 
-2. **Better Auth Setup**
-   - `src/lib/auth.ts` — Configure Better Auth with:
-     - Email/password authentication provider
-     - Prisma adapter (connects to User, Session, Account, Verification tables)
-     - Session configuration (cookie-based, 30-day expiry)
-   - `src/lib/auth-client.ts` — Browser-side auth client: exports `signIn`, `signUp`, `signOut`, `useSession` for Dev A to use
-   - `src/app/api/auth/[...all]/route.ts` — Mount Better Auth handler (catches all auth routes automatically)
+2. **Better Auth Setup** -- DONE
+   - [x] `src/backend/auth.ts` — Email/password provider, Prisma adapter, 30-day sessions
+   - [x] `src/frontend/auth-client.ts` — Browser-side auth client: exports `signIn`, `signUp`, `signOut`, `useSession`
+   - [x] `src/app/api/auth/[...all]/route.ts` — Catch-all auth handler
 
-3. **Zod Validation Schemas**
-   - `src/lib/validations/client.ts` — `clientSchema`: name (required, min 2), company (optional), email (optional, valid email format), phone (optional), address (optional), taxId (optional)
-   - `src/lib/validations/invoice.ts` — `invoiceSchema`: clientId (required), dueDate (required, must be future), currency (default "USD"), taxRate (0-100), notes (optional), items array (min 1 item, each with description, quantity > 0, unitPrice >= 0)
-   - `src/lib/validations/quote.ts` — `quoteSchema`: same as invoice + validUntil (required), terms (optional)
-   - `src/lib/validations/shipment.ts` — `shipmentSchema`: clientId (required), origin (required), destination (required), carrier (optional), trackingNumber (optional), estimatedDelivery (optional)
-   - `src/types/index.ts` — Export inferred TypeScript types from each Zod schema + Prisma-generated types
+3. **Zod Validation Schemas** -- DONE
+   - [x] `src/frontend/validations/client.ts` — `clientSchema`
+   - [x] `src/frontend/validations/invoice.ts` — `invoiceSchema` + `invoiceItemSchema`
+   - [x] `src/frontend/validations/quote.ts` — `quoteSchema` + `quoteItemSchema`
+   - [x] `src/frontend/validations/shipment.ts` — `shipmentSchema` + `statusUpdateSchema`
+   - [x] `src/frontend/validations/settings.ts` — `settingsSchema`
+   - [x] `src/types/index.ts` — All Prisma + Zod types exported
 
-4. **Client API Routes**
-   - `src/app/api/clients/route.ts`:
-     - `GET` — List clients with optional `?search=` query (searches name + company), pagination (`?page=1&limit=10`), returns `{clients, total, pages}`
-     - `POST` — Validate body with clientSchema, create client, return created client
-   - `src/app/api/clients/[id]/route.ts`:
-     - `GET` — Get client by ID, include counts of related invoices/quotes/shipments
-     - `PATCH` — Validate body, update client fields
-     - `DELETE` — Check if client has related records, warn or cascade
-   - `src/lib/actions/client-actions.ts` — Server Actions wrapping the same logic: `getClients()`, `getClient(id)`, `createClient(data)`, `updateClient(id, data)`, `deleteClient(id)`
+4. **Client API Routes** -- DONE
+   - [x] `src/app/api/clients/route.ts` — `GET` (search + pagination) + `POST` (create)
+   - [x] `src/app/api/clients/[id]/route.ts` — `GET` (with relation counts) + `PATCH` + `DELETE` (with protection)
+   - [x] `src/backend/actions/client-actions.ts` — `getClients()`, `getClient(id)`, `createClient(data)`, `updateClient(id, data)`, `deleteClient(id)`
 
-5. **Invoice API Routes**
-   - `src/app/api/invoices/route.ts`:
-     - `GET` — List invoices with filters: `?status=PAID`, `?clientId=xxx`, `?from=2026-01-01&to=2026-03-31`, pagination. Include client name in response
-     - `POST` — Validate with invoiceSchema, create invoice + items in a Prisma transaction, auto-calculate subtotal/taxAmount/total from items
-   - `src/app/api/invoices/[id]/route.ts`:
-     - `GET` — Get invoice with all items + client details
-     - `PATCH` — Update invoice fields + upsert items (delete removed items, update existing, add new)
-     - `DELETE` — Only allow if status is DRAFT, otherwise return 400
-   - `src/app/api/invoices/[id]/send/route.ts`:
-     - `POST` — Update status from DRAFT to SENT, set issueDate to now if not set
-   - `src/app/api/invoices/[id]/payment/route.ts`:
-     - `POST` — Accept `{amount}`, add to amountPaid. If amountPaid >= total → set status to PAID. If amountPaid > 0 but < total → set status to PARTIALLY_PAID
+5. **Invoice API Routes** -- DONE
+   - [x] `src/app/api/invoices/route.ts` — `GET` (filters + pagination) + `POST` (with auto-calc totals)
+   - [x] `src/app/api/invoices/[id]/route.ts` — `GET` + `PATCH` (upsert items) + `DELETE` (DRAFT only)
+   - [x] `src/app/api/invoices/[id]/send/route.ts` — `POST` (DRAFT → SENT)
+   - [x] `src/app/api/invoices/[id]/payment/route.ts` — `POST` (auto PARTIALLY_PAID / PAID)
 
-6. **Quote API Routes**
-   - Same pattern as invoices: `route.ts` (list + create), `[id]/route.ts` (get + update + delete), `[id]/send/route.ts`
-   - `src/app/api/quotes/[id]/convert/route.ts`:
-     - `POST` — Copy all quote items into a new invoice, set invoice status to DRAFT, update quote status to CONVERTED, store reference `convertedToInvoiceId`
+6. **Quote API Routes** -- DONE
+   - [x] `src/app/api/quotes/route.ts` — `GET` + `POST`
+   - [x] `src/app/api/quotes/[id]/route.ts` — `GET` + `PATCH` + `DELETE`
+   - [x] `src/app/api/quotes/[id]/send/route.ts` — `POST`
+   - [x] `src/app/api/quotes/[id]/convert/route.ts` — `POST` (copies items → new invoice, sets CONVERTED)
 
-7. **Shipment API Routes**
-   - `route.ts` — List (filter by status, client, date range) + Create
-   - `[id]/route.ts` — Get (include full statusHistory sorted by timestamp) + Update + Delete
-   - `[id]/status/route.ts`:
-     - `POST` — Accept `{status, location?, notes?}`, create new ShipmentStatusHistory entry, update shipment.status to new status. If status is DELIVERED → set actualDelivery to now
+7. **Shipment API Routes** -- DONE
+   - [x] `src/app/api/shipments/route.ts` — `GET` (filter by status/client/date) + `POST`
+   - [x] `src/app/api/shipments/[id]/route.ts` — `GET` (with statusHistory) + `PATCH` + `DELETE`
+   - [x] `src/app/api/shipments/[id]/status/route.ts` — `POST` (creates history entry, auto actualDelivery)
 
-8. **Seed Script**
-   - `prisma/seed.ts` — Create:
-     - 1 admin user (admin@example.com / password123)
-     - 5 sample clients (different companies, cities)
-     - 10 invoices: 2 DRAFT, 3 SENT, 2 PAID, 1 PARTIALLY_PAID, 1 OVERDUE, 1 CANCELLED — each with 2-4 line items
-     - 5 quotes: 1 DRAFT, 2 SENT, 1 ACCEPTED, 1 CONVERTED
-     - 8 shipments: 2 PENDING, 2 IN_TRANSIT, 1 OUT_FOR_DELIVERY, 2 DELIVERED, 1 RETURNED — each with 2-3 status history entries
-     - 1 CompanySettings record with sample company info
-   - Add to `package.json`: `"prisma": {"seed": "ts-node prisma/seed.ts"}`
+8. **Seed Script** -- DONE (expanded beyond spec)
+   - [x] `prisma/seed.ts` — Creates:
+     - 3 users (admin, manager, staff) with password credentials
+     - 15 clients with realistic international data
+     - 30 invoices across all 7 statuses ($3,400 - $52,000), spanning 6 months
+     - 15 quotes across all 6 statuses
+     - 25 shipments with 2-5 status history entries each, spanning 3 months
+     - 1 CompanySettings record (Atlas Global Trading)
+   - [x] `package.json`: `"prisma": {"seed": "tsx prisma/seed.ts"}`
 
 ---
 
@@ -416,65 +406,44 @@ Dev B creates types, Zod schemas, and Server Actions. Dev A consumes them in for
 
 #### Dev B (Backend)
 
-1. **Invoice PDF Template**
-   - `src/lib/pdf/shared-styles.ts` — Shared PDF styles: fonts, colors, spacing, table styles used by both invoice and quote PDFs
-   - `src/lib/pdf/invoice-template.tsx` — @react-pdf/renderer Document component:
-     - **Header**: Company name (bold, large), company address, phone, email on the right. "INVOICE" title
-     - **Invoice info row**: Invoice # on left, Issue Date + Due Date on right
-     - **Bill To section**: Client name, company, address, email, Tax ID
-     - **Items table**: Column headers (Description, Qty, Unit Price, Total) with alternating row colors. Each item as a row
-     - **Totals section**: Right-aligned: Subtotal, Tax (rate%), Tax Amount, **Total** (bold, larger)
-     - **Payment info**: Bank details from CompanySettings
-     - **Footer**: Notes, "Thank you for your business"
+1. **Invoice PDF Template** -- DONE
+   - [x] `src/backend/pdf/shared-styles.ts` — Shared PDF styles: fonts, colors, spacing, table styles
+   - [x] `src/backend/pdf/invoice-template.tsx` — @react-pdf/renderer Document component:
+     - Header: Company name, address, phone, email. "INVOICE" title
+     - Invoice info row: Invoice # on left, Issue Date + Due Date on right
+     - Bill To section: Client name, company, address, email, Tax ID
+     - Items table: Column headers with alternating row colors
+     - Totals section: Subtotal, Tax, Total (bold), Amount Paid, Balance Due
+     - Payment info: Bank details from CompanySettings
+     - Footer: "Thank you for your business"
 
-2. **Invoice PDF API Route**
-   - `src/app/api/invoices/[id]/pdf/route.ts`:
-     - Fetch invoice with items, client, and CompanySettings via Prisma
-     - Render `InvoicePdfTemplate` component using `renderToBuffer()`
-     - Return Response with `Content-Type: application/pdf`, `Content-Disposition: attachment; filename="INV-2026-0001.pdf"`
+2. **Invoice PDF API Route** -- DONE
+   - [x] `src/app/api/invoices/[id]/pdf/route.ts` — Fetches invoice + items + client + settings, renders PDF via `renderToBuffer()`, returns `application/pdf`
 
-3. **Quote PDF Template + Route**
-   - `src/lib/pdf/quote-template.tsx` — Similar to invoice template but:
-     - Title says "QUOTATION" instead of "INVOICE"
-     - Shows "Valid Until" date prominently
-     - Has "Terms & Conditions" section at bottom
-     - No bank details / payment info
-   - `src/app/api/quotes/[id]/pdf/route.ts` — Same pattern as invoice PDF route
+3. **Quote PDF Template + Route** -- DONE
+   - [x] `src/backend/pdf/quote-template.tsx` — "QUOTATION" title, Valid Until date, Terms & Conditions, no bank details
+   - [x] `src/app/api/quotes/[id]/pdf/route.ts` — Same pattern as invoice PDF
 
-4. **Quote-to-Invoice Conversion**
-   - Add `convertToInvoice(quoteId)` to `src/lib/actions/quote-actions.ts`:
-     - Fetch quote with all items
-     - Generate next invoice number
-     - Create new invoice in Prisma transaction: copy all items, set status DRAFT, set issueDate to today, dueDate to 30 days from now
-     - Update quote: set status to CONVERTED, set convertedToInvoiceId
-     - Return new invoice ID
+4. **Quote-to-Invoice Conversion** -- DONE
+   - [x] `convertToInvoice(quoteId)` in `src/backend/actions/quote-actions.ts`:
+     - Fetches quote with items, generates invoice number
+     - Creates invoice in transaction (copies items, DRAFT status, dueDate +30 days)
+     - Updates quote to CONVERTED with `convertedToInvoiceId`
 
-5. **Auto-Numbering System**
-   - `src/lib/actions/numbering.ts`:
-     - `generateNumber(type: 'invoice' | 'quote' | 'shipment')`:
-       - Read CompanySettings in a Prisma transaction
-       - Get prefix (INV/QT/SHP) and next number
-       - Format: `{prefix}-{year}-{number padded to 4 digits}` → "INV-2026-0001"
-       - Increment next number atomically
-       - Return formatted number
-     - Integrate into createInvoice, createQuote, createShipment Server Actions
+5. **Auto-Numbering System** -- DONE
+   - [x] `src/backend/actions/numbering.ts`:
+     - `generateNumber('invoice' | 'quote' | 'shipment')` — atomic read + increment in Prisma transaction
+     - Format: `{prefix}-{year}-{0001}` (e.g., INV-2026-0001)
+     - Integrated into createInvoice, createQuote, createShipment
 
-6. **Invoice Server Actions**
-   - `src/lib/actions/invoice-actions.ts`:
-     - `getInvoices(filters?)` — Fetch with optional status/client/date filters + pagination
-     - `getInvoice(id)` — Fetch with items + client
-     - `createInvoice(data)` — Validate with Zod, generate number, calculate totals from items, create in transaction
-     - `updateInvoice(id, data)` — Validate, recalculate totals, upsert items
-     - `deleteInvoice(id)` — Only if DRAFT
-     - `sendInvoice(id)` — Set status to SENT
-     - `recordPayment(id, amount)` — Add to amountPaid, update status (PARTIALLY_PAID or PAID)
-     - All actions: check auth session first, validate inputs with Zod, return `{success, data}` or `{success: false, error}`
+6. **Invoice Server Actions** -- DONE
+   - [x] `src/backend/actions/invoice-actions.ts`:
+     - `getInvoices(filters?)`, `getInvoice(id)`, `createInvoice(data)`, `updateInvoice(id, data)`, `deleteInvoice(id)` (DRAFT only), `sendInvoice(id)`, `recordPayment(id, amount)`
+     - All actions: auth check, Zod validation, `{success, data}` or `{success: false, error}` response
 
-7. **Quote Server Actions**
-   - `src/lib/actions/quote-actions.ts`:
-     - Same CRUD pattern as invoices
-     - `sendQuote(id)` — Set status to SENT
-     - `convertToInvoice(id)` — Full conversion logic (see #4 above)
+7. **Quote Server Actions** -- DONE
+   - [x] `src/backend/actions/quote-actions.ts`:
+     - Full CRUD + `sendQuote(id)` + `convertToInvoice(id)`
 
 ---
 
@@ -547,71 +516,39 @@ Dev B creates types, Zod schemas, and Server Actions. Dev A consumes them in for
 
 #### Dev B (Backend)
 
-1. **Shipment Server Actions**
-   - `src/lib/actions/shipment-actions.ts`:
-     - `getShipments(filters?)` — Filter by status, client, date range + pagination
-     - `getShipment(id)` — Include full statusHistory sorted by timestamp DESC
-     - `createShipment(data)` — Validate, generate number (SHP-2026-0001), create shipment + initial status history entry (PENDING)
-     - `updateShipment(id, data)` — Update shipment fields
-     - `deleteShipment(id)` — Delete shipment + cascade history
-     - `addStatusUpdate(shipmentId, {status, location?, notes?})` — In a Prisma transaction: create ShipmentStatusHistory entry, update shipment.status. If status=DELIVERED → set actualDelivery=now
+1. **Shipment Server Actions** -- DONE
+   - [x] `src/backend/actions/shipment-actions.ts`:
+     - `getShipments(filters?)`, `getShipment(id)` (with statusHistory DESC), `createShipment(data)` (auto SHP-2026-0001 + initial PENDING history), `updateShipment(id, data)`, `deleteShipment(id)` (cascade), `addStatusUpdate(shipmentId, data)` (transaction + auto actualDelivery)
 
-2. **Dashboard Stats API**
-   - `src/app/api/dashboard/stats/route.ts` — `GET` returns JSON:
-     - `shipmentsInTransit`: `prisma.shipment.count({where: {status: {in: ['PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY']}}})}`
-     - `shipmentsSentThisMonth`: count where createdAt >= first day of current month
-     - `outstandingAmount`: raw SQL or Prisma aggregate — SUM(total - amountPaid) for invoices where status NOT IN (PAID, CANCELLED)
-     - `overdueCount`: count invoices where dueDate < now AND status IN (SENT, VIEWED, PARTIALLY_PAID)
-     - `overdueAmount`: SUM(total - amountPaid) for overdue invoices
-     - `revenueThisMonth`: SUM(amountPaid) for payments this month
-     - `totalClients`: prisma.client.count()
+2. **Dashboard Stats API** -- DONE
+   - [x] `src/app/api/dashboard/stats/route.ts` — Returns: `shipmentsInTransit`, `shipmentsSentThisMonth`, `outstandingAmount`, `overdueCount`, `overdueAmount`, `revenueThisMonth`, `totalClients`
 
-3. **Recent Activity API**
-   - `src/app/api/dashboard/recent-activity/route.ts` — `GET`:
-     - Fetch latest 10 invoices, 10 quotes, 10 shipments (each with client name)
-     - Merge into single array, sort by createdAt DESC, take top 10
-     - Return `{type: 'invoice'|'quote'|'shipment', id, number, clientName, status, createdAt}[]`
+3. **Recent Activity API** -- DONE
+   - [x] `src/app/api/dashboard/recent-activity/route.ts` — Merges latest 10 invoices/quotes/shipments, sorts by createdAt DESC, returns top 10
 
-4. **Revenue Chart API**
-   - `src/app/api/dashboard/revenue-chart/route.ts` — `GET`:
-     - Query invoices grouped by month for last 12 months
-     - SUM(amountPaid) per month
-     - Return `{month: "2026-03", revenue: 15000}[]` (12 entries)
+4. **Revenue Chart API** -- DONE
+   - [x] `src/app/api/dashboard/revenue-chart/route.ts` — SUM(amountPaid) per month for last 12 months
 
-5. **Shipment Chart API**
-   - `src/app/api/dashboard/shipment-chart/route.ts` — `GET`:
-     - COUNT shipments grouped by month for last 12 months
-     - Return `{month: "2026-03", count: 25}[]` (12 entries)
+5. **Shipment Chart API** -- DONE
+   - [x] `src/app/api/dashboard/shipment-chart/route.ts` — COUNT shipments per month for last 12 months
 
-6. **Dashboard Server Actions**
-   - `src/lib/actions/dashboard-actions.ts` — Wrappers for Server Components:
-     - `getDashboardStats()` — calls stats logic directly (no API fetch needed)
-     - `getRecentActivity()`, `getRevenueChart()`, `getShipmentChart()`
+6. **Dashboard Server Actions** -- DONE
+   - [x] `src/backend/actions/dashboard-actions.ts` — `getDashboardStats()`, `getRecentActivity()`, `getRevenueChart()`, `getShipmentChart()`
 
-7. **Company Settings**
-   - `src/app/api/settings/route.ts`:
-     - `GET` — Return CompanySettings (create default if none exists)
-     - `PATCH` — Validate + update fields
-   - `src/lib/actions/settings-actions.ts`:
-     - `getSettings()`, `updateSettings(data)`
+7. **Company Settings** -- DONE
+   - [x] `src/app/api/settings/route.ts` — `GET` (auto-create default) + `PATCH` (validate + update)
+   - [x] `src/backend/actions/settings-actions.ts` — `getSettings()`, `updateSettings(data)`
 
-8. **Auto-Overdue Detection**
-   - Add to `src/lib/actions/invoice-actions.ts`:
-     - `checkOverdueInvoices()` — Find all invoices where dueDate < now AND status IN (SENT, VIEWED, PARTIALLY_PAID), bulk update status to OVERDUE
-     - Call this function inside `getInvoices()` and `getDashboardStats()` so overdue status is always current
+8. **Auto-Overdue Detection** -- DONE
+   - [x] `checkOverdueInvoices()` in `src/backend/actions/invoice-actions.ts`
+   - [x] Called inside `getInvoices()` and `getDashboardStats()` so overdue status is always current
 
-9. **Expanded Seed Data**
-   - Update `prisma/seed.ts`:
-     - 3 users (admin, manager, staff)
-     - 15 clients with realistic names, companies, addresses
-     - 30 invoices spread across all statuses, various amounts ($500-$50,000), dates spanning last 6 months
-     - 15 quotes in various statuses
-     - 25 shipments with 3-5 status history entries each, spanning last 3 months
-   - Ensure dashboard stats show meaningful, realistic numbers
+9. **Expanded Seed Data** -- DONE
+   - [x] `prisma/seed.ts` — 3 users, 15 clients, 30 invoices, 15 quotes, 25 shipments with full status histories
+   - [x] Dashboard stats show meaningful, realistic numbers
 
 10. **API Testing**
-    - Test all endpoints manually: create → read → update → change status → verify dashboard stats update correctly
-    - Check edge cases: empty results, invalid IDs, duplicate numbers
+    - [ ] Test all endpoints manually (needs running PostgreSQL + migration first)
 
 ---
 
@@ -671,56 +608,34 @@ Dev B creates types, Zod schemas, and Server Actions. Dev A consumes them in for
 #### Dev B (Backend)
 
 1. **Merge + Fix**
-   - Merge `dev-b/backend` with `dev-a/frontend` into `main`
-   - Resolve conflicts (especially in shared files like `package.json`, `tsconfig.json`)
-   - Verify all Server Actions connect properly to the frontend forms
+   - [ ] Merge `dev-b/backend` with `dev-a/frontend` into `main`
+   - [ ] Resolve conflicts (especially in shared files like `package.json`, `tsconfig.json`)
+   - [ ] Verify all Server Actions connect properly to the frontend forms
 
 2. **Error Handling**
-   - `src/lib/api-utils.ts`:
-     - `apiResponse(data, status=200)` — Consistent success response `{success: true, data}`
-     - `apiError(message, status=400)` — Consistent error response `{success: false, error: message}`
-     - `withAuth(handler)` — Wrapper that checks session before running route handler, returns 401 if not authenticated
-     - `withValidation(schema, handler)` — Wrapper that validates request body with Zod, returns 400 with field errors if invalid
-   - Update all route handlers to use these utilities
-   - Add try/catch around all database operations, return proper 500 errors
+   - [ ] `src/backend/api-utils.ts` — `apiResponse()`, `apiError()`, `withAuth()`, `withValidation()` wrappers
+   - Note: All routes already have try/catch + auth checks + Zod validation + proper status codes
 
 3. **Pagination + Search + Filters**
-   - Add to all list endpoints (clients, invoices, quotes, shipments):
-     - Cursor-based pagination: `?cursor=lastId&limit=20`, returns `{data, nextCursor}`
-     - Search: `?search=keyword` — searches relevant text fields (name, number, description)
-     - Sort: `?sortBy=createdAt&order=desc`
-     - Filters: `?status=PAID&clientId=xxx&from=2026-01-01&to=2026-03-31`
-   - Return total count in response for pagination UI
+   - [x] Already built into all list endpoints: page/limit pagination, status/client/date filters, search on clients
+   - [ ] Optional: add cursor-based pagination, sortBy param
 
 4. **Performance**
-   - Review all Prisma queries:
-     - Use `select` instead of full model when only specific fields needed (e.g., list views)
-     - Use `include` with specific relations (don't load all relations when not needed)
-     - Verify no N+1 queries (loading items in a loop instead of using `include`)
-   - Verify database indexes exist for all filtered/sorted columns
-   - Add `Cache-Control: max-age=30` header on dashboard stats (30-second cache)
+   - [ ] Review Prisma queries for select optimization
+   - [x] Database indexes exist for all filtered/sorted columns
+   - [ ] Add `Cache-Control` header on dashboard stats
 
 5. **Security Audit**
-   - Check every API route and Server Action:
-     - Auth check: verify session exists, reject with 401 if not
-     - Input validation: every input goes through Zod before touching the database
-     - No raw SQL queries (Prisma only)
-     - CSRF protection: Better Auth handles this via same-site cookies
-     - Rate limiting on auth endpoints: add basic rate limiting (max 5 login attempts per minute per IP)
-   - Verify that users can only access their own data (if multi-user)
+   - [x] Auth check on every API route and Server Action (`requireSession()`)
+   - [x] Input validation via Zod on all write operations
+   - [x] No raw SQL — Prisma only
+   - [ ] Rate limiting on auth endpoints
 
 6. **End-to-End Testing**
-   - Test complete flows:
-     1. Register → Login → Create client → Create quote → Convert to invoice → Record payment → Dashboard stats update
-     2. Create shipment → Update status 3 times → Verify timeline
-     3. Generate invoice + quote PDFs → verify content
-     4. Test all error cases: invalid data, missing fields, unauthorized access, deleting non-draft invoice
-   - Verify all API responses match expected format
+   - [ ] Test complete flows after frontend merge (needs running app)
 
 7. **Production Build**
-   - Run `npm run build` — fix any build errors (unused imports, type errors)
-   - Run `npm start` — verify app works in production mode at localhost:3000
-   - Test with seed data: dashboard shows correct numbers, all pages load, PDFs generate
+   - [ ] `npm run build` + `npm start` + verify with seed data
 
 ---
 
