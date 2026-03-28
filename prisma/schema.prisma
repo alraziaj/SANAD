@@ -4,9 +4,7 @@ generator client {
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  provider = "postgresql"
 }
 
 // ─── Enums ───────────────────────────────────────────────
@@ -71,6 +69,7 @@ model User {
   shipments     Shipment[]
   vehicles      Vehicle[]
   shipmentTrips ShipmentTrip[]
+  stores        Store[]
 }
 
 model Session {
@@ -308,6 +307,22 @@ model Vehicle {
 
   user  User           @relation(fields: [userId], references: [id])
   trips ShipmentTrip[]
+
+  @@index([userId])
+}
+
+/** مستودع / موقع على الخريطة (دولة، مدينة، رابط خرائط Google، ملاحظات). */
+model Store {
+  id             String   @id @default(cuid())
+  country        String
+  city           String
+  googleMapsUrl  String
+  notes          String?
+  userId         String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
 
   @@index([userId])
 }
