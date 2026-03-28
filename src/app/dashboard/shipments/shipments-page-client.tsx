@@ -211,8 +211,10 @@ export function ShipmentsPageClient({
                 initialInvoices.map((inv) => {
                   const options = tripOptionsForInvoice(initialTrips, inv);
                   const routeReady = Boolean(inv.fromCountry?.trim() && inv.toCountry?.trim());
-                  const assignedTrip =
-                    inv.trip ?? (inv.tripId ? initialTrips.find((x) => x.id === inv.tripId) : undefined);
+                  const assignedTrip: TripListRow | undefined =
+                    inv.trip
+                      ? { ...inv.trip, _count: { shipments: 0, invoices: 0 } }
+                      : (inv.tripId ? initialTrips.find((x) => x.id === inv.tripId) : undefined);
                   const selectTitle =
                     assignedTrip != null
                       ? formatTripSelectLabel(assignedTrip)

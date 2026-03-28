@@ -231,6 +231,7 @@ export const en: Messages = {
         fromCity: "From city",
         toCountry: "To country",
         toCity: "To city",
+        selectPlaceholder: "— Select —",
       },
     },
   },

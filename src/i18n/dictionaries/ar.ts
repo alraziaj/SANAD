@@ -227,6 +227,7 @@ export const ar = {
         fromCity: "من مدينة",
         toCountry: "إلى دولة",
         toCity: "إلى مدينة",
+        selectPlaceholder: "— اختر —",
       },
     },
   },
