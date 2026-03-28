@@ -1,0 +1,140 @@
+"use client";
+
+import { rejectWebsiteOrderRequest } from "@/backend/actions/website-order-request-actions";
+import type { WebsiteOrderRequest } from "@/generated/prisma/browser";
+import { ClientType } from "@/generated/prisma/enums";
+import { formatDate } from "@/frontend/format";
+import { Loader2 } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+
+const KIND_AR: Record<ClientType, string> = {
+  [ClientType.COMPANY]: "شركة",
+  [ClientType.INDIVIDUAL]: "شخص",
+  [ClientType.GOVERNMENT]: "جهة حكومية",
+  [ClientType.ORGANIZATION]: "مؤسسة",
+};
+
+type Props = {
+  initial: WebsiteOrderRequest[];
+  operatingCountries: string[];
+};
+
+export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
+  const router = useRouter();
+  const allowed = useMemo(() => new Set(operatingCountries), [operatingCountries]);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  if (initial.length === 0) {
+    return (
+      <p className="mt-6 rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
+        لا توجد طلبات جديدة في الانتظار.
+      </p>
+    );
+  }
+
+  async function onReject(id: string) {
+    if (!window.confirm("رفض هذا الطلب؟ لن يظهر في قائمة الطلبات الجديدة.")) return;
+    setBusyId(id);
+    try {
+      const r = await rejectWebsiteOrderRequest(id);
+      if (!r.success) {
+        alert(r.error);
+        return;
+      }
+      router.refresh();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div className="mt-6 overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
+      <table className="min-w-full divide-y divide-gray-200 text-sm">
+        <thead className="bg-gray-50">
+          <tr>
+            <th className="px-3 py-3 text-start font-semibold text-gray-700">التاريخ</th>
+            <th className="px-3 py-3 text-start font-semibold text-gray-700">الاسم</th>
+            <th className="px-3 py-3 text-start font-semibold text-gray-700">واتساب</th>
+            <th className="px-3 py-3 text-start font-semibold text-gray-700">البريد</th>
+            <th className="px-3 py-3 text-start font-semibold text-gray-700">النوع</th>
+            <th className="px-3 py-3 text-start font-semibold text-gray-700">الشحنة</th>
+            <th className="px-3 py-3 text-start font-semibold text-gray-700">وزن / قطع / حجم</th>
+            <th className="px-3 py-3 text-start font-semibold text-gray-700">استلام</th>
+            <th className="px-3 py-3 text-start font-semibold text-gray-700">من ← إلى</th>
+            <th className="px-3 py-3 text-start font-semibold text-gray-700">إجراءات</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-100">
+          {initial.map((row) => {
+            const countriesOk =
+              allowed.size > 0 &&
+              allowed.has(row.fromCountry.trim()) &&
+              allowed.has(row.toCountry.trim());
+            const busy = busyId === row.id;
+            return (
+              <tr key={row.id} className="align-top hover:bg-gray-50/80">
+                <td className="whitespace-nowrap px-3 py-3 text-gray-600">{formatDate(row.createdAt)}</td>
+                <td className="max-w-[8rem] px-3 py-3 font-medium text-gray-900">{row.fullName}</td>
+                <td className="whitespace-nowrap px-3 py-3" dir="ltr">
+                  {row.whatsapp}
+                </td>
+                <td className="max-w-[10rem] truncate px-3 py-3 text-gray-700" dir="ltr" title={row.email ?? ""}>
+                  {row.email ?? "—"}
+                </td>
+                <td className="whitespace-nowrap px-3 py-3 text-gray-800">{KIND_AR[row.clientKind]}</td>
+                <td className="max-w-xs px-3 py-3 text-gray-800">{row.cargoDescription}</td>
+                <td className="whitespace-nowrap px-3 py-3 text-gray-700" dir="ltr">
+                  {[row.weightKg != null ? `${row.weightKg} kg` : "—", row.pieceCount ?? "—", row.totalVolume ?? "—"].join(
+                    " · ",
+                  )}
+                </td>
+                <td className="whitespace-nowrap px-3 py-3 text-gray-700">{formatDate(row.pickupDate)}</td>
+                <td className="max-w-[14rem] px-3 py-3 text-xs leading-snug text-gray-800">
+                  {row.fromCity}, {row.fromCountry} ← {row.toCity}, {row.toCountry}
+                  {!countriesOk && allowed.size > 0 ? (
+                    <span className="mt-1 block text-amber-700">⚠ الدول غير ضمن القائمة المعتمدة في الإعدادات</span>
+                  ) : null}
+                </td>
+                <td className="whitespace-nowrap px-3 py-3">
+                  <div className="flex flex-col gap-1.5">
+                    {countriesOk ? (
+                      <Link
+                        href={`/dashboard/quotations?fromOrder=${encodeURIComponent(row.id)}`}
+                        title="فتح عرض سعر جديد مع تعبئة مبدئية من الطلب"
+                        className="inline-flex items-center justify-center rounded-lg bg-brand-dark px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-accent"
+                      >
+                        قبول → عرض سعر
+                      </Link>
+                    ) : (
+                      <span
+                        title={
+                          allowed.size === 0
+                            ? "أضف دولاً معتمدة من الإعدادات أولاً"
+                            : "دول الطلب يجب أن تكون ضمن القائمة المعتمدة في الإعدادات"
+                        }
+                        className="inline-flex cursor-not-allowed items-center justify-center rounded-lg bg-gray-200 px-2.5 py-1.5 text-xs font-semibold text-gray-500"
+                      >
+                        قبول → عرض سعر
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void onReject(row.id)}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+                    >
+                      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
+                      رفض
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

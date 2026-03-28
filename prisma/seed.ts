@@ -1,6 +1,21 @@
-import { PrismaClient, InvoiceStatus, QuoteStatus, ShipmentStatus, UserRole } from "../src/generated/prisma";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { config as loadEnv } from "dotenv";
+import { hashPassword } from "better-auth/crypto";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient, InvoiceStatus, QuoteStatus, ShipmentStatus, UserRole } from "../src/generated/prisma/client";
 
-const prisma = new PrismaClient();
+// Load `.env` from project root (one level above `prisma/`), not only from `process.cwd()`.
+const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+loadEnv({ path: path.join(projectRoot, ".env") });
+
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  throw new Error(
+    "DATABASE_URL is not set. Run: npm.cmd run env:init — then edit .env with your real PostgreSQL URL (see .env.example).",
+  );
+}
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
 function daysAgo(days: number): Date {
   const d = new Date();
@@ -67,10 +82,28 @@ async function main() {
         userId: user.id,
         accountId: user.id,
         providerId: "credential",
-        password: "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy", // password123
+        password: await hashPassword("password123"),
       },
     });
   }
+
+  const portalUser = await prisma.user.create({
+    data: {
+      name: "حساب تجريبي",
+      email: "test@gmail.com",
+      emailVerified: true,
+      role: UserRole.ADMIN,
+    },
+  });
+
+  await prisma.account.create({
+    data: {
+      userId: portalUser.id,
+      accountId: portalUser.id,
+      providerId: "credential",
+      password: await hashPassword("0000"),
+    },
+  });
 
   // ─── Clients ─────────────────────────────────────────
 
@@ -372,6 +405,7 @@ async function main() {
     const taxRate = 5;
     const taxAmount = subtotal * (taxRate / 100);
     const total = subtotal + taxAmount;
+    const totalItemQuantity = q.items.reduce((sum, item) => sum + item.qty, 0);
 
     await prisma.quote.create({
       data: {
@@ -385,11 +419,15 @@ async function main() {
         taxRate,
         taxAmount,
         total,
+        totalWeight: 0,
+        totalItemQuantity,
         currency: "USD",
         terms: "Payment due within 30 days of acceptance. Prices valid for 30 days from quote date.",
         items: {
           create: q.items.map((item, idx) => ({
             description: item.desc,
+            hsCode: null,
+            origin: null,
             quantity: item.qty,
             unitPrice: item.price,
             total: item.qty * item.price,
@@ -560,7 +598,9 @@ async function main() {
   }
 
   console.log("Seed completed successfully!");
-  console.log(`Created: 3 users, ${clients.length} clients, ${invoiceData.length} invoices, ${quoteData.length} quotes, ${shipmentData.length} shipments`);
+  console.log(
+    `Created: 4 users (portal test: test@gmail.com / 0000), ${clients.length} clients, ${invoiceData.length} invoices, ${quoteData.length} quotes, ${shipmentData.length} shipments`,
+  );
 }
 
 main()

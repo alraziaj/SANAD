@@ -1,0 +1,37 @@
+import { getInvoicesWithTripForLogistics } from "@/backend/actions/invoice-actions";
+import { getSettings } from "@/backend/actions/settings-actions";
+import { getShipmentTrips } from "@/backend/actions/shipment-trip-actions";
+import { getVehicles } from "@/backend/actions/vehicle-actions";
+import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
+import { ShipmentsPageClient } from "./shipments-page-client";
+
+export default async function DashboardShipmentsPage() {
+  const [invRes, tripRes, vehRes, settingsRes] = await Promise.all([
+    getInvoicesWithTripForLogistics({ limit: 80 }),
+    getShipmentTrips(),
+    getVehicles(),
+    getSettings(),
+  ]);
+
+  if (!invRes.success || !tripRes.success || !vehRes.success || !settingsRes.success) {
+    return (
+      <div dir="rtl" lang="ar">
+        <h1 className="text-2xl font-bold text-brand-dark">الشحنات</h1>
+        <p className="mt-3 text-red-600">
+          تعذر تحميل البيانات. تأكد من تسجيل الدخول وإعداد قاعدة البيانات.
+        </p>
+      </div>
+    );
+  }
+
+  const operatingCountries = parseOperatingCountries(settingsRes.data.operatingCountries);
+
+  return (
+    <ShipmentsPageClient
+      initialInvoices={invRes.data}
+      initialTrips={tripRes.data}
+      initialVehicles={vehRes.data}
+      operatingCountries={operatingCountries}
+    />
+  );
+}

@@ -2,7 +2,7 @@
 
 import { prisma } from "@/backend/prisma";
 
-type NumberType = "invoice" | "quote" | "shipment";
+type NumberType = "invoice" | "quote" | "shipment" | "trip";
 
 export async function generateNumber(type: NumberType): Promise<string> {
   const year = new Date().getFullYear();
@@ -34,6 +34,11 @@ export async function generateNumber(type: NumberType): Promise<string> {
         nextNumber = current.nextShipmentNumber;
         updateData.nextShipmentNumber = nextNumber + 1;
         break;
+      case "trip":
+        prefix = current.tripPrefix;
+        nextNumber = current.nextTripNumber;
+        updateData.nextTripNumber = nextNumber + 1;
+        break;
     }
 
     await tx.companySettings.update({
@@ -50,6 +55,6 @@ export async function generateNumber(type: NumberType): Promise<string> {
   }
 
   // Fallback for newly created settings
-  const prefixMap = { invoice: "INV", quote: "QT", shipment: "SHP" };
+  const prefixMap = { invoice: "INV", quote: "QT", shipment: "SHP", trip: "TRP" };
   return `${prefixMap[type]}-${year}-0001`;
 }

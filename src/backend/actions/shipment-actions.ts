@@ -41,9 +41,27 @@ export async function getShipments(params?: {
     prisma.shipment.count({ where }),
   ]);
 
+  const tripIds = [
+    ...new Set(shipments.map((s) => s.tripId).filter((id): id is string => Boolean(id))),
+  ];
+
+  const tripsWithVehicle =
+    tripIds.length > 0
+      ? await prisma.shipmentTrip.findMany({
+          where: { id: { in: tripIds } },
+          include: { vehicle: true },
+        })
+      : [];
+
+  const tripById = new Map(tripsWithVehicle.map((t) => [t.id, t]));
+  const data = shipments.map((s) => ({
+    ...s,
+    trip: s.tripId ? (tripById.get(s.tripId) ?? null) : null,
+  }));
+
   return {
     success: true as const,
-    data: { data: shipments, total, pages: Math.ceil(total / limit), page },
+    data: { data, total, pages: Math.ceil(total / limit), page },
   };
 }
 
@@ -70,7 +88,7 @@ export async function createShipment(data: unknown) {
 
   const parsed = shipmentSchema.safeParse(data);
   if (!parsed.success) {
-    return { success: false as const, error: parsed.error.errors[0].message };
+    return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
   const shipmentNumber = await generateNumber("shipment");
@@ -99,7 +117,7 @@ export async function updateShipment(id: string, data: unknown) {
 
   const parsed = shipmentSchema.partial().safeParse(data);
   if (!parsed.success) {
-    return { success: false as const, error: parsed.error.errors[0].message };
+    return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
   const shipment = await prisma.shipment.update({
@@ -131,7 +149,7 @@ export async function addStatusUpdate(
 
   const parsed = statusUpdateSchema.safeParse(data);
   if (!parsed.success) {
-    return { success: false as const, error: parsed.error.errors[0].message };
+    return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
   const result = await prisma.$transaction(async (tx) => {

@@ -2,6 +2,8 @@
 
 import { prisma } from "@/backend/prisma";
 import { invoiceSchema } from "@/frontend/validations/invoice";
+import { assignInvoiceTripSchema } from "@/frontend/validations/shipment-trip";
+import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import { requireSession } from "@/backend/auth-utils";
 import { generateNumber } from "./numbering";
 import { InvoiceStatus } from "@/generated/prisma";
@@ -24,15 +26,19 @@ export async function getInvoices(params?: {
   to?: string;
   page?: number;
   limit?: number;
+  /** Only invoices created via «تحويل عرض سعر إلى فاتورة» (linked quote). */
+  quoteConversionOnly?: boolean;
+  /** Only invoices added manually (no linked quotation). */
+  standaloneOnly?: boolean;
 }) {
-  await requireSession();
+  const session = await requireSession();
   await checkOverdueInvoices();
 
   const page = params?.page || 1;
   const limit = params?.limit || 10;
   const skip = (page - 1) * limit;
 
-  const where: Record<string, unknown> = {};
+  const where: Record<string, unknown> = { userId: session.user.id };
   if (params?.status) where.status = params.status;
   if (params?.clientId) where.clientId = params.clientId;
   if (params?.from || params?.to) {
@@ -41,11 +47,21 @@ export async function getInvoices(params?: {
       ...(params?.to ? { lte: new Date(params.to) } : {}),
     };
   }
+  if (params?.quoteConversionOnly) {
+    where.convertedFromQuote = { isNot: null };
+  } else if (params?.standaloneOnly) {
+    where.convertedFromQuote = null;
+  }
 
   const [invoices, total] = await Promise.all([
     prisma.invoice.findMany({
       where,
-      include: { client: true, items: true },
+      include: {
+        client: true,
+        items: true,
+        installments: { orderBy: { sortOrder: "asc" } },
+        convertedFromQuote: { select: { id: true, quoteNumber: true } },
+      },
       orderBy: { createdAt: "desc" },
       skip,
       take: limit,
@@ -64,6 +80,87 @@ export async function getInvoices(params?: {
   };
 }
 
+/** فواتير مع رحلة مرتبطة (صفحة الشحنات / اللوجستيات). */
+export async function getInvoicesWithTripForLogistics(params?: { limit?: number }) {
+  const session = await requireSession();
+  await checkOverdueInvoices();
+
+  const limit = params?.limit ?? 80;
+  const invoices = await prisma.invoice.findMany({
+    where: { userId: session.user.id },
+    include: {
+      client: true,
+      trip: { include: { vehicle: true } },
+    },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+  });
+
+  return { success: true as const, data: invoices };
+}
+
+/** مطابقة مسار الفاتورة مع الرحلة: دولة المنطلق والوجهة فقط (المدن لا تُستخدم في الفلترة). */
+function tripRouteMatchesInvoice(
+  trip: { fromCountry: string; toCountry: string },
+  inv: { fromCountry: string; toCountry: string },
+): boolean {
+  return trip.fromCountry === inv.fromCountry && trip.toCountry === inv.toCountry;
+}
+
+export async function assignInvoiceToTrip(data: unknown) {
+  const session = await requireSession();
+
+  const parsed = assignInvoiceTripSchema.safeParse(data);
+  if (!parsed.success) {
+    return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
+  }
+
+  const { invoiceId, tripId } = parsed.data;
+
+  const invoice = await prisma.invoice.findFirst({
+    where: { id: invoiceId, userId: session.user.id },
+  });
+  if (!invoice) {
+    return { success: false as const, error: "الفاتورة غير موجودة." };
+  }
+
+  if (!invoice.fromCountry.trim() || !invoice.toCountry.trim()) {
+    return {
+      success: false as const,
+      error: "أكمل مسار الفاتورة (من الدولة / إلى الدولة) قبل تعيين رحلة.",
+    };
+  }
+
+  if (tripId === null) {
+    await prisma.invoice.update({
+      where: { id: invoiceId },
+      data: { tripId: null },
+    });
+    return { success: true as const };
+  }
+
+  const trip = await prisma.shipmentTrip.findFirst({
+    where: { id: tripId, userId: session.user.id },
+  });
+  if (!trip) {
+    return { success: false as const, error: "الرحلة غير موجودة." };
+  }
+
+  if (!tripRouteMatchesInvoice(trip, invoice)) {
+    return {
+      success: false as const,
+      error: "هذه الرحلة لا تطابق مسار الفاتورة (دولة المنطلق والوجهة).",
+    };
+  }
+
+  await prisma.invoice.update({
+    where: { id: invoiceId },
+    data: { tripId },
+  });
+
+  return { success: true as const };
+}
+
 export async function getInvoice(id: string) {
   await requireSession();
 
@@ -72,6 +169,7 @@ export async function getInvoice(id: string) {
     include: {
       client: true,
       items: { orderBy: { sortOrder: "asc" } },
+      installments: { orderBy: { sortOrder: "asc" } },
     },
   });
 
@@ -87,10 +185,38 @@ export async function createInvoice(data: unknown) {
 
   const parsed = invoiceSchema.safeParse(data);
   if (!parsed.success) {
-    return { success: false as const, error: parsed.error.errors[0].message };
+    return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
   const { items, ...invoiceData } = parsed.data;
+
+  const settings = await prisma.companySettings.findFirst();
+  const allowed = new Set(parseOperatingCountries(settings?.operatingCountries));
+  if (allowed.size > 0) {
+    const fc = (invoiceData.fromCountry ?? "").trim();
+    const fcity = (invoiceData.fromCity ?? "").trim();
+    const tc = (invoiceData.toCountry ?? "").trim();
+    const tcity = (invoiceData.toCity ?? "").trim();
+    if (!fc || !fcity || !tc || !tcity) {
+      return {
+        success: false as const,
+        error: "أدخل من وإلى (الدولة والمدينة) — القيم من القائمة المعتمدة في الإعدادات.",
+      };
+    }
+    if (!allowed.has(fc) || !allowed.has(tc)) {
+      return {
+        success: false as const,
+        error: "الدولة (من / إلى) يجب أن تكون من القائمة المعتمدة في الإعدادات.",
+      };
+    }
+  }
+
+  const trimmedRoute = {
+    fromCountry: (invoiceData.fromCountry ?? "").trim(),
+    fromCity: (invoiceData.fromCity ?? "").trim(),
+    toCountry: (invoiceData.toCountry ?? "").trim(),
+    toCity: (invoiceData.toCity ?? "").trim(),
+  };
 
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   const taxAmount = subtotal * (invoiceData.taxRate / 100);
@@ -101,6 +227,7 @@ export async function createInvoice(data: unknown) {
   const invoice = await prisma.invoice.create({
     data: {
       ...invoiceData,
+      ...trimmedRoute,
       invoiceNumber,
       userId: session.user.id,
       subtotal,
@@ -127,10 +254,38 @@ export async function updateInvoice(id: string, data: unknown) {
 
   const parsed = invoiceSchema.safeParse(data);
   if (!parsed.success) {
-    return { success: false as const, error: parsed.error.errors[0].message };
+    return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
   const { items, ...invoiceData } = parsed.data;
+
+  const settings = await prisma.companySettings.findFirst();
+  const allowed = new Set(parseOperatingCountries(settings?.operatingCountries));
+  if (allowed.size > 0) {
+    const fc = (invoiceData.fromCountry ?? "").trim();
+    const fcity = (invoiceData.fromCity ?? "").trim();
+    const tc = (invoiceData.toCountry ?? "").trim();
+    const tcity = (invoiceData.toCity ?? "").trim();
+    if (!fc || !fcity || !tc || !tcity) {
+      return {
+        success: false as const,
+        error: "أدخل من وإلى (الدولة والمدينة) — القيم من القائمة المعتمدة في الإعدادات.",
+      };
+    }
+    if (!allowed.has(fc) || !allowed.has(tc)) {
+      return {
+        success: false as const,
+        error: "الدولة (من / إلى) يجب أن تكون من القائمة المعتمدة في الإعدادات.",
+      };
+    }
+  }
+
+  const trimmedRoute = {
+    fromCountry: (invoiceData.fromCountry ?? "").trim(),
+    fromCity: (invoiceData.fromCity ?? "").trim(),
+    toCountry: (invoiceData.toCountry ?? "").trim(),
+    toCity: (invoiceData.toCity ?? "").trim(),
+  };
 
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   const taxAmount = subtotal * (invoiceData.taxRate / 100);
@@ -145,6 +300,7 @@ export async function updateInvoice(id: string, data: unknown) {
       where: { id },
       data: {
         ...invoiceData,
+        ...trimmedRoute,
         subtotal,
         taxAmount,
         total,
@@ -166,9 +322,11 @@ export async function updateInvoice(id: string, data: unknown) {
 }
 
 export async function deleteInvoice(id: string) {
-  await requireSession();
+  const session = await requireSession();
 
-  const invoice = await prisma.invoice.findUnique({ where: { id } });
+  const invoice = await prisma.invoice.findFirst({
+    where: { id, userId: session.user.id },
+  });
   if (!invoice) {
     return { success: false as const, error: "Invoice not found" };
   }
@@ -177,22 +335,180 @@ export async function deleteInvoice(id: string) {
     return { success: false as const, error: "Only draft invoices can be deleted" };
   }
 
-  await prisma.invoice.delete({ where: { id } });
-  return { success: true as const, data: { deleted: true } };
+  try {
+    await prisma.invoice.delete({ where: { id } });
+    return { success: true as const, data: { deleted: true } };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Failed to delete invoice";
+    return { success: false as const, error: msg };
+  }
+}
+
+/** Mark invoice مدفوع (full amount) or ملغية. */
+export async function setInvoiceSettlementStatus(id: string, target: "PAID" | "CANCELLED") {
+  await requireSession();
+
+  const inv = await prisma.invoice.findUnique({ where: { id } });
+  if (!inv) {
+    return { success: false as const, error: "Invoice not found" };
+  }
+  if (inv.status === InvoiceStatus.CANCELLED) {
+    return { success: false as const, error: "Cannot change a cancelled invoice" };
+  }
+  if (inv.status === InvoiceStatus.PAID && target === "CANCELLED") {
+    return { success: false as const, error: "Cannot cancel a paid invoice" };
+  }
+
+  if (target === "PAID") {
+    await prisma.invoice.update({
+      where: { id },
+      data: { status: InvoiceStatus.PAID, amountPaid: inv.total },
+    });
+    return { success: true as const, data: { ok: true } };
+  }
+
+  await prisma.invoice.update({
+    where: { id },
+    data: { status: InvoiceStatus.CANCELLED },
+  });
+  return { success: true as const, data: { ok: true } };
+}
+
+export type InvoiceInstallmentInput = { dueDate: string; amount: number };
+
+/**
+ * تحديث الفاتورة: الاستحقاق، الملاحظات، خطة أقساط (تواريخ ومبالغ غير متساوية)،
+ * تسجيل دفعة جزئية أو كاملة، أو إلغاء/أرشفة الفاتورة.
+ */
+export async function applyInvoiceUpdate(
+  id: string,
+  data: {
+    dueDate: string;
+    notes: string | null;
+    installments: InvoiceInstallmentInput[];
+    recordPaymentAmount: number;
+    cancelInvoice: boolean;
+  },
+) {
+  await requireSession();
+
+  const inv = await prisma.invoice.findUnique({ where: { id } });
+  if (!inv) {
+    return { success: false as const, error: "Invoice not found" };
+  }
+  if (inv.status === InvoiceStatus.CANCELLED) {
+    return { success: false as const, error: "Cannot edit archived invoice" };
+  }
+
+  const due = new Date(data.dueDate);
+  if (Number.isNaN(due.getTime())) {
+    return { success: false as const, error: "Invalid due date" };
+  }
+
+  const paymentAmt = data.recordPaymentAmount;
+  if (!Number.isFinite(paymentAmt) || paymentAmt < 0) {
+    return { success: false as const, error: "Invalid payment amount" };
+  }
+
+  if (data.cancelInvoice && paymentAmt > 0) {
+    return { success: false as const, error: "Cannot record payment while cancelling" };
+  }
+
+  for (const row of data.installments) {
+    const d = new Date(row.dueDate);
+    if (Number.isNaN(d.getTime())) {
+      return { success: false as const, error: "Invalid installment date" };
+    }
+    if (!Number.isFinite(row.amount) || row.amount <= 0) {
+      return { success: false as const, error: "Installment amount must be positive" };
+    }
+  }
+
+  const fullyPaid =
+    inv.status === InvoiceStatus.PAID || inv.amountPaid >= inv.total - 1e-4;
+  if (paymentAmt > 0 && fullyPaid) {
+    return { success: false as const, error: "Invoice is already fully paid" };
+  }
+
+  if (data.cancelInvoice) {
+    if (inv.status === InvoiceStatus.PAID) {
+      return { success: false as const, error: "Cannot cancel a paid invoice" };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.invoiceInstallment.deleteMany({ where: { invoiceId: id } });
+      if (data.installments.length > 0) {
+        await tx.invoiceInstallment.createMany({
+          data: data.installments.map((row, i) => ({
+            invoiceId: id,
+            dueDate: new Date(row.dueDate),
+            amount: row.amount,
+            sortOrder: i,
+          })),
+        });
+      }
+      await tx.invoice.update({
+        where: { id },
+        data: {
+          dueDate: due,
+          notes: data.notes,
+          status: InvoiceStatus.CANCELLED,
+        },
+      });
+    });
+    return { success: true as const, data: { ok: true } };
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.invoiceInstallment.deleteMany({ where: { invoiceId: id } });
+    if (data.installments.length > 0) {
+      await tx.invoiceInstallment.createMany({
+        data: data.installments.map((row, i) => ({
+          invoiceId: id,
+          dueDate: new Date(row.dueDate),
+          amount: row.amount,
+          sortOrder: i,
+        })),
+      });
+    }
+
+    const updateData: {
+      dueDate: Date;
+      notes: string | null;
+      amountPaid?: number;
+      status?: InvoiceStatus;
+    } = { dueDate: due, notes: data.notes };
+
+    if (paymentAmt > 0) {
+      const newPaid = inv.amountPaid + paymentAmt;
+      updateData.amountPaid = newPaid;
+      updateData.status = newPaid >= inv.total - 1e-4 ? InvoiceStatus.PAID : InvoiceStatus.PARTIALLY_PAID;
+    }
+
+    await tx.invoice.update({
+      where: { id },
+      data: updateData,
+    });
+  });
+
+  return { success: true as const, data: { ok: true } };
 }
 
 export async function sendInvoice(id: string) {
   await requireSession();
 
-  const invoice = await prisma.invoice.update({
-    where: { id },
-    data: {
-      status: InvoiceStatus.SENT,
-      issueDate: new Date(),
-    },
-  });
-
-  return { success: true as const, data: invoice };
+  try {
+    const invoice = await prisma.invoice.update({
+      where: { id },
+      data: {
+        status: InvoiceStatus.SENT,
+        issueDate: new Date(),
+      },
+    });
+    return { success: true as const, data: invoice };
+  } catch {
+    return { success: false as const, error: "Invoice not found" };
+  }
 }
 
 export async function recordPayment(id: string, amount: number) {
@@ -206,10 +522,16 @@ export async function recordPayment(id: string, amount: number) {
   if (!invoice) {
     return { success: false as const, error: "Invoice not found" };
   }
+  if (invoice.status === InvoiceStatus.CANCELLED) {
+    return { success: false as const, error: "Cannot record payment on archived invoice" };
+  }
+  if (invoice.status === InvoiceStatus.PAID || invoice.amountPaid >= invoice.total - 1e-4) {
+    return { success: false as const, error: "Invoice is already fully paid" };
+  }
 
   const newAmountPaid = invoice.amountPaid + amount;
   const newStatus =
-    newAmountPaid >= invoice.total
+    newAmountPaid >= invoice.total - 1e-4
       ? InvoiceStatus.PAID
       : InvoiceStatus.PARTIALLY_PAID;
 

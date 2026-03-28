@@ -30,6 +30,15 @@ export async function getClients(params?: {
       orderBy: { createdAt: "desc" },
       skip,
       take: limit,
+      include: {
+        _count: {
+          select: {
+            invoices: true,
+            quotes: true,
+            shipments: true,
+          },
+        },
+      },
     }),
     prisma.client.count({ where }),
   ]);
@@ -73,7 +82,7 @@ export async function createClient(data: unknown) {
 
   const parsed = clientSchema.safeParse(data);
   if (!parsed.success) {
-    return { success: false as const, error: parsed.error.errors[0].message };
+    return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
   const client = await prisma.client.create({
@@ -88,7 +97,7 @@ export async function updateClient(id: string, data: unknown) {
 
   const parsed = clientSchema.partial().safeParse(data);
   if (!parsed.success) {
-    return { success: false as const, error: parsed.error.errors[0].message };
+    return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
   const client = await prisma.client.update({

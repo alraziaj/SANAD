@@ -13,6 +13,14 @@ export function formatDate(date: Date | string): string {
   });
 }
 
+/** Western digits 0-9 only (avoids Arabic-Indic numerals under `ar` UI locale). */
 export function formatNumber(n: number): string {
   return new Intl.NumberFormat("en-US").format(n);
+}
+
+export function formatDecimal(n: number, fractionDigits: number = 2): string {
+  return new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  }).format(n);
 }

@@ -2,9 +2,32 @@
 
 import { prisma } from "@/backend/prisma";
 import { quoteSchema } from "@/frontend/validations/quote";
+import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import { requireSession } from "@/backend/auth-utils";
 import { generateNumber } from "./numbering";
 import { QuoteStatus, InvoiceStatus } from "@/generated/prisma";
+import { revalidatePath } from "next/cache";
+
+async function validateQuoteCountriesAgainstSettings(fromCountry: string, toCountry: string) {
+  const settings = await prisma.companySettings.findFirst();
+  const allowed = new Set(parseOperatingCountries(settings?.operatingCountries));
+  if (allowed.size === 0) {
+    return {
+      ok: false as const,
+      error:
+        "أضف دولة واحدة على الأقل في الإعدادات ← «الدول المعتمدة» قبل إنشاء أو تعديل عرض سعر.",
+    };
+  }
+  const f = fromCountry.trim();
+  const t = toCountry.trim();
+  if (!allowed.has(f) || !allowed.has(t)) {
+    return {
+      ok: false as const,
+      error: "الدولة (من / إلى) يجب اختيارها من القائمة المعتمدة في الإعدادات.",
+    };
+  }
+  return { ok: true as const };
+}
 
 export async function getQuotes(params?: {
   status?: QuoteStatus;
@@ -12,13 +35,13 @@ export async function getQuotes(params?: {
   page?: number;
   limit?: number;
 }) {
-  await requireSession();
+  const session = await requireSession();
 
   const page = params?.page || 1;
   const limit = params?.limit || 10;
   const skip = (page - 1) * limit;
 
-  const where: Record<string, unknown> = {};
+  const where: Record<string, unknown> = { userId: session.user.id };
   if (params?.status) where.status = params.status;
   if (params?.clientId) where.clientId = params.clientId;
 
@@ -62,14 +85,30 @@ export async function createQuote(data: unknown) {
 
   const parsed = quoteSchema.safeParse(data);
   if (!parsed.success) {
-    return { success: false as const, error: parsed.error.errors[0].message };
+    return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  const { items, ...quoteData } = parsed.data;
+  const countryCheck = await validateQuoteCountriesAgainstSettings(
+    parsed.data.fromCountry,
+    parsed.data.toCountry,
+  );
+  if (!countryCheck.ok) {
+    return { success: false as const, error: countryCheck.error };
+  }
+
+  const { items, websiteOrderRequestId, ...rest } = parsed.data;
+  const quoteData = {
+    ...rest,
+    fromCountry: rest.fromCountry.trim(),
+    fromCity: rest.fromCity.trim(),
+    toCountry: rest.toCountry.trim(),
+    toCity: rest.toCity.trim(),
+  };
 
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   const taxAmount = subtotal * (quoteData.taxRate / 100);
   const total = subtotal + taxAmount;
+  const totalItemQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
 
   const quoteNumber = await generateNumber("quote");
 
@@ -81,9 +120,12 @@ export async function createQuote(data: unknown) {
       subtotal,
       taxAmount,
       total,
+      totalItemQuantity,
       items: {
         create: items.map((item, index) => ({
           description: item.description,
+          hsCode: item.hsCode,
+          origin: item.origin,
           quantity: item.quantity,
           unitPrice: item.unitPrice,
           total: item.quantity * item.unitPrice,
@@ -94,6 +136,15 @@ export async function createQuote(data: unknown) {
     include: { client: true, items: true },
   });
 
+  if (websiteOrderRequestId) {
+    await prisma.websiteOrderRequest.updateMany({
+      where: { id: websiteOrderRequestId, status: "NEW" },
+      data: { status: "CONVERTED" },
+    });
+    revalidatePath("/dashboard/orders");
+  }
+  revalidatePath("/dashboard/quotations");
+
   return { success: true as const, data: quote };
 }
 
@@ -102,14 +153,30 @@ export async function updateQuote(id: string, data: unknown) {
 
   const parsed = quoteSchema.safeParse(data);
   if (!parsed.success) {
-    return { success: false as const, error: parsed.error.errors[0].message };
+    return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  const { items, ...quoteData } = parsed.data;
+  const countryCheck = await validateQuoteCountriesAgainstSettings(
+    parsed.data.fromCountry,
+    parsed.data.toCountry,
+  );
+  if (!countryCheck.ok) {
+    return { success: false as const, error: countryCheck.error };
+  }
+
+  const { items, websiteOrderRequestId: _ignoreOrderId, ...rest } = parsed.data;
+  const quoteData = {
+    ...rest,
+    fromCountry: rest.fromCountry.trim(),
+    fromCity: rest.fromCity.trim(),
+    toCountry: rest.toCountry.trim(),
+    toCity: rest.toCity.trim(),
+  };
 
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   const taxAmount = subtotal * (quoteData.taxRate / 100);
   const total = subtotal + taxAmount;
+  const totalItemQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
 
   const quote = await prisma.$transaction(async (tx) => {
     await tx.quoteItem.deleteMany({ where: { quoteId: id } });
@@ -121,9 +188,12 @@ export async function updateQuote(id: string, data: unknown) {
         subtotal,
         taxAmount,
         total,
+        totalItemQuantity,
         items: {
           create: items.map((item, index) => ({
             description: item.description,
+            hsCode: item.hsCode,
+            origin: item.origin,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
             total: item.quantity * item.unitPrice,
@@ -139,19 +209,29 @@ export async function updateQuote(id: string, data: unknown) {
 }
 
 export async function deleteQuote(id: string) {
-  await requireSession();
+  const session = await requireSession();
 
-  const quote = await prisma.quote.findUnique({ where: { id } });
+  const quote = await prisma.quote.findFirst({
+    where: { id, userId: session.user.id },
+  });
   if (!quote) {
     return { success: false as const, error: "Quote not found" };
   }
 
-  if (quote.status !== QuoteStatus.DRAFT) {
-    return { success: false as const, error: "Only draft quotes can be deleted" };
+  if (quote.status === QuoteStatus.CONVERTED) {
+    return {
+      success: false as const,
+      error: "Cannot delete a quotation that was converted to an invoice",
+    };
   }
 
-  await prisma.quote.delete({ where: { id } });
-  return { success: true as const, data: { deleted: true } };
+  try {
+    await prisma.quote.delete({ where: { id } });
+    return { success: true as const, data: { deleted: true } };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Failed to delete quote";
+    return { success: false as const, error: msg };
+  }
 }
 
 export async function sendQuote(id: string) {
@@ -163,6 +243,25 @@ export async function sendQuote(id: string) {
       status: QuoteStatus.SENT,
       issueDate: new Date(),
     },
+  });
+
+  return { success: true as const, data: quote };
+}
+
+export async function updateQuoteStatus(id: string, status: QuoteStatus) {
+  await requireSession();
+
+  const existing = await prisma.quote.findUnique({ where: { id } });
+  if (!existing) {
+    return { success: false as const, error: "Quote not found" };
+  }
+  if (existing.status === QuoteStatus.CONVERTED && status !== QuoteStatus.CONVERTED) {
+    return { success: false as const, error: "Converted quotations cannot change status" };
+  }
+
+  const quote = await prisma.quote.update({
+    where: { id },
+    data: { status },
   });
 
   return { success: true as const, data: quote };
@@ -194,7 +293,7 @@ export async function convertToInvoice(quoteId: string) {
         invoiceNumber,
         clientId: quote.clientId,
         userId: session.user.id,
-        status: InvoiceStatus.DRAFT,
+        status: InvoiceStatus.SENT,
         issueDate: new Date(),
         dueDate,
         subtotal: quote.subtotal,
@@ -203,6 +302,10 @@ export async function convertToInvoice(quoteId: string) {
         total: quote.total,
         currency: quote.currency,
         notes: quote.notes,
+        fromCountry: quote.fromCountry,
+        fromCity: quote.fromCity,
+        toCountry: quote.toCountry,
+        toCity: quote.toCity,
         items: {
           create: quote.items.map((item) => ({
             description: item.description,

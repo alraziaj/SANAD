@@ -1,10 +1,13 @@
+import { ClientType } from "@/generated/prisma/enums";
 import { z } from "zod";
 
 export const clientSchema = z.object({
-  name: z.string().min(2, "Name must be at least 2 characters"),
+  name: z.string().min(2, "الاسم يجب أن يكون حرفين على الأقل"),
+  clientType: z.nativeEnum(ClientType).default(ClientType.COMPANY),
   company: z.string().optional().nullable(),
-  email: z.string().email("Invalid email format").optional().nullable().or(z.literal("")),
+  email: z.string().email("صيغة البريد غير صالحة").optional().nullable().or(z.literal("")),
   phone: z.string().optional().nullable(),
+  whatsapp: z.string().optional().nullable(),
   address: z.string().optional().nullable(),
   city: z.string().optional().nullable(),
   country: z.string().optional().nullable(),

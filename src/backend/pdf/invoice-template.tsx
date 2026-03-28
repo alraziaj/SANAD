@@ -77,6 +77,17 @@ export function InvoicePdfTemplate({ invoice, settings }: Props) {
               Due Date: {formatDate(invoice.dueDate)}
             </Text>
             <Text style={sharedStyles.infoValue}>Status: {invoice.status}</Text>
+            {(invoice.fromCountry || invoice.toCountry) && (
+              <>
+                <Text style={[sharedStyles.infoLabel, { marginTop: 6 }]}>Route</Text>
+                <Text style={sharedStyles.infoValue}>
+                  From: {invoice.fromCity || "—"}, {invoice.fromCountry || "—"}
+                </Text>
+                <Text style={sharedStyles.infoValue}>
+                  To: {invoice.toCity || "—"}, {invoice.toCountry || "—"}
+                </Text>
+              </>
+            )}
           </View>
         </View>
 

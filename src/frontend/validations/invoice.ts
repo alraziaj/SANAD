@@ -16,6 +16,10 @@ export const invoiceSchema = z.object({
   currency: z.string().default("USD"),
   taxRate: z.number().min(0).max(100).default(0),
   notes: z.string().optional().nullable(),
+  fromCountry: z.string().default(""),
+  fromCity: z.string().default(""),
+  toCountry: z.string().default(""),
+  toCity: z.string().default(""),
   items: z.array(invoiceItemSchema).min(1, "At least one item is required"),
 });
 

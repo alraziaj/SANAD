@@ -14,6 +14,11 @@ export const settingsSchema = z.object({
   shipmentPrefix: z.string().optional(),
   defaultCurrency: z.string().optional(),
   defaultTaxRate: z.number().min(0).max(100).optional(),
+  /** أسماء الدول المعتمدة لعروض الأسعار والفواتير (قائمة عرض سعر: من/إلى). */
+  operatingCountries: z
+    .array(z.string().min(1, "اسم الدولة لا يمكن أن يكون فارغاً"))
+    .max(80)
+    .optional(),
 });
 
 export type SettingsFormData = z.infer<typeof settingsSchema>;

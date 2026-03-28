@@ -1,0 +1,33 @@
+import { getClients } from "@/backend/actions/client-actions";
+import { getInvoices } from "@/backend/actions/invoice-actions";
+import { getSettings } from "@/backend/actions/settings-actions";
+import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
+import { InvoicesPageClient } from "./invoices-page-client";
+
+export default async function DashboardInvoicesPage() {
+  const [invRes, clientsRes, settingsRes] = await Promise.all([
+    getInvoices({ limit: 500, quoteConversionOnly: true }),
+    getClients({ limit: 500 }),
+    getSettings(),
+  ]);
+
+  if (!invRes.success || !clientsRes.success || !settingsRes.success) {
+    return (
+      <div>
+        <h1 className="text-2xl font-bold text-brand-dark">الفواتير</h1>
+        <p className="mt-3 text-red-600">تعذر تحميل البيانات. تأكد من تسجيل الدخول وإعداد قاعدة البيانات.</p>
+      </div>
+    );
+  }
+
+  const operatingCountries = parseOperatingCountries(settingsRes.data.operatingCountries);
+
+  return (
+    <InvoicesPageClient
+      initialInvoices={invRes.data.data}
+      initialListScope="from_quote"
+      clients={clientsRes.data.data}
+      operatingCountries={operatingCountries}
+    />
+  );
+}

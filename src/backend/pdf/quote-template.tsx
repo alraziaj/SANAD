@@ -73,6 +73,17 @@ export function QuotePdfTemplate({ quote, settings }: Props) {
             <Text style={sharedStyles.infoValue}>
               Valid Until: {formatDate(quote.validUntil)}
             </Text>
+            {(quote.fromCountry || quote.toCountry) && (
+              <>
+                <Text style={[sharedStyles.infoLabel, { marginTop: 6 }]}>Route</Text>
+                <Text style={sharedStyles.infoValue}>
+                  From: {quote.fromCity || "—"}, {quote.fromCountry || "—"}
+                </Text>
+                <Text style={sharedStyles.infoValue}>
+                  To: {quote.toCity || "—"}, {quote.toCountry || "—"}
+                </Text>
+              </>
+            )}
           </View>
         </View>
 
