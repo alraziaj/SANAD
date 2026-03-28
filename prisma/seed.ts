@@ -32,6 +32,13 @@ function daysFromNow(days: number): Date {
 async function main() {
   console.log("Seeding database...");
 
+  // Skip seeding if database already has users (production guard)
+  const existingUsers = await prisma.user.count();
+  if (existingUsers > 0) {
+    console.log(`Database already has ${existingUsers} user(s) — skipping seed.`);
+    return;
+  }
+
   // Clean up
   await prisma.shipmentStatusHistory.deleteMany();
   await prisma.shipment.deleteMany();
