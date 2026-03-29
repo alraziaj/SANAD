@@ -613,7 +613,9 @@ async function main() {
 
 main()
   .catch((e) => {
-    console.error("Seed failed:", e);
+    console.error("Seed failed:", JSON.stringify(e, null, 2));
+    console.error("Cause:", JSON.stringify(e?.cause, null, 2));
+    console.error("Message:", e?.message);
     process.exit(1);
   })
   .finally(async () => {
