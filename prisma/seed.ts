@@ -9,6 +9,9 @@ import { PrismaClient, InvoiceStatus, QuoteStatus, ShipmentStatus, UserRole } fr
 const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 loadEnv({ path: path.join(projectRoot, ".env") });
 
+// Allow self-signed certificates (required for Supabase SSL in some environments)
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+
 // Prefer DIRECT_URL (bypasses pgbouncer which blocks some queries during seeding)
 const connectionString = (process.env.DIRECT_URL ?? process.env.DATABASE_URL ?? "").replace(/^postgres:\/\//, "postgresql://");
 if (!connectionString) {
@@ -16,7 +19,7 @@ if (!connectionString) {
     "DATABASE_URL is not set. Run: npm.cmd run env:init — then edit .env with your real PostgreSQL URL (see .env.example).",
   );
 }
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString, ssl: { rejectUnauthorized: false } }) });
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
 function daysAgo(days: number): Date {
   const d = new Date();
