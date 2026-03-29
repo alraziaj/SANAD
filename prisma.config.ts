@@ -20,7 +20,11 @@ export default defineConfig({
     seed: "tsx prisma/seed.ts",
   },
   datasource: {
-    // Needed for `prisma validate` / `generate`; replace in `.env` for real DB access.
-    url: fixUrl(process.env["DATABASE_URL"], "postgresql://postgres:postgres@127.0.0.1:5432/postgres?schema=public"),
+    // Use DIRECT_URL for migrations (bypasses pgbouncer pooler which blocks DDL statements).
+    // Falls back to DATABASE_URL, then local default.
+    url: fixUrl(
+      process.env["DIRECT_URL"] ?? process.env["DATABASE_URL"],
+      "postgresql://postgres:postgres@127.0.0.1:5432/postgres?schema=public",
+    ),
   },
 });
