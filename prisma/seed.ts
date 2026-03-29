@@ -9,13 +9,14 @@ import { PrismaClient, InvoiceStatus, QuoteStatus, ShipmentStatus, UserRole } fr
 const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 loadEnv({ path: path.join(projectRoot, ".env") });
 
-const connectionString = process.env.DATABASE_URL;
+// Prefer DIRECT_URL (bypasses pgbouncer which blocks some queries during seeding)
+const connectionString = process.env.DIRECT_URL ?? process.env.DATABASE_URL;
 if (!connectionString) {
   throw new Error(
     "DATABASE_URL is not set. Run: npm.cmd run env:init — then edit .env with your real PostgreSQL URL (see .env.example).",
   );
 }
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: connectionString.replace(/^postgres:\/\//, "postgresql://") }) });
 
 function daysAgo(days: number): Date {
   const d = new Date();
