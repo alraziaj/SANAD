@@ -8,6 +8,10 @@ import { defineConfig } from "prisma/config";
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 loadEnv({ path: path.join(projectRoot, ".env") });
 
+function fixUrl(url: string | undefined, fallback: string): string {
+  return (url ?? fallback).replace(/^postgres:\/\//, "postgresql://");
+}
+
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
@@ -17,8 +21,6 @@ export default defineConfig({
   },
   datasource: {
     // Needed for `prisma validate` / `generate`; replace in `.env` for real DB access.
-    url:
-      process.env["DATABASE_URL"] ??
-      "postgresql://postgres:postgres@127.0.0.1:5432/postgres?schema=public",
+    url: fixUrl(process.env["DATABASE_URL"], "postgresql://postgres:postgres@127.0.0.1:5432/postgres?schema=public"),
   },
 });
