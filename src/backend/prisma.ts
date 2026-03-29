@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@/generated/prisma";
 import { PrismaPg } from "@prisma/adapter-pg";
 
+// Allow self-signed certificates (required for Supabase SSL)
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+
 /**
  * Repo root for reading `prisma/schema.prisma`. Prefer resolving from this file when it
  * still lives under `src/backend`; after Next bundles into `.next`, fall back to `cwd`.
@@ -89,8 +92,9 @@ function getPrisma(): PrismaClient {
     globalForPrisma.prismaSchemaFingerprint = undefined;
   }
 
+  const connectionString = url.replace(/^postgres:\/\//, "postgresql://");
   const client = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: url }),
+    adapter: new PrismaPg({ connectionString }),
   });
 
   if (!clientHasShipmentTripDelegate(client)) {
