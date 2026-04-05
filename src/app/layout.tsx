@@ -25,7 +25,7 @@ const notoSansArabic = Noto_Sans_Arabic({
 export const metadata: Metadata = {
   title: {
     default: "تميّز | خدمات الشحن والتخزين والتوزيع",
-    template: "%s | Tamayuz",
+    template: "%s | Tamayoz",
   },
   description:
     "Integrated logistics: freight, warehousing, shipment tracking, and customs clearance.",

@@ -84,7 +84,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             className="font-english text-xl font-bold text-white"
             onClick={(e) => onDashboardNavClick(e, "/dashboard")}
           >
-            Tamayuz
+            Tamayoz
           </Link>
           <p className="mt-1 text-xs text-white/70">لوحة التحكم</p>
         </div>

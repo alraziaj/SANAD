@@ -118,8 +118,8 @@ export function PublicFooter() {
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-brand-orange">✉</span>
-                <a href="mailto:info@tamayuz.com" className="hover:text-brand-light">
-                  info@tamayuz.com
+                <a href="mailto:info@tamayoz.com" className="hover:text-brand-light">
+                  info@tamayoz.com
                 </a>
               </div>
             </div>
@@ -156,7 +156,7 @@ export function PublicFooter() {
 
           <div className="text-center lg:col-span-2 lg:text-start">
             <div className="mb-4">
-              <span className="font-english text-2xl font-bold text-white">Tamayuz</span>
+              <span className="font-english text-2xl font-bold text-white">Tamayoz</span>
             </div>
             <p className="text-sm leading-relaxed text-white/90">{f.blurb}</p>
           </div>
@@ -164,7 +164,7 @@ export function PublicFooter() {
 
         <div className="mt-8 border-t border-gray-600 pt-8 text-center text-sm">
           <p>
-            © {year} Tamayuz. {f.copyright}
+            © {year} Tamayoz. {f.copyright}
           </p>
         </div>
       </div>

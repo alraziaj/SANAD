@@ -2,8 +2,8 @@ import type { Messages } from "./dictionary-types";
 
 export const en: Messages = {
   meta: {
-    siteName: "Tamayuz",
-    defaultTitle: "Tamayuz | Shipping, warehousing & distribution",
+    siteName: "Tamayoz",
+    defaultTitle: "Tamayoz | Shipping, warehousing & distribution",
     defaultDescription:
       "End-to-end logistics: freight, warehousing, shipment tracking, and customs clearance.",
   },
@@ -48,20 +48,20 @@ export const en: Messages = {
     stayInTouch: "Stay in touch",
     region: "GCC",
     blurb:
-      "Tamayuz offers full logistics solutions covering freight, warehousing, and distribution—getting your shipments where they need to go, safely and on time.",
+      "Tamayoz offers full logistics solutions covering freight, warehousing, and distribution—getting your shipments where they need to go, safely and on time.",
     copyright: "All rights reserved",
   },
   landing: {
     heroBadge: "Integrated logistics solutions",
     heroSubtitle: "Shipping, warehousing & distribution",
     heroDesc:
-      "Tamayuz is a logistics leader, founded in 2025 by specialists in freight, warehousing, and distribution. We help your cargo reach anywhere in the world safely and quickly.",
+      "Tamayoz is a logistics leader, founded in 2025 by specialists in freight, warehousing, and distribution. We help your cargo reach anywhere in the world safely and quickly.",
     heroCta: "Track your shipment",
     servicesTitleBefore: "What",
     servicesTitleHighlight: "integrated logistics services",
     servicesTitleAfter: "do we offer?",
     servicesIntro:
-      "Tamayuz provides comprehensive logistics for freight, warehousing, and distribution. We ensure your shipments arrive safely and quickly—contact us to simplify your supply chain.",
+      "Tamayoz provides comprehensive logistics for freight, warehousing, and distribution. We ensure your shipments arrive safely and quickly—contact us to simplify your supply chain.",
     cardShippingTitle: "Shipping & delivery",
     cardShippingDesc: "Fast, secure freight worldwide with live shipment tracking.",
     cardStorageTitle: "Warehousing",
@@ -105,10 +105,14 @@ export const en: Messages = {
     fabWhatsapp: "WhatsApp",
     fabEmail: "Email",
     fabRequest: "Request a service",
+    heroCardShipmentsCount: "+500",
+    heroCardShipmentsLabel: "Shipments Monthly",
+    heroCardGlobalCount: "50+ Cities",
+    heroCardGlobalLabel: "Global Reach",
   },
   testimonials: [
     {
-      text: "Excellent, professional service! The Tamayuz team stayed on top of the shipment from start to finish.",
+      text: "Excellent, professional service! The Tamayoz team stayed on top of the shipment from start to finish.",
       name: "Ahmed Mohamed",
       country: "Egypt",
     },
@@ -133,7 +137,7 @@ export const en: Messages = {
       country: "Iraq",
     },
     {
-      text: "Thanks to Tamayuz for helping ship my cargo safely.",
+      text: "Thanks to Tamayoz for helping ship my cargo safely.",
       name: "Noureddine",
       country: "Algeria",
     },
@@ -164,9 +168,9 @@ export const en: Messages = {
   pages: {
     about: {
       title: "About us",
-      metaDescription: "Learn about Tamayuz and our logistics mission.",
+      metaDescription: "Learn about Tamayoz and our logistics mission.",
       p1:
-        "Tamayuz is a logistics company founded in 2025 by experts in freight, warehousing, and distribution—we connect your business to global markets through trusted partners.",
+        "Tamayoz is a logistics company founded in 2025 by experts in freight, warehousing, and distribution—we connect your business to global markets through trusted partners.",
       p2:
         "We believe in transparent pricing, real-time tracking, and round-the-clock support so your goods arrive safely with less admin overhead.",
       services: "Our services",
@@ -174,7 +178,7 @@ export const en: Messages = {
     },
     services: {
       title: "Our services",
-      metaDescription: "Road, air, and sea freight, warehousing, tracking, and customs clearance with Tamayuz.",
+      metaDescription: "Road, air, and sea freight, warehousing, tracking, and customs clearance with Tamayoz.",
       intro:
         "One logistics package for freight, warehousing, and distribution—aligned with your goals and our operations team.",
       cta: "Request a quote",
@@ -190,8 +194,8 @@ export const en: Messages = {
     },
     contact: {
       title: "Contact us",
-      metaDescription: "Reach Tamayuz for inquiries and quotes.",
-      intro: "We’d love to hear from you—email info@tamayuz.com or call",
+      metaDescription: "Reach Tamayoz for inquiries and quotes.",
+      intro: "We’d love to hear from you—email info@tamayoz.com or call",
     },
     orderRequest: {
       title: "Shipping request",

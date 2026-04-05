@@ -1,11 +1,13 @@
 "use client";
 
 import { useLocale } from "@/i18n/locale-context";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { LanguageSwitcher } from "./language-switcher";
 import { MobileNav } from "./mobile-nav";
+
 
 export function PublicNavbar() {
   const { messages: m, locale } = useLocale();
@@ -72,13 +74,17 @@ export function PublicNavbar() {
             : "border-transparent bg-transparent shadow-none backdrop-blur-none"
         }`}
       >
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-2">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4">
           <Link href="/" className="transition-transform duration-300 hover:scale-105">
-            <span
-              className={`font-english text-2xl font-bold ${barSolid ? "text-brand-dark" : "text-white"}`}
-            >
-              Tamayuz
-            </span>
+            <Image
+              src="/al-tamayoz-logo.png"
+              alt="Al Tamayoz | التميز"
+              width={300}
+              height={300}
+              style={{ height: 160, width: "auto" }}
+              className={`object-contain ${barSolid ? "" : "brightness-0 invert"}`}
+              priority
+            />
           </Link>
 
           <ul className="hidden items-center gap-6 md:flex">

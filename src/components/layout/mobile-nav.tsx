@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocale } from "@/i18n/locale-context";
+import Image from "next/image";
 import Link from "next/link";
 import { useMemo } from "react";
 
@@ -43,7 +44,13 @@ export function MobileNav({ open, onClose }: MobileNavProps) {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
-          <span className="font-english text-xl font-bold text-white">Tamayuz</span>
+          <Image
+            src="/al-tamayoz-logo.png"
+            alt="Al Tamayoz | التميز"
+            width={200}
+            height={80}
+            className="mx-auto h-16 w-auto object-contain brightness-0 invert"
+          />
         </div>
         <nav className="py-4">
           {items.map((item) => (
