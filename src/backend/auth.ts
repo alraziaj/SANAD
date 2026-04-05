@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { prisma } from "./prisma";
 
 /** Local-only fallback so Better Auth meets its 32+ character secret requirement (see warning in logs). */
@@ -14,9 +15,22 @@ function resolveAuthSecret(): string {
     return raw;
   }
   if (process.env.NODE_ENV === "production") {
+    // `next build` runs route modules with NODE_ENV=production while "Collecting page data".
+    // Env may be missing or a short placeholder in that phase only — avoid failing the build.
+    // Runtime (phase-production-server / serverless) must use a real 32+ character secret.
+    if (
+      process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD &&
+      (!raw || raw.length < 32)
+    ) {
+      return DEV_AUTH_SECRET_FALLBACK;
+    }
+    const hint = raw
+      ? ` Your value is ${raw.length} characters; use at least 32 (e.g. openssl rand -base64 32).`
+      : " Variable is missing or empty.";
     throw new Error(
-      "BETTER_AUTH_SECRET (or AUTH_SECRET) must be at least 32 characters in production. " +
-        "Generate one with: openssl rand -base64 32 — then add it in Vercel → Settings → Environment Variables.",
+      "BETTER_AUTH_SECRET (or AUTH_SECRET) must be at least 32 characters in production." +
+        hint +
+        " Set it in Vercel → Project → Settings → Environment Variables (Production).",
     );
   }
   return DEV_AUTH_SECRET_FALLBACK;
