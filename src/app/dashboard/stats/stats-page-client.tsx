@@ -33,6 +33,7 @@ import {
   CheckCircle2,
   Clock3,
   FileSpreadsheet,
+  type LucideProps,
 } from "lucide-react";
 import { useCallback, useState } from "react";
 
@@ -51,7 +52,7 @@ function KpiCard({
   sub,
   accentClass,
 }: {
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<LucideProps>;
   label: string;
   value: React.ReactNode;
   sub?: string;
