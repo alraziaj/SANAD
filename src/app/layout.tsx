@@ -1,0 +1,58 @@
+import { LocaleProvider } from "@/i18n/locale-context";
+import type { Locale } from "@/i18n/types";
+import { defaultLocale, locales } from "@/i18n/types";
+import type { Metadata } from "next";
+import { Noto_Sans, Noto_Sans_Arabic } from "next/font/google";
+import { cookies } from "next/headers";
+import "./globals.css";
+
+const notoSansLatin = Noto_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-noto-latin",
+  display: "swap",
+  adjustFontFallback: true,
+});
+
+const notoSansArabic = Noto_Sans_Arabic({
+  subsets: ["arabic"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-noto-arabic",
+  display: "swap",
+  adjustFontFallback: true,
+});
+
+export const metadata: Metadata = {
+  title: {
+    default: "تميّز | خدمات الشحن والتخزين والتوزيع",
+    template: "%s | Tamayoz",
+  },
+  description:
+    "Integrated logistics: freight, warehousing, shipment tracking, and customs clearance.",
+};
+
+export default async function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  const cookieStore = await cookies();
+  const raw = cookieStore.get("locale")?.value;
+  const locale: Locale =
+    raw && locales.includes(raw as Locale) ? (raw as Locale) : defaultLocale;
+  const rtl = locale === "ar";
+
+  return (
+    <html
+      lang={locale}
+      dir={rtl ? "rtl" : "ltr"}
+      className={`${notoSansLatin.variable} ${notoSansArabic.variable} h-full antialiased`}
+    >
+      <body className="flex min-h-full flex-col font-sans">
+        <LocaleProvider initialLocale={locale}>{children}</LocaleProvider>
+        {/* Dashboard modals portal here so `position:fixed` overlays stack above the app (body flex + overflow can confuse siblings). */}
+        <div id="dashboard-modal-root" />
+      </body>
+    </html>
+  );
+}

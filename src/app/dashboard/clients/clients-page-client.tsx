@@ -1,0 +1,528 @@
+"use client";
+
+import {
+  createClient,
+  deleteClient,
+  getClients,
+  updateClient,
+} from "@/backend/actions/client-actions";
+import type { Client } from "@/generated/prisma/browser";
+import { ClientType } from "@/generated/prisma/enums";
+import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
+import { formatNumber } from "@/frontend/format";
+import { Loader2, Pencil, Plus, Trash2, Users, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+
+export type ClientListRow = Client & {
+  _count: { invoices: number; quotes: number; shipments: number };
+};
+
+const CLIENT_TYPE_OPTIONS: { value: ClientType; label: string }[] = [
+  { value: ClientType.COMPANY, label: "شركة" },
+  { value: ClientType.INDIVIDUAL, label: "فرد" },
+  { value: ClientType.GOVERNMENT, label: "جهة حكومية" },
+  { value: ClientType.ORGANIZATION, label: "مؤسسة" },
+];
+
+function clientTypeLabelAr(t: ClientType): string {
+  return CLIENT_TYPE_OPTIONS.find((o) => o.value === t)?.label ?? t;
+}
+
+function clientTypeBadgeClass(t: ClientType): string {
+  switch (t) {
+    case ClientType.COMPANY:
+      return "bg-sky-100 text-sky-900 ring-sky-200/80";
+    case ClientType.INDIVIDUAL:
+      return "bg-slate-100 text-slate-800 ring-slate-200/80";
+    case ClientType.GOVERNMENT:
+      return "bg-violet-100 text-violet-900 ring-violet-200/80";
+    case ClientType.ORGANIZATION:
+      return "bg-teal-100 text-teal-900 ring-teal-200/80";
+    default:
+      return "bg-gray-100 text-gray-800 ring-gray-200/80";
+  }
+}
+
+function totalDealings(c: ClientListRow): number {
+  return c._count.invoices + c._count.quotes + c._count.shipments;
+}
+
+function clientErrorMessage(msg: string): string {
+  if (msg.includes("Cannot delete client")) {
+    return "لا يمكن حذف عميل مرتبط بفواتير أو عروض أسعار أو شحنات. احذف السجلات المرتبطة أولاً.";
+  }
+  return msg;
+}
+
+type FormDraft = {
+  name: string;
+  clientType: ClientType;
+  company: string;
+  email: string;
+  phone: string;
+  whatsapp: string;
+  country: string;
+  address: string;
+  city: string;
+  taxId: string;
+  notes: string;
+};
+
+function emptyDraft(): FormDraft {
+  return {
+    name: "",
+    clientType: ClientType.COMPANY,
+    company: "",
+    email: "",
+    phone: "",
+    whatsapp: "",
+    country: "",
+    address: "",
+    city: "",
+    taxId: "",
+    notes: "",
+  };
+}
+
+function draftFromClient(c: ClientListRow): FormDraft {
+  return {
+    name: c.name,
+    clientType: c.clientType,
+    company: c.company ?? "",
+    email: c.email ?? "",
+    phone: c.phone ?? "",
+    whatsapp: c.whatsapp ?? "",
+    country: c.country ?? "",
+    address: c.address ?? "",
+    city: c.city ?? "",
+    taxId: c.taxId ?? "",
+    notes: c.notes ?? "",
+  };
+}
+
+function toPayload(d: FormDraft) {
+  return {
+    name: d.name.trim(),
+    clientType: d.clientType,
+    company: d.company.trim() || null,
+    email: d.email.trim() || null,
+    phone: d.phone.trim() || null,
+    whatsapp: d.whatsapp.trim() || null,
+    country: d.country.trim() || null,
+    address: d.address.trim() || null,
+    city: d.city.trim() || null,
+    taxId: d.taxId.trim() || null,
+    notes: d.notes.trim() || null,
+  };
+}
+
+type Props = {
+  initialClients: ClientListRow[];
+};
+
+export function ClientsPageClient({ initialClients }: Props) {
+  const { setFullscreenModalOpen } = useDashboardModalOverlay();
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+  const [clients, setClients] = useState(initialClients);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<FormDraft>(emptyDraft);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [rowBusy, setRowBusy] = useState<string | null>(null);
+
+  const actionIcon = "h-5 w-5 shrink-0";
+
+  useEffect(() => {
+    setPortalTarget(document.getElementById("dashboard-modal-root") ?? document.body);
+  }, []);
+
+  useEffect(() => {
+    setFullscreenModalOpen(modalOpen);
+    if (modalOpen) {
+      document.documentElement.style.overflow = "hidden";
+    } else {
+      document.documentElement.style.overflow = "";
+    }
+    return () => {
+      document.documentElement.style.overflow = "";
+      setFullscreenModalOpen(false);
+    };
+  }, [modalOpen, setFullscreenModalOpen]);
+
+  async function refreshList() {
+    const r = await getClients({ limit: 500 });
+    if (r.success) setClients(r.data.data as ClientListRow[]);
+  }
+
+  function openCreate() {
+    setEditingId(null);
+    setDraft(emptyDraft());
+    setFormError("");
+    setModalOpen(true);
+  }
+
+  function openEdit(c: ClientListRow) {
+    setEditingId(c.id);
+    setDraft(draftFromClient(c));
+    setFormError("");
+    setModalOpen(true);
+  }
+
+  function closeModal() {
+    setModalOpen(false);
+    setEditingId(null);
+    setFormError("");
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError("");
+    if (!draft.name.trim()) {
+      setFormError("أدخل الاسم");
+      return;
+    }
+    const payload = toPayload(draft);
+    setSaving(true);
+    try {
+      if (editingId) {
+        const r = await updateClient(editingId, payload);
+        if (!r.success) {
+          setFormError(r.error);
+          return;
+        }
+      } else {
+        const r = await createClient(payload);
+        if (!r.success) {
+          setFormError(r.error);
+          return;
+        }
+      }
+      closeModal();
+      await refreshList();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(c: ClientListRow) {
+    if (!window.confirm(`حذف العميل «${c.name}»؟ لا يمكن التراجع.`)) return;
+    setRowBusy(c.id);
+    try {
+      const r = await deleteClient(c.id);
+      if (!r.success) {
+        alert(clientErrorMessage(r.error));
+        return;
+      }
+      await refreshList();
+    } finally {
+      setRowBusy(null);
+    }
+  }
+
+  return (
+    <div dir="rtl" lang="ar">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-brand-dark">العملاء</h1>
+        <button
+          type="button"
+          onClick={openCreate}
+          className="group relative isolate inline-flex items-center gap-2 overflow-hidden rounded-md border-2 border-dashed border-stone-400/90 bg-gradient-to-b from-[#fffefb] via-[#faf7f0] to-[#ebe6dc] px-3 py-2.5 ps-4 text-sm font-bold text-stone-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_3px_0_#a89f8f,0_8px_20px_rgba(55,48,35,0.12)] transition-[transform,box-shadow,filter] hover:-translate-y-0.5 hover:border-stone-500 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#9a9185,0_12px_26px_rgba(55,48,35,0.14)] active:translate-y-px active:shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_2px_0_#a89f8f,0_4px_12px_rgba(55,48,35,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light focus-visible:ring-offset-2"
+        >
+          <span
+            className="pointer-events-none absolute inset-y-2 start-0 w-2.5 bg-[repeating-linear-gradient(180deg,transparent_0_5px,rgba(120,113,104,0.22)_5px_6px)]"
+            aria-hidden
+          />
+          <span className="relative flex shrink-0 items-center justify-center rounded border border-stone-300/80 bg-white/90 p-1.5 shadow-sm ring-1 ring-white/60">
+            <Users className="h-[1.125rem] w-[1.125rem] text-stone-700" strokeWidth={2} aria-hidden />
+          </span>
+          <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Plus className="h-4 w-4 text-brand-light drop-shadow-sm" strokeWidth={2.5} aria-hidden />
+            إضافة عميل
+          </span>
+        </button>
+      </div>
+
+      <div className="mt-6 overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
+        <table className="min-w-full divide-y divide-gray-200 text-sm">
+          <thead className="bg-gray-50">
+            <tr>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">الاسم</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">النوع</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">واتساب</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">البريد</th>
+              <th
+                className="px-4 py-3 text-start font-semibold text-gray-700"
+                title="إجمالي السجلات: الفواتير + عروض الأسعار + الشحنات"
+              >
+                إجمالي المعاملات
+              </th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">الدولة</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">الإجراءات</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {clients.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="px-4 py-10 text-center text-gray-500">
+                  لا يوجد عملاء بعد. اضغط «إضافة عميل» للبدء.
+                </td>
+              </tr>
+            ) : (
+              clients.map((c) => {
+                const busy = rowBusy === c.id;
+                return (
+                  <tr key={c.id} className="hover:bg-gray-50/80">
+                    <td className="px-4 py-3 text-gray-900">
+                      <div className="font-medium">{c.name}</div>
+                      {c.company ? (
+                        <div className="mt-0.5 text-xs text-gray-500">{c.company}</div>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${clientTypeBadgeClass(c.clientType)}`}
+                      >
+                        {clientTypeLabelAr(c.clientType)}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap text-gray-800" dir="ltr" lang="en">
+                      {c.whatsapp?.trim() ? c.whatsapp : "—"}
+                    </td>
+                    <td className="max-w-[14rem] truncate px-4 py-3 text-gray-700" dir="ltr" lang="en">
+                      {c.email?.trim() ? c.email : "—"}
+                    </td>
+                    <td className="px-4 py-3 tabular-nums text-gray-900">
+                      {formatNumber(totalDealings(c))}
+                    </td>
+                    <td className="px-4 py-3 text-gray-700">{c.country?.trim() ? c.country : "—"}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-start gap-2.5">
+                        <button
+                          type="button"
+                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 shadow-sm ring-1 ring-emerald-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-emerald-200 hover:text-emerald-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
+                          title="تعديل"
+                          aria-label="تعديل"
+                          disabled={busy}
+                          onClick={() => openEdit(c)}
+                        >
+                          <Pencil className={actionIcon} strokeWidth={2.25} aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-800 shadow-sm ring-1 ring-red-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-red-200 hover:text-red-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
+                          title="حذف"
+                          aria-label="حذف"
+                          disabled={busy}
+                          onClick={() => void handleDelete(c)}
+                        >
+                          {busy ? (
+                            <Loader2 className={`${actionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                          ) : (
+                            <Trash2 className={actionIcon} strokeWidth={2.25} aria-hidden />
+                          )}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {modalOpen && portalTarget
+        ? createPortal(
+            <div
+              className="fixed inset-0"
+              style={{ zIndex: 2147483647 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="client-modal-title"
+              dir="rtl"
+              lang="ar"
+            >
+              {/* `fixed` scrim (not `absolute` inside a scrolling box) so blur/dim cover the full viewport while the form scrolls. */}
+              <div
+                className="fixed inset-0 z-0"
+                style={{
+                  backgroundColor: "rgba(15, 23, 42, 0.58)",
+                  backdropFilter: "blur(12px) saturate(1.15)",
+                  WebkitBackdropFilter: "blur(12px) saturate(1.15)",
+                }}
+                aria-hidden
+              />
+              <div className="fixed inset-0 z-10 overflow-y-auto overflow-x-hidden">
+                <div className="flex min-h-[100dvh] justify-center px-4 py-6 sm:items-center sm:px-8 sm:py-10">
+                <div
+                  className="relative my-auto flex w-full max-w-md min-h-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-2xl shadow-slate-900/20 ring-1 ring-white/60 sm:my-4"
+                  onMouseDown={(e) => e.stopPropagation()}
+                >
+                  <div className="flex shrink-0 items-center justify-between border-b border-gray-200 bg-gradient-to-l from-white to-gray-50/90 px-6 py-5">
+                    <h2 id="client-modal-title" className="text-lg font-bold text-brand-dark">
+                      {editingId ? "تعديل عميل" : "عميل جديد"}
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={closeModal}
+                      className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100"
+                      aria-label="إغلاق"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  </div>
+
+                  <form
+                    onSubmit={(e) => void handleSubmit(e)}
+                    className="flex max-h-[min(85dvh,calc(100dvh-2rem))] flex-col"
+                  >
+                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 py-5 [scrollbar-gutter:stable]">
+                      <div>
+                        <label className="mb-1 block text-sm font-medium text-gray-700">
+                          الاسم <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          value={draft.name}
+                          onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          placeholder="اسم العميل أو جهة الاتصال"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-sm font-medium text-gray-700">النوع</label>
+                        <select
+                          value={draft.clientType}
+                          onChange={(e) =>
+                            setDraft((d) => ({ ...d, clientType: e.target.value as ClientType }))
+                          }
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                        >
+                          {CLIENT_TYPE_OPTIONS.map((o) => (
+                            <option key={o.value} value={o.value}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-sm font-medium text-gray-700">
+                          اسم المنشأة (اختياري)
+                        </label>
+                        <input
+                          value={draft.company}
+                          onChange={(e) => setDraft((d) => ({ ...d, company: e.target.value }))}
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          placeholder="للشركات والمؤسسات"
+                        />
+                      </div>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <label className="mb-1 block text-sm font-medium text-gray-700">واتساب</label>
+                          <input
+                            value={draft.whatsapp}
+                            onChange={(e) => setDraft((d) => ({ ...d, whatsapp: e.target.value }))}
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            placeholder="+966…"
+                            dir="ltr"
+                            lang="en"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-sm font-medium text-gray-700">الهاتف</label>
+                          <input
+                            value={draft.phone}
+                            onChange={(e) => setDraft((d) => ({ ...d, phone: e.target.value }))}
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            placeholder="+966…"
+                            dir="ltr"
+                            lang="en"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-sm font-medium text-gray-700">البريد الإلكتروني</label>
+                        <input
+                          type="email"
+                          value={draft.email}
+                          onChange={(e) => setDraft((d) => ({ ...d, email: e.target.value }))}
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          placeholder="name@example.com"
+                          dir="ltr"
+                          lang="en"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-sm font-medium text-gray-700">الدولة</label>
+                        <input
+                          value={draft.country}
+                          onChange={(e) => setDraft((d) => ({ ...d, country: e.target.value }))}
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          placeholder="مثال: مصر، السعودية…"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-sm font-medium text-gray-700">العنوان</label>
+                        <input
+                          value={draft.address}
+                          onChange={(e) => setDraft((d) => ({ ...d, address: e.target.value }))}
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-sm font-medium text-gray-700">المدينة</label>
+                        <input
+                          value={draft.city}
+                          onChange={(e) => setDraft((d) => ({ ...d, city: e.target.value }))}
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-sm font-medium text-gray-700">الرقم الضريبي</label>
+                        <input
+                          value={draft.taxId}
+                          onChange={(e) => setDraft((d) => ({ ...d, taxId: e.target.value }))}
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          dir="ltr"
+                          lang="en"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-sm font-medium text-gray-700">ملاحظات</label>
+                        <textarea
+                          value={draft.notes}
+                          onChange={(e) => setDraft((d) => ({ ...d, notes: e.target.value }))}
+                          rows={3}
+                          className="w-full resize-y rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                        />
+                      </div>
+                      {formError ? <p className="text-sm text-red-600">{formError}</p> : null}
+                    </div>
+                    <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-gray-200 bg-white px-6 py-5">
+                      <button
+                        type="button"
+                        onClick={closeModal}
+                        className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                      >
+                        إلغاء
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={saving}
+                        className="rounded-lg bg-brand-light px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
+                      >
+                        {saving ? "جاري الحفظ…" : "حفظ"}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+                </div>
+              </div>
+            </div>,
+            portalTarget,
+          )
+        : null}
+    </div>
+  );
+}

@@ -1,0 +1,423 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enums ───────────────────────────────────────────────
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  VIEWED
+  PAID
+  PARTIALLY_PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  CONVERTED
+}
+
+enum ShipmentStatus {
+  PENDING
+  PICKED_UP
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  RETURNED
+  CANCELLED
+}
+
+enum ClientType {
+  COMPANY
+  INDIVIDUAL
+  GOVERNMENT
+  ORGANIZATION
+}
+
+// ─── Auth Tables (Better Auth) ───────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  role          UserRole  @default(USER)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  sessions      Session[]
+  accounts      Account[]
+  invoices      Invoice[]
+  quotes        Quote[]
+  shipments     Shipment[]
+  vehicles      Vehicle[]
+  shipmentTrips ShipmentTrip[]
+  stores        Store[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  userId                String
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  idToken               String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// ─── Business Tables ─────────────────────────────────────
+
+model Client {
+  id         String     @id @default(cuid())
+  name       String
+  clientType ClientType @default(COMPANY)
+  company    String?
+  email      String?
+  phone      String?
+  whatsapp   String?
+  address    String?
+  city       String?
+  country    String?
+  taxId      String?
+  notes      String?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  invoices  Invoice[]
+  quotes    Quote[]
+  shipments Shipment[]
+}
+
+model Invoice {
+  id            String        @id @default(cuid())
+  invoiceNumber String        @unique
+  clientId      String
+  userId        String
+  status        InvoiceStatus @default(DRAFT)
+  issueDate     DateTime      @default(now())
+  dueDate       DateTime
+  subtotal      Float         @default(0)
+  taxRate       Float         @default(0)
+  taxAmount     Float         @default(0)
+  total         Float         @default(0)
+  amountPaid    Float         @default(0)
+  currency      String        @default("USD")
+  fromCountry   String        @default("")
+  fromCity      String        @default("")
+  toCountry     String        @default("")
+  toCity        String        @default("")
+  tripId        String?
+  notes         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  client             Client        @relation(fields: [clientId], references: [id])
+  user               User          @relation(fields: [userId], references: [id])
+  trip               ShipmentTrip? @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  items              InvoiceItem[]
+  installments       InvoiceInstallment[]
+  convertedFromQuote Quote?        @relation("QuoteToInvoice")
+
+  @@index([clientId])
+  @@index([userId])
+  @@index([status])
+  @@index([issueDate])
+  @@index([createdAt])
+  @@index([tripId])
+}
+
+model InvoiceItem {
+  id          String @id @default(cuid())
+  invoiceId   String
+  description String
+  quantity    Float
+  unitPrice   Float
+  total       Float
+  sortOrder   Int    @default(0)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+/** Planned split payments (e.g. by month); amounts need not sum to invoice total. */
+model InvoiceInstallment {
+  id         String   @id @default(cuid())
+  invoiceId  String
+  dueDate    DateTime
+  amount     Float
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+model Quote {
+  id                   String      @id @default(cuid())
+  quoteNumber          String      @unique
+  clientId             String
+  userId               String
+  status               QuoteStatus @default(DRAFT)
+  issueDate            DateTime    @default(now())
+  validUntil           DateTime
+  subtotal             Float       @default(0)
+  taxRate              Float       @default(0)
+  taxAmount            Float       @default(0)
+  total                Float       @default(0)
+  /** Total weight for the whole quotation (same unit across lines, e.g. kg). */
+  totalWeight          Float       @default(0)
+  /** Sum of line quantities. */
+  totalItemQuantity    Float       @default(0)
+  currency             String      @default("USD")
+  /** شحن: من (دولة من الإعدادات فقط) */
+  fromCountry          String      @default("")
+  fromCity             String      @default("")
+  /** شحن: إلى (دولة من الإعدادات فقط؛ يمكن أن تطابق من) */
+  toCountry            String      @default("")
+  toCity               String      @default("")
+  notes                String?
+  terms                String?
+  convertedToInvoiceId String?     @unique
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  client             Client     @relation(fields: [clientId], references: [id])
+  user               User       @relation(fields: [userId], references: [id])
+  items              QuoteItem[]
+  convertedToInvoice Invoice?   @relation("QuoteToInvoice", fields: [convertedToInvoiceId], references: [id])
+
+  @@index([clientId])
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model QuoteItem {
+  id          String @id @default(cuid())
+  quoteId     String
+  description String
+  hsCode      String?
+  origin      String?
+  quantity    Float
+  unitPrice   Float
+  total       Float
+  sortOrder   Int    @default(0)
+
+  quote Quote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@index([quoteId])
+}
+
+model Shipment {
+  id                String         @id @default(cuid())
+  shipmentNumber    String         @unique
+  clientId          String
+  userId            String
+  status            ShipmentStatus @default(PENDING)
+  origin            String
+  destination       String
+  carrier           String?
+  trackingNumber    String?
+  description       String?
+  weight            Float?
+  estimatedDelivery DateTime?
+  actualDelivery    DateTime?
+  notes             String?
+  tripId            String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  client        Client                  @relation(fields: [clientId], references: [id])
+  user          User                    @relation(fields: [userId], references: [id])
+  trip          ShipmentTrip?           @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  statusHistory ShipmentStatusHistory[]
+
+  @@index([clientId])
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([tripId])
+}
+
+/** مركبة / سائق مسجّل في الإعدادات؛ الدول التي يعمل بها من القائمة المعتمدة. */
+model Vehicle {
+  id          String   @id @default(cuid())
+  driverName  String
+  vehicleType String
+  phone       String
+  plate       String
+  countries   Json     @default("[]")
+  userId      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user  User           @relation(fields: [userId], references: [id])
+  trips ShipmentTrip[]
+
+  @@index([userId])
+}
+
+/** مستودع / موقع على الخريطة (دولة، مدينة، رابط خرائط Google، ملاحظات). */
+model Store {
+  id             String   @id @default(cuid())
+  country        String
+  city           String
+  googleMapsUrl  String
+  notes          String?
+  userId         String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+/** رحلة شحن مجدولة (مركبة + مسار + تاريخ). */
+model ShipmentTrip {
+  id          String   @id @default(cuid())
+  tripNumber  String   @unique
+  fromCountry String
+  fromCity    String
+  toCountry   String
+  toCity      String
+  tripDate    DateTime
+  vehicleId   String
+  userId      String
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  vehicle   Vehicle    @relation(fields: [vehicleId], references: [id])
+  user      User       @relation(fields: [userId], references: [id])
+  shipments Shipment[]
+  invoices  Invoice[]
+
+  @@index([vehicleId])
+  @@index([userId])
+  @@index([tripDate])
+}
+
+model ShipmentStatusHistory {
+  id         String         @id @default(cuid())
+  shipmentId String
+  status     ShipmentStatus
+  location   String?
+  notes      String?
+  timestamp  DateTime       @default(now())
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  @@index([shipmentId])
+  @@index([timestamp])
+}
+
+/** طلب شحن مُرسل من الموقع العام (بوت الصفحة الرئيسية). */
+model WebsiteOrderRequest {
+  id     String   @id @default(cuid())
+  status String   @default("NEW")
+
+  fullName String
+  whatsapp String
+  email    String?
+
+  clientKind ClientType
+
+  cargoDescription String
+  weightKg         Float?
+  pieceCount       Int?
+  totalVolume      String?
+
+  pickupDate DateTime
+
+  fromCountry String
+  fromCity    String
+  toCountry   String
+  toCity      String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdAt])
+  @@index([status])
+}
+
+model CompanySettings {
+  id                 String   @id @default(cuid())
+  name               String   @default("My Company")
+  address            String   @default("")
+  phone              String   @default("")
+  email              String   @default("")
+  website            String   @default("")
+  logoUrl            String   @default("")
+  taxId              String   @default("")
+  bankDetails        String   @default("")
+  invoicePrefix      String   @default("INV")
+  quotePrefix        String   @default("QT")
+  shipmentPrefix     String   @default("SHP")
+  tripPrefix         String   @default("TRP")
+  nextInvoiceNumber  Int      @default(1)
+  nextQuoteNumber    Int      @default(1)
+  nextShipmentNumber Int      @default(1)
+  nextTripNumber     Int      @default(1)
+  defaultCurrency    String   @default("USD")
+  defaultTaxRate     Float    @default(0)
+  /** قائمة أسماء الدول المعتمدة لعروض الأسعار والفواتير (JSON array of strings). */
+  operatingCountries Json     @default("[]")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}

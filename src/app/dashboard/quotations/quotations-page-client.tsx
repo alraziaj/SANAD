@@ -1,0 +1,1078 @@
+"use client";
+
+import {
+  convertToInvoice,
+  createQuote,
+  deleteQuote,
+  getQuotes,
+  sendQuote,
+  updateQuoteStatus,
+} from "@/backend/actions/quote-actions";
+import type { Client, Quote, QuoteItem } from "@/generated/prisma/browser";
+import { QuoteStatus } from "@/generated/prisma/enums";
+import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
+import { startDashboardRouteTransition } from "@/components/dashboard/dashboard-route-transition";
+import { QUOTE_CURRENCY_OPTIONS, normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
+import { formatDate, formatDecimal, formatNumber } from "@/frontend/format";
+import { FileDown, FileText, Loader2, Mail, Pencil, Plus, Receipt, Trash2, X } from "lucide-react";
+import type { QuotePrefillFromWebsiteOrder } from "@/frontend/types/quote-from-order";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+export type QuoteWithRelations = Quote & {
+  client: Client;
+  items: QuoteItem[];
+};
+
+const CURRENCIES = QUOTE_CURRENCY_OPTIONS;
+
+type LineDraft = {
+  key: string;
+  description: string;
+  hsCode: string;
+  origin: string;
+  unitPrice: string;
+  quantity: string;
+};
+
+function newLine(): LineDraft {
+  return {
+    key: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    description: "",
+    hsCode: "",
+    origin: "",
+    unitPrice: "",
+    quantity: "1",
+  };
+}
+
+/** Status labels for quotations UI (Arabic). */
+function statusLabelAr(s: QuoteStatus): string {
+  switch (s) {
+    case QuoteStatus.DRAFT:
+      return "مسودة";
+    case QuoteStatus.SENT:
+      return "مُرسل";
+    case QuoteStatus.ACCEPTED:
+      return "مقبول";
+    case QuoteStatus.REJECTED:
+      return "مرفوض";
+    case QuoteStatus.EXPIRED:
+      return "منتهي";
+    case QuoteStatus.CONVERTED:
+      return "محول لفاتورة";
+    default:
+      return s;
+  }
+}
+
+function quoteUiErrorMessage(msg: string): string {
+  const known: Record<string, string> = {
+    "Quote not found": "العرض غير موجود",
+    "Converted quotations cannot change status":
+      "لا يمكن تغيير حالة العروض المحوّلة إلى فاتورة هنا",
+    "Failed to download PDF": "تعذر تنزيل ملف PDF",
+    "Cannot delete a quotation that was converted to an invoice":
+      "لا يمكن حذف عرض تم تحويله إلى فاتورة",
+    "Quote has already been converted": "تم تحويل هذا العرض إلى فاتورة مسبقاً",
+  };
+  return known[msg] ?? msg;
+}
+
+const EDITABLE_STATUS_OPTIONS: QuoteStatus[] = [
+  QuoteStatus.DRAFT,
+  QuoteStatus.SENT,
+  QuoteStatus.ACCEPTED,
+  QuoteStatus.REJECTED,
+  QuoteStatus.EXPIRED,
+];
+
+/** All statuses editable from the modal, plus «محول لفاتورة» (saving that option runs تحويل إلى فاتورة). */
+const STATUS_EDIT_MODAL_OPTIONS: QuoteStatus[] = [...EDITABLE_STATUS_OPTIONS, QuoteStatus.CONVERTED];
+
+async function downloadQuotePdf(quoteId: string, quoteNumber: string): Promise<void> {
+  const res = await fetch(`/api/quotes/${quoteId}/pdf`, { credentials: "include" });
+  if (!res.ok) {
+    let msg = quoteUiErrorMessage("Failed to download PDF");
+    try {
+      const j = (await res.json()) as { error?: string };
+      if (j.error) msg = quoteUiErrorMessage(j.error);
+    } catch {
+      /* ignore */
+    }
+    throw new Error(msg);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${quoteNumber}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function fmtMoney(n: number, cur: string) {
+  return `${formatDecimal(n, 2)} ${cur}`;
+}
+
+function formatQuoteRoute(q: QuoteWithRelations): string {
+  if (!q.fromCountry?.trim() && !q.toCountry?.trim()) return "—";
+  return `${q.fromCity}, ${q.fromCountry} ← ${q.toCity}, ${q.toCountry}`;
+}
+
+type Props = {
+  initialQuotes: QuoteWithRelations[];
+  clients: Client[];
+  operatingCountries: string[];
+  quotePrefillFromOrder?: QuotePrefillFromWebsiteOrder | null;
+};
+
+export function QuotationsPageClient({
+  initialQuotes,
+  clients,
+  operatingCountries,
+  quotePrefillFromOrder = null,
+}: Props) {
+  const router = useRouter();
+  const { setFullscreenModalOpen } = useDashboardModalOverlay();
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+  const [quotes, setQuotes] = useState(initialQuotes);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [statusEdit, setStatusEdit] = useState<QuoteWithRelations | null>(null);
+  const [nextQuoteStatus, setNextQuoteStatus] = useState<QuoteStatus>(QuoteStatus.DRAFT);
+  const [statusSaving, setStatusSaving] = useState(false);
+  const [statusFormError, setStatusFormError] = useState("");
+  const [rowBusy, setRowBusy] = useState<{
+    id: string;
+    kind: "send" | "download" | "delete" | "convert";
+  } | null>(null);
+
+  const [currency, setCurrency] = useState<string>(() => normalizeQuoteCurrencyCode(CURRENCIES[0].code));
+  const [clientId, setClientId] = useState("");
+  const [totalWeight, setTotalWeight] = useState("");
+  const [validUntil, setValidUntil] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    return d.toISOString().slice(0, 10);
+  });
+  const [fromCountry, setFromCountry] = useState("");
+  const [fromCity, setFromCity] = useState("");
+  const [toCountry, setToCountry] = useState("");
+  const [toCity, setToCity] = useState("");
+  const [lines, setLines] = useState<LineDraft[]>(() => [newLine()]);
+  const [pendingWebsiteOrderRequestId, setPendingWebsiteOrderRequestId] = useState<string | null>(null);
+  const prefillAppliedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    setPortalTarget(document.getElementById("dashboard-modal-root") ?? document.body);
+  }, []);
+
+  useEffect(() => {
+    if (!quotePrefillFromOrder) return;
+    const key = quotePrefillFromOrder.websiteOrderRequestId;
+    if (prefillAppliedRef.current === key) return;
+    prefillAppliedRef.current = key;
+
+    setCurrency(normalizeQuoteCurrencyCode(quotePrefillFromOrder.currency));
+    setClientId(quotePrefillFromOrder.clientId);
+    setTotalWeight(quotePrefillFromOrder.totalWeight);
+    setValidUntil(quotePrefillFromOrder.validUntil);
+    setFromCountry(quotePrefillFromOrder.fromCountry);
+    setFromCity(quotePrefillFromOrder.fromCity);
+    setToCountry(quotePrefillFromOrder.toCountry);
+    setToCity(quotePrefillFromOrder.toCity);
+    setLines(
+      quotePrefillFromOrder.lines.map((l) => ({
+        ...newLine(),
+        description: l.description,
+        hsCode: l.hsCode,
+        origin: l.origin,
+        quantity: l.quantity,
+        unitPrice: l.unitPrice,
+      })),
+    );
+    setPendingWebsiteOrderRequestId(key);
+    setFormError("");
+    setModalOpen(true);
+    router.replace("/dashboard/quotations", { scroll: false });
+  }, [quotePrefillFromOrder, router]);
+
+  useEffect(() => {
+    setFullscreenModalOpen(modalOpen);
+    if (modalOpen) {
+      document.documentElement.style.overflow = "hidden";
+    } else {
+      document.documentElement.style.overflow = "";
+    }
+    return () => {
+      document.documentElement.style.overflow = "";
+      setFullscreenModalOpen(false);
+    };
+  }, [modalOpen, setFullscreenModalOpen]);
+
+  const sumQty = useMemo(
+    () =>
+      lines.reduce((acc, l) => {
+        const q = parseFloat(l.quantity);
+        return acc + (Number.isFinite(q) ? q : 0);
+      }, 0),
+    [lines],
+  );
+
+  const lineTotals = useMemo(
+    () =>
+      lines.map((l) => {
+        const q = parseFloat(l.quantity);
+        const p = parseFloat(l.unitPrice);
+        const qq = Number.isFinite(q) ? q : 0;
+        const pp = Number.isFinite(p) ? p : 0;
+        return qq * pp;
+      }),
+    [lines],
+  );
+
+  const grandLineTotal = useMemo(() => lineTotals.reduce((a, b) => a + b, 0), [lineTotals]);
+
+  async function refreshList() {
+    const r = await getQuotes({ limit: 200 });
+    if (r.success) setQuotes(r.data.data as QuoteWithRelations[]);
+  }
+
+  function resetForm() {
+    setCurrency(normalizeQuoteCurrencyCode(CURRENCIES[0].code));
+    setClientId("");
+    setTotalWeight("");
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    setValidUntil(d.toISOString().slice(0, 10));
+    setFromCountry("");
+    setFromCity("");
+    setToCountry("");
+    setToCity("");
+    setLines([newLine()]);
+    setFormError("");
+    setPendingWebsiteOrderRequestId(null);
+  }
+
+  function openModal() {
+    resetForm();
+    setModalOpen(true);
+  }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError("");
+    if (!clientId) {
+      setFormError("اختر العميل");
+      return;
+    }
+    if (operatingCountries.length === 0) {
+      setFormError("أضف دولاً معتمدة من الإعدادات قبل إنشاء عرض سعر.");
+      return;
+    }
+    if (!fromCountry || !toCountry) {
+      setFormError("اختر الدولة لـ «من» و«إلى» من القائمة المعتمدة.");
+      return;
+    }
+    if (!fromCity.trim() || !toCity.trim()) {
+      setFormError("أدخل المدينة لـ «من» و«إلى».");
+      return;
+    }
+    const w = parseFloat(totalWeight);
+    if (!Number.isFinite(w) || w < 0) {
+      setFormError("أدخل الوزن الإجمالي (رقم صحيح أو عشري)");
+      return;
+    }
+    const items = lines.map((l, i) => ({
+      description: l.description.trim(),
+      hsCode: l.hsCode.trim(),
+      origin: l.origin.trim(),
+      quantity: parseFloat(l.quantity),
+      unitPrice: parseFloat(l.unitPrice),
+      sortOrder: i,
+    }));
+    for (const it of items) {
+      if (!it.description || !it.hsCode || !it.origin) {
+        setFormError("اكمل الوصف ورمز HS وأصل البضاعة لكل سطر");
+        return;
+      }
+      if (!Number.isFinite(it.quantity) || it.quantity <= 0) {
+        setFormError("الكمية يجب أن تكون أكبر من صفر في كل سطر");
+        return;
+      }
+      if (!Number.isFinite(it.unitPrice) || it.unitPrice < 0) {
+        setFormError("سعر الوحدة غير صالح");
+        return;
+      }
+    }
+    setSaving(true);
+    try {
+      const res = await createQuote({
+        clientId,
+        currency: normalizeQuoteCurrencyCode(currency),
+        validUntil: new Date(validUntil).toISOString(),
+        taxRate: 0,
+        totalWeight: w,
+        fromCountry,
+        fromCity: fromCity.trim(),
+        toCountry,
+        toCity: toCity.trim(),
+        notes: null,
+        terms: null,
+        items,
+        ...(pendingWebsiteOrderRequestId
+          ? { websiteOrderRequestId: pendingWebsiteOrderRequestId }
+          : {}),
+      });
+      if (!res.success) {
+        setFormError(res.error);
+        return;
+      }
+      setModalOpen(false);
+      resetForm();
+      await refreshList();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const statusSelectOptions =
+    statusEdit?.status === QuoteStatus.CONVERTED
+      ? [QuoteStatus.CONVERTED]
+      : STATUS_EDIT_MODAL_OPTIONS;
+
+  function openStatusEdit(q: QuoteWithRelations) {
+    setStatusFormError("");
+    setNextQuoteStatus(q.status);
+    setStatusEdit(q);
+  }
+
+  async function handleSaveStatus() {
+    if (!statusEdit || statusEdit.status === QuoteStatus.CONVERTED) return;
+    setStatusSaving(true);
+    setStatusFormError("");
+    try {
+      if (nextQuoteStatus === QuoteStatus.CONVERTED) {
+        const r = await convertToInvoice(statusEdit.id);
+        if (!r.success) {
+          setStatusFormError(quoteUiErrorMessage(r.error));
+          return;
+        }
+        setStatusEdit(null);
+        await refreshList();
+        startDashboardRouteTransition();
+        router.push("/dashboard/invoices");
+        router.refresh();
+        return;
+      }
+      const r = await updateQuoteStatus(statusEdit.id, nextQuoteStatus);
+      if (!r.success) {
+        setStatusFormError(quoteUiErrorMessage(r.error));
+        return;
+      }
+      setStatusEdit(null);
+      await refreshList();
+    } finally {
+      setStatusSaving(false);
+    }
+  }
+
+  async function handleSendQuote(q: QuoteWithRelations) {
+    if (q.status === QuoteStatus.CONVERTED) return;
+    setRowBusy({ id: q.id, kind: "send" });
+    try {
+      await sendQuote(q.id);
+      await refreshList();
+      await downloadQuotePdf(q.id, q.quoteNumber);
+      const email = q.client.email?.trim();
+      if (email) {
+        const subj = encodeURIComponent(`عرض السعر ${q.quoteNumber}`);
+        const body = encodeURIComponent(
+          `السلام عليكم ${q.client.name}،\n\nنرفق لكم عرض السعر رقم ${q.quoteNumber} (يُرجى إرفاق ملف PDF الذي تم تنزيله من الجهاز).\n\nمع الشكر`,
+        );
+        window.location.href = `mailto:${email}?subject=${subj}&body=${body}`;
+      } else {
+        alert(
+          "تم تعيين العرض كمرسل وتنزيل ملف PDF. أضف بريد العميل في السجل ليفتح تطبيق البريد تلقائياً في المرة القادمة.",
+        );
+      }
+    } catch (e) {
+      alert(
+        e instanceof Error ? quoteUiErrorMessage(e.message) : "تعذر الإرسال",
+      );
+    } finally {
+      setRowBusy(null);
+    }
+  }
+
+  async function handleDownloadQuote(q: QuoteWithRelations) {
+    setRowBusy({ id: q.id, kind: "download" });
+    try {
+      await downloadQuotePdf(q.id, q.quoteNumber);
+    } catch (e) {
+      alert(
+        e instanceof Error ? quoteUiErrorMessage(e.message) : "تعذر تنزيل الملف",
+      );
+    } finally {
+      setRowBusy(null);
+    }
+  }
+
+  async function handleConvertToInvoice(q: QuoteWithRelations) {
+    if (q.status === QuoteStatus.CONVERTED) return;
+    if (
+      !window.confirm(
+        `تحويل عرض السعر «${q.quoteNumber}» إلى فاتورة جديدة؟ سيتم إنشاء مسودة فاتورة وربطها بهذا العرض.`,
+      )
+    ) {
+      return;
+    }
+    setRowBusy({ id: q.id, kind: "convert" });
+    try {
+      const r = await convertToInvoice(q.id);
+      if (!r.success) {
+        alert(quoteUiErrorMessage(r.error));
+        return;
+      }
+      await refreshList();
+      startDashboardRouteTransition();
+      router.push("/dashboard/invoices");
+      router.refresh();
+    } finally {
+      setRowBusy(null);
+    }
+  }
+
+  async function handleDeleteQuote(q: QuoteWithRelations) {
+    if (q.status === QuoteStatus.CONVERTED) {
+      alert(quoteUiErrorMessage("Cannot delete a quotation that was converted to an invoice"));
+      return;
+    }
+    if (!window.confirm(`حذف عرض السعر «${q.quoteNumber}» (${q.client.name})؟ لا يمكن التراجع.`)) {
+      return;
+    }
+    setRowBusy({ id: q.id, kind: "delete" });
+    try {
+      const r = await deleteQuote(q.id);
+      if (!r.success) {
+        alert(quoteUiErrorMessage(r.error));
+        return;
+      }
+      await refreshList();
+    } finally {
+      setRowBusy(null);
+    }
+  }
+
+  /** Icons inherit button text color — tinted circle backgrounds keep glyphs visible even if solid fills fail. */
+  const quoteActionIcon = "h-5 w-5 shrink-0";
+
+  return (
+    <div dir="rtl" lang="ar">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-brand-dark">عروض الأسعار</h1>
+        <button
+          type="button"
+          onClick={openModal}
+          className="group relative isolate inline-flex items-center gap-2 overflow-hidden rounded-md border-2 border-dashed border-stone-400/90 bg-gradient-to-b from-[#fffefb] via-[#faf7f0] to-[#ebe6dc] px-3 py-2.5 ps-4 text-sm font-bold text-stone-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_3px_0_#a89f8f,0_8px_20px_rgba(55,48,35,0.12)] transition-[transform,box-shadow,filter] hover:-translate-y-0.5 hover:border-stone-500 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#9a9185,0_12px_26px_rgba(55,48,35,0.14)] active:translate-y-px active:shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_2px_0_#a89f8f,0_4px_12px_rgba(55,48,35,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light focus-visible:ring-offset-2"
+        >
+          <span
+            className="pointer-events-none absolute inset-y-2 start-0 w-2.5 bg-[repeating-linear-gradient(180deg,transparent_0_5px,rgba(120,113,104,0.22)_5px_6px)]"
+            aria-hidden
+          />
+          <span className="relative flex shrink-0 items-center justify-center rounded border border-stone-300/80 bg-white/90 p-1.5 shadow-sm ring-1 ring-white/60">
+            <Receipt className="h-[1.125rem] w-[1.125rem] text-stone-700" strokeWidth={2} aria-hidden />
+          </span>
+          <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Plus className="h-4 w-4 text-brand-light drop-shadow-sm" strokeWidth={2.5} aria-hidden />
+            إضافة عرض سعر
+          </span>
+        </button>
+      </div>
+
+      <div className="mt-6 overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
+        <table className="min-w-full divide-y divide-gray-200 text-sm">
+          <thead className="bg-gray-50">
+            <tr>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">رقم العرض</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">التاريخ</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">العميل</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">من ← إلى</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">الإجمالي</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">الحالة</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">الإجراءات</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {quotes.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="px-4 py-10 text-center text-gray-500">
+                  لا توجد عروض أسعار بعد. اضغط «إضافة عرض سعر» للبدء.
+                </td>
+              </tr>
+            ) : (
+              quotes.map((q) => {
+                const busySend = rowBusy?.id === q.id && rowBusy.kind === "send";
+                const busyDl = rowBusy?.id === q.id && rowBusy.kind === "download";
+                const busyDel = rowBusy?.id === q.id && rowBusy.kind === "delete";
+                const busyConv = rowBusy?.id === q.id && rowBusy.kind === "convert";
+                const rowActionsDisabled = busySend || busyDl || busyDel || busyConv;
+                return (
+                  <tr key={q.id} className="hover:bg-gray-50/80">
+                    <td className="px-4 py-3 font-medium text-brand-dark">{q.quoteNumber}</td>
+                    <td className="px-4 py-3 whitespace-nowrap text-gray-600">
+                      {formatDate(q.issueDate)}
+                    </td>
+                    <td className="px-4 py-3 text-gray-900">
+                      <div className="font-medium">{q.client.name}</div>
+                      {q.client.company?.trim() ? (
+                        <div className="mt-0.5 text-xs text-gray-500">{q.client.company}</div>
+                      ) : null}
+                    </td>
+                    <td className="max-w-[14rem] px-4 py-3 text-xs leading-snug text-gray-700">
+                      {formatQuoteRoute(q)}
+                    </td>
+                    <td className="px-4 py-3 tabular-nums text-gray-900">
+                      {fmtMoney(q.total, q.currency)}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-800">
+                        {statusLabelAr(q.status)}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-start gap-2.5">
+                        <button
+                          type="button"
+                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 shadow-sm ring-1 ring-emerald-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-emerald-200 hover:text-emerald-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
+                          title="تحديث الحالة"
+                          aria-label="تحديث الحالة"
+                          disabled={q.status === QuoteStatus.CONVERTED || rowActionsDisabled}
+                          onClick={() => openStatusEdit(q)}
+                        >
+                          <Pencil className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-900 shadow-sm ring-1 ring-violet-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-violet-200 hover:text-violet-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
+                          title="تحويل إلى فاتورة"
+                          aria-label="تحويل إلى فاتورة"
+                          disabled={q.status === QuoteStatus.CONVERTED || rowActionsDisabled}
+                          onClick={() => void handleConvertToInvoice(q)}
+                        >
+                          {busyConv ? (
+                            <Loader2
+                              className={`${quoteActionIcon} animate-spin`}
+                              strokeWidth={2.25}
+                              aria-hidden
+                            />
+                          ) : (
+                            <FileText className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-800 shadow-sm ring-1 ring-sky-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-sky-200 hover:text-sky-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
+                          title="إرسال بالبريد"
+                          aria-label="إرسال بالبريد"
+                          disabled={q.status === QuoteStatus.CONVERTED || rowActionsDisabled}
+                          onClick={() => void handleSendQuote(q)}
+                        >
+                          {busySend ? (
+                            <Loader2
+                              className={`${quoteActionIcon} animate-spin`}
+                              strokeWidth={2.25}
+                              aria-hidden
+                            />
+                          ) : (
+                            <Mail className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-900 shadow-sm ring-1 ring-amber-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-amber-200 hover:text-amber-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
+                          title="تنزيل PDF"
+                          aria-label="تنزيل PDF"
+                          disabled={rowActionsDisabled}
+                          onClick={() => void handleDownloadQuote(q)}
+                        >
+                          {busyDl ? (
+                            <Loader2
+                              className={`${quoteActionIcon} animate-spin`}
+                              strokeWidth={2.25}
+                              aria-hidden
+                            />
+                          ) : (
+                            <FileDown className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-800 shadow-sm ring-1 ring-red-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-red-200 hover:text-red-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
+                          title="حذف"
+                          aria-label="حذف"
+                          disabled={q.status === QuoteStatus.CONVERTED || rowActionsDisabled}
+                          onClick={() => void handleDeleteQuote(q)}
+                        >
+                          {busyDel ? (
+                            <Loader2
+                              className={`${quoteActionIcon} animate-spin`}
+                              strokeWidth={2.25}
+                              aria-hidden
+                            />
+                          ) : (
+                            <Trash2 className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                          )}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {statusEdit && portalTarget
+        ? createPortal(
+            <div
+              className="fixed inset-0"
+              style={{ zIndex: 2147483647 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="quote-status-title"
+              dir="rtl"
+              lang="ar"
+            >
+              {/* No click-to-dismiss on the scrim — native `<select>` on Windows often fires synthetic clicks on layers below, which was closing the dialog. Close only via X / إلغاء / حفظ. */}
+              <div
+                className="fixed inset-0 z-0 cursor-default"
+                style={{
+                  backgroundColor: "rgba(15, 23, 42, 0.58)",
+                  backdropFilter: "blur(12px) saturate(1.15)",
+                  WebkitBackdropFilter: "blur(12px) saturate(1.15)",
+                }}
+                aria-hidden
+              />
+              <div className="fixed inset-0 z-10 flex items-center justify-center p-4">
+                <div className="relative w-full max-w-md rounded-xl border border-gray-200 bg-white p-5 shadow-xl">
+                <div className="flex items-start justify-between gap-3 border-b border-gray-100 pb-3">
+                  <div>
+                    <h3 id="quote-status-title" className="text-lg font-semibold text-brand-dark">
+                      تحديث الحالة
+                    </h3>
+                    <p className="mt-1 text-sm text-gray-600">{statusEdit.quoteNumber}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStatusEdit(null)}
+                    className="shrink-0 rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100"
+                    aria-label="إغلاق"
+                  >
+                    <X className="h-5 w-5" aria-hidden />
+                  </button>
+                </div>
+                <label htmlFor="quote-status-select" className="mt-4 block text-sm font-medium text-gray-700">
+                  الحالة
+                </label>
+                <select
+                  id="quote-status-select"
+                  value={nextQuoteStatus}
+                  onChange={(e) => setNextQuoteStatus(e.target.value as QuoteStatus)}
+                  disabled={statusEdit.status === QuoteStatus.CONVERTED}
+                  className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30 disabled:bg-gray-100"
+                >
+                  {statusSelectOptions.map((s) => (
+                    <option key={s} value={s}>
+                      {statusLabelAr(s)}
+                    </option>
+                  ))}
+                </select>
+                {statusEdit.status !== QuoteStatus.CONVERTED &&
+                nextQuoteStatus === QuoteStatus.CONVERTED ? (
+                  <p className="mt-2 text-xs text-amber-800/90">
+                    عند الحفظ: إنشاء فاتورة مسودة من هذا العرض، وتعيين الحالة إلى «محول لفاتورة»، والانتقال إلى صفحة الفواتير.
+                  </p>
+                ) : null}
+                {statusEdit.status === QuoteStatus.CONVERTED ? (
+                  <p className="mt-2 text-xs text-gray-500">
+                    العروض المحوّلة إلى فاتورة لا يمكن تعديل حالتها من هنا.
+                  </p>
+                ) : null}
+                {statusFormError ? (
+                  <p className="mt-2 text-sm text-red-600">{statusFormError}</p>
+                ) : null}
+                <div className="mt-6 flex justify-start gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStatusEdit(null)}
+                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="button"
+                    disabled={statusSaving || statusEdit.status === QuoteStatus.CONVERTED}
+                    onClick={() => void handleSaveStatus()}
+                    className="rounded-lg bg-brand-light px-4 py-2 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-50"
+                  >
+                    {statusSaving ? "جاري الحفظ…" : "حفظ"}
+                  </button>
+                </div>
+                </div>
+              </div>
+            </div>,
+            portalTarget,
+          )
+        : null}
+
+      {modalOpen && portalTarget
+        ? createPortal(
+            <div
+              className="fixed inset-0"
+              style={{ zIndex: 2147483647 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="quotation-modal-title"
+              dir="rtl"
+              lang="ar"
+            >
+              <div
+                className="fixed inset-0 z-0"
+                style={{
+                  backgroundColor: "rgba(15, 23, 42, 0.58)",
+                  backdropFilter: "blur(12px) saturate(1.15)",
+                  WebkitBackdropFilter: "blur(12px) saturate(1.15)",
+                }}
+                aria-hidden
+              />
+              <div className="fixed inset-0 z-10 overflow-y-auto overflow-x-hidden">
+                <div className="flex min-h-[100dvh] justify-center p-3 sm:items-center sm:p-6">
+                <div
+                  className="relative my-auto flex w-full min-h-0 max-w-[min(1200px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-2xl shadow-slate-900/20 ring-1 ring-white/60 sm:my-4"
+                  style={{ height: "min(92dvh, calc(100dvh - 1.5rem))" }}
+                  onMouseDown={(e) => e.stopPropagation()}
+                >
+              <div className="flex shrink-0 items-center justify-between border-b border-gray-200 bg-gradient-to-l from-white to-gray-50/90 px-5 py-4">
+                <h2 id="quotation-modal-title" className="text-lg font-bold text-brand-dark">
+                  عرض سعر جديد
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100"
+                  aria-label="إغلاق"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={(e) => void handleSave(e)}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 sm:py-5 [scrollbar-gutter:stable]">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">العملة</label>
+                  <select
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value)}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                  >
+                    {CURRENCIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">العميل</label>
+                  <select
+                    value={clientId}
+                    onChange={(e) => setClientId(e.target.value)}
+                    required
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                  >
+                    <option value="">— اختر العميل —</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.company ? `${c.name} (${c.company})` : c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">صالح حتى</label>
+                  <input
+                    type="date"
+                    value={validUntil}
+                    onChange={(e) => setValidUntil(e.target.value)}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">الوزن الإجمالي للعرض</label>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="any"
+                    value={totalWeight}
+                    onChange={(e) => setTotalWeight(e.target.value)}
+                    placeholder="مثال: 1250.5"
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                  />
+                  <p className="mt-1 text-xs text-gray-500">نفس وحدة الوزن لجميع البنود (مثل كجم).</p>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-gray-200 bg-sky-50/40 p-4">
+                <p className="text-sm font-semibold text-brand-dark">مسار الشحن (من / إلى)</p>
+                {operatingCountries.length === 0 ? (
+                  <p className="mt-2 text-sm text-amber-800">
+                    لا توجد دول معتمدة. افتح{" "}
+                    <a href="/dashboard/settings" className="font-semibold underline hover:text-brand-dark">
+                      الإعدادات
+                    </a>{" "}
+                    وأضف دولاً أولاً.
+                  </p>
+                ) : (
+                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-3 rounded-md border border-white/80 bg-white/90 p-3 shadow-sm">
+                      <p className="text-xs font-bold uppercase tracking-wide text-gray-500">من</p>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-gray-700">الدولة</label>
+                        <select
+                          value={fromCountry}
+                          onChange={(e) => setFromCountry(e.target.value)}
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                        >
+                          <option value="">— اختر الدولة —</option>
+                          {operatingCountries.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-gray-700">المدينة</label>
+                        <input
+                          type="text"
+                          value={fromCity}
+                          onChange={(e) => setFromCity(e.target.value)}
+                          placeholder="مثال: الرياض"
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-3 rounded-md border border-white/80 bg-white/90 p-3 shadow-sm">
+                      <p className="text-xs font-bold uppercase tracking-wide text-gray-500">إلى</p>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-gray-700">الدولة</label>
+                        <select
+                          value={toCountry}
+                          onChange={(e) => setToCountry(e.target.value)}
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                        >
+                          <option value="">— اختر الدولة —</option>
+                          {operatingCountries.map((c) => (
+                            <option key={`to-${c}`} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-gray-700">المدينة</label>
+                        <input
+                          type="text"
+                          value={toCity}
+                          onChange={(e) => setToCity(e.target.value)}
+                          placeholder="مثال: دبي"
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50/80 p-3">
+                <p className="text-sm font-medium text-gray-800">بنود العرض</p>
+                <p className="mt-1 text-xs text-gray-600">
+                  مجموع الكميات:{" "}
+                  <span className="font-semibold tabular-nums">{formatNumber(sumQty)}</span>
+                  {" — "}
+                  مجموع أسطر البنود:{" "}
+                  <span className="font-semibold tabular-nums">
+                    {formatDecimal(grandLineTotal, 2)} {currency}
+                  </span>
+                </p>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-inner">
+                <table lang="en" className="w-full min-w-[56rem] border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-gray-200 bg-gray-50 text-xs font-semibold text-gray-700">
+                      <th className="w-10 whitespace-nowrap px-2 py-2.5 text-center">#</th>
+                      <th className="min-w-[10rem] px-2 py-2.5 text-right">الوصف</th>
+                      <th className="w-28 whitespace-nowrap px-2 py-2.5 text-center">HS Code</th>
+                      <th className="min-w-[7rem] px-2 py-2.5 text-right">أصل البضاعة</th>
+                      <th className="w-28 whitespace-nowrap px-2 py-2.5 text-center">سعر الوحدة</th>
+                      <th className="w-24 whitespace-nowrap px-2 py-2.5 text-center">الكمية</th>
+                      <th className="w-32 whitespace-nowrap px-2 py-2.5 text-center">إجمالي البند</th>
+                      <th className="w-14 px-1 py-2.5 text-center" aria-label="حذف">
+                        {/* حذف */}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lines.map((line, idx) => (
+                      <tr
+                        key={line.key}
+                        className="border-b border-gray-100 align-middle transition-colors odd:bg-white even:bg-gray-50/40 hover:bg-brand-light/[0.04]"
+                      >
+                        <td className="px-2 py-1.5 text-center text-xs font-medium text-gray-500">{idx + 1}</td>
+                        <td className="px-2 py-1.5">
+                          <input
+                            value={line.description}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setLines((prev) =>
+                                prev.map((x) => (x.key === line.key ? { ...x, description: v } : x)),
+                              );
+                            }}
+                            className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                            placeholder="وصف البند"
+                          />
+                        </td>
+                        <td className="px-2 py-1.5">
+                          <input
+                            value={line.hsCode}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setLines((prev) => prev.map((x) => (x.key === line.key ? { ...x, hsCode: v } : x)));
+                            }}
+                            className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                            placeholder="8544.42"
+                            dir="ltr"
+                          />
+                        </td>
+                        <td className="px-2 py-1.5">
+                          <input
+                            value={line.origin}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setLines((prev) => prev.map((x) => (x.key === line.key ? { ...x, origin: v } : x)));
+                            }}
+                            className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                            placeholder="الصين…"
+                          />
+                        </td>
+                        <td className="px-2 py-1.5">
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step="any"
+                            value={line.unitPrice}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setLines((prev) => prev.map((x) => (x.key === line.key ? { ...x, unitPrice: v } : x)));
+                            }}
+                            className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                            dir="ltr"
+                          />
+                        </td>
+                        <td className="px-2 py-1.5">
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step="any"
+                            value={line.quantity}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setLines((prev) => prev.map((x) => (x.key === line.key ? { ...x, quantity: v } : x)));
+                            }}
+                            className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                            dir="ltr"
+                          />
+                        </td>
+                        <td className="px-2 py-1.5">
+                          <div
+                            className="rounded-md border border-gray-200 bg-gray-100/80 px-2 py-1.5 text-center text-sm tabular-nums text-gray-900"
+                            dir="ltr"
+                          >
+                            {formatDecimal(lineTotals[idx], 2)}{" "}
+                            <span className="text-xs text-gray-600">{currency}</span>
+                          </div>
+                        </td>
+                        <td className="px-1 py-1.5 text-center">
+                          {lines.length > 1 ? (
+                            <button
+                              type="button"
+                              className="inline-flex rounded-md p-1.5 text-red-600 hover:bg-red-50"
+                              title="حذف السطر"
+                              aria-label="حذف السطر"
+                              onClick={() => setLines((prev) => prev.filter((x) => x.key !== line.key))}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          ) : (
+                            <span className="inline-block w-8 text-center text-gray-300">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setLines((prev) => [...prev, newLine()])}
+                className="text-sm font-medium text-brand-light hover:underline"
+              >
+                + إضافة بند
+              </button>
+
+              {formError ? <p className="text-center text-sm text-red-600">{formError}</p> : null}
+                </div>
+
+                <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-gray-200 bg-white px-5 py-4">
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="rounded-lg bg-brand-light px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
+                  >
+                    {saving ? "جاري الحفظ…" : "حفظ"}
+                  </button>
+                </div>
+              </form>
+                </div>
+                </div>
+              </div>
+            </div>,
+            portalTarget,
+          )
+        : null}
+    </div>
+  );
+}
