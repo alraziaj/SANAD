@@ -111,13 +111,14 @@ export function StatsPageClient({ initial }: Props) {
   const [preset, setPreset] = useState<StatsPeriodPreset>("month");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
+  const [currencyFilter, setCurrencyFilter] = useState<string>(initial.currencyFilter || "ALL");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   const rangeLabel = `${formatDate(data.range.startIso)} – ${formatDate(data.range.endIso)}`;
 
   const fetchStats = useCallback(
-    async (p: StatsPeriodPreset, from?: string, to?: string) => {
+    async (p: StatsPeriodPreset, from?: string, to?: string, cur?: string) => {
       setLoading(true);
       setError("");
       try {
@@ -125,28 +126,35 @@ export function StatsPageClient({ initial }: Props) {
           preset: p,
           from: p === "custom" ? from : undefined,
           to: p === "custom" ? to : undefined,
+          currency: cur ?? currencyFilter,
         });
         if (!r.success) {
           setError(r.error);
           return;
         }
         setData(r.data);
+        setCurrencyFilter(r.data.currencyFilter);
       } finally {
         setLoading(false);
       }
     },
-    [],
+    [currencyFilter],
   );
 
   function onPresetClick(p: StatsPeriodPreset) {
     setPreset(p);
     if (p !== "custom") {
-      void fetchStats(p);
+      void fetchStats(p, undefined, undefined, currencyFilter);
     }
   }
 
   function onApplyCustom() {
-    void fetchStats("custom", customFrom, customTo);
+    void fetchStats("custom", customFrom, customTo, currencyFilter);
+  }
+
+  function onCurrencyChange(v: string) {
+    setCurrencyFilter(v);
+    void fetchStats(preset, customFrom, customTo, v);
   }
 
   const quotePieData = data.chartQuotesByStatus.map((x) => ({
@@ -169,11 +177,27 @@ export function StatsPageClient({ initial }: Props) {
             <CalendarRange className="size-3.5 shrink-0 opacity-70" aria-hidden />
             <span>{rangeLabel}</span>
             <span className="text-gray-400">·</span>
-            <span className="font-english text-[11px]">{data.defaultCurrency}</span>
-            <span className="text-gray-400">للإيرادات المعروضة</span>
+            <span className="font-english text-[11px]">{data.displayCurrency}</span>
+            <span className="text-gray-400">
+              {currencyFilter === "ALL" ? "للإيرادات (محوّلة للعملة الأساسية)" : "للإيرادات (حسب العملة المحددة)"}
+            </span>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={currencyFilter}
+            onChange={(e) => onCurrencyChange(e.target.value)}
+            disabled={loading}
+            className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+            title="فلتر العملة"
+          >
+            <option value="ALL">الكل (حسب الإعدادات)</option>
+            {data.availableCurrencies.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
           {PRESETS.map(({ id, label }) => (
             <button
               key={id}
@@ -190,7 +214,7 @@ export function StatsPageClient({ initial }: Props) {
           ))}
           <button
             type="button"
-            onClick={() => void fetchStats(preset, customFrom, customTo)}
+            onClick={() => void fetchStats(preset, customFrom, customTo, currencyFilter)}
             disabled={loading}
             className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
             title="تحديث"
@@ -239,6 +263,16 @@ export function StatsPageClient({ initial }: Props) {
       ) : null}
 
       {error ? <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
+      {currencyFilter === "ALL" && data.missingRates.length > 0 ? (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="alert">
+          لم يتم احتساب عملات:{" "}
+          <span className="font-english font-semibold">{data.missingRates.join(", ")}</span>. أضف أسعار الصرف من{" "}
+          <a href="/dashboard/settings" className="font-semibold underline hover:text-brand-dark">
+            الإعدادات ← إعدادات الإحصائيات
+          </a>
+          .
+        </p>
+      ) : null}
 
       {/* KPI grid — dense */}
       <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
@@ -297,19 +331,19 @@ export function StatsPageClient({ initial }: Props) {
           </div>
           <p className="mt-1 text-[11px] text-gray-500">
             فواتير غير مؤرشفة بتاريخ الإصدار ضمن الفترة — العملة:{" "}
-            <span className="font-english font-semibold">{data.defaultCurrency}</span>
+            <span className="font-english font-semibold">{data.displayCurrency}</span>
           </p>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <div>
               <p className="text-[11px] font-medium text-gray-500">إجمالي الفواتير</p>
               <p className="mt-0.5 text-lg font-bold tabular-nums text-gray-900">
-                {formatCurrency(data.invoiceTotalInDefaultCurrency, data.defaultCurrency)}
+                {formatCurrency(data.invoiceTotal, data.displayCurrency)}
               </p>
             </div>
             <div>
               <p className="text-[11px] font-medium text-gray-500">المحصّل</p>
               <p className="mt-0.5 text-lg font-bold tabular-nums text-emerald-700">
-                {formatCurrency(data.invoicePaidInDefaultCurrency, data.defaultCurrency)}
+                {formatCurrency(data.invoicePaid, data.displayCurrency)}
               </p>
             </div>
           </div>
@@ -451,7 +485,7 @@ export function StatsPageClient({ initial }: Props) {
 
         <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
           <h3 className="mb-1 text-xs font-bold text-gray-800">إجمالي الفاتورة والمحصّل</h3>
-          <p className="mb-2 text-[10px] text-gray-500">حسب تاريخ إصدار الفاتورة — {data.defaultCurrency}</p>
+          <p className="mb-2 text-[10px] text-gray-500">حسب تاريخ إصدار الفاتورة — {data.displayCurrency}</p>
           <div className="h-[220px] w-full min-h-[200px]">
             {revenueBars.every((b) => b.total === 0 && b.paid === 0) ? (
               <div className="flex h-full items-center justify-center text-sm text-gray-400">
@@ -483,7 +517,7 @@ export function StatsPageClient({ initial }: Props) {
                           <p className="font-semibold text-gray-800">{label}</p>
                           {payload.map((p, i) => (
                             <p key={i} className="tabular-nums text-gray-600">
-                              {p.name}: {formatCurrency(Number(p.value ?? 0), data.defaultCurrency)}
+                              {p.name}: {formatCurrency(Number(p.value ?? 0), data.displayCurrency)}
                             </p>
                           ))}
                         </div>

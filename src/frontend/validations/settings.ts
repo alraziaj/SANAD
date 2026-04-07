@@ -14,6 +14,13 @@ export const settingsSchema = z.object({
   shipmentPrefix: z.string().optional(),
   defaultCurrency: z.string().optional(),
   defaultTaxRate: z.number().min(0).max(100).optional(),
+  /** العملة الأساسية لعرض الإحصائيات. */
+  statsBaseCurrency: z.string().optional(),
+  /**
+   * أسعار الصرف إلى العملة الأساسية للإحصائيات.
+   * مثال: { "BHD": 10 } يعني 1 BHD = 10 (من عملة statsBaseCurrency).
+   */
+  currencyRates: z.record(z.string(), z.number().positive()).optional(),
   /** أسماء الدول المعتمدة لعروض الأسعار والفواتير (قائمة عرض سعر: من/إلى). */
   operatingCountries: z
     .array(z.string().min(1, "اسم الدولة لا يمكن أن يكون فارغاً"))

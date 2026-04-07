@@ -22,11 +22,22 @@ const querySchema = z.object({
   preset: z.enum(["day", "week", "month", "year", "custom"]),
   from: z.string().optional(),
   to: z.string().optional(),
+  /** "ALL" أو كود عملة مثل SAR/BHD... */
+  currency: z.string().optional(),
 });
 
 export type DashboardStatsPayload = {
   range: { startIso: string; endIso: string };
-  defaultCurrency: string;
+  /** عملة العرض الحالية (قد تكون base أو عملة الفلتر) */
+  displayCurrency: string;
+  /** العملة الأساسية عند عرض "الكل" */
+  statsBaseCurrency: string;
+  /** فلتر العملة الحالي: "ALL" أو كود عملة */
+  currencyFilter: string;
+  /** العملات الموجودة ضمن الفواتير في الفترة */
+  availableCurrencies: string[];
+  /** عملات مفقود لها سعر صرف عند عرض "ALL" */
+  missingRates: string[];
   /** طلبات الموقع (كل الحالات) ضمن الفترة */
   websiteOrdersCount: number;
   /** عملاء جدد بتاريخ الإنشاء ضمن الفترة */
@@ -41,9 +52,9 @@ export type DashboardStatsPayload = {
   activeRouteCountriesCount: number;
   /** فواتير (غير مؤرشفة) صادرة ضمن الفترة — issueDate */
   invoicesCount: number;
-  /** إجمالي ومدفوع بالعملة الافتراضية فقط */
-  invoiceTotalInDefaultCurrency: number;
-  invoicePaidInDefaultCurrency: number;
+  /** إجمالي ومدفوع حسب فلتر العملة/التحويل */
+  invoiceTotal: number;
+  invoicePaid: number;
   paymentProgressPercent: number;
   /** عروض أسعار منشأة ضمن الفترة — createdAt */
   quotesTotalInPeriod: number;
@@ -138,7 +149,7 @@ export async function getDashboardStats(raw: unknown) {
     return { success: false as const, error: "بيانات الفترة غير صالحة." };
   }
 
-  const { preset, from, to } = parsed.data;
+  const { preset, from, to, currency } = parsed.data;
   const range = resolveStatsRange(preset, new Date(), from, to);
   if ("error" in range) {
     return { success: false as const, error: range.error };
@@ -150,8 +161,14 @@ export async function getDashboardStats(raw: unknown) {
   const dateWhere = { gte: start, lte: end };
 
   const settings = await prisma.companySettings.findFirst();
-  const defaultCurrency = normalizeQuoteCurrencyCode(settings?.defaultCurrency);
+  const statsBaseRaw = (settings as unknown as { statsBaseCurrency?: unknown } | null)?.statsBaseCurrency;
+  const statsBaseCurrency = normalizeQuoteCurrencyCode(
+    typeof statsBaseRaw === "string" ? statsBaseRaw : settings?.defaultCurrency,
+  );
+  const currencyRates =
+    ((settings as unknown as { currencyRates?: unknown })?.currencyRates as Record<string, unknown> | undefined) ?? {};
   const operatingCountries = parseOperatingCountries(settings?.operatingCountries);
+  const currencyFilter = normalizeQuoteCurrencyCode(currency) || "ALL";
 
   const invoiceBaseWhere = {
     userId,
@@ -168,6 +185,7 @@ export async function getDashboardStats(raw: unknown) {
     quoteGroups,
     invoicesForAgg,
     invoicesForTrend,
+    invoiceCurrencyGroups,
     shipmentsCount,
     tripsCount,
     quoteRoutes,
@@ -185,20 +203,24 @@ export async function getDashboardStats(raw: unknown) {
       where: { userId, createdAt: dateWhere },
       _count: { id: true },
     }),
-    prisma.invoice.aggregate({
+    prisma.invoice.findMany({
       where: {
         ...invoiceBaseWhere,
-        currency: defaultCurrency,
+        ...(currencyFilter !== "ALL" ? { currency: currencyFilter } : {}),
       },
-      _sum: { total: true, amountPaid: true },
-      _count: { id: true },
+      select: { currency: true, total: true, amountPaid: true },
     }),
     prisma.invoice.findMany({
       where: {
         ...invoiceBaseWhere,
-        currency: defaultCurrency,
+        ...(currencyFilter !== "ALL" ? { currency: currencyFilter } : {}),
       },
-      select: { issueDate: true, total: true, amountPaid: true },
+      select: { issueDate: true, currency: true, total: true, amountPaid: true },
+    }),
+    prisma.invoice.groupBy({
+      by: ["currency"],
+      where: invoiceBaseWhere,
+      _count: { id: true },
     }),
     prisma.shipment.count({ where: { userId, createdAt: dateWhere } }),
     prisma.shipmentTrip.count({
@@ -228,11 +250,41 @@ export async function getDashboardStats(raw: unknown) {
   const quotesPending = quotesDraft + quotesSent;
   const quotesTotalInPeriod = quoteGroups.reduce((a, g) => a + g._count.id, 0);
 
-  const invoiceTotalInDefaultCurrency = invoicesForAgg._sum.total ?? 0;
-  const invoicePaidInDefaultCurrency = invoicesForAgg._sum.amountPaid ?? 0;
+  const availableCurrencies = invoiceCurrencyGroups
+    .map((g) => normalizeQuoteCurrencyCode(g.currency))
+    .filter(Boolean)
+    .sort();
+
+  function rateToBase(code: string): number | null {
+    if (!code) return null;
+    if (code === statsBaseCurrency) return 1;
+    const raw = currencyRates[code];
+    const n = typeof raw === "number" ? raw : typeof raw === "string" ? parseFloat(raw) : parseFloat(String(raw));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+
+  const missingRatesSet = new Set<string>();
+  function convertMaybe(amount: number, code: string): number {
+    if (currencyFilter !== "ALL") return amount; // display in that currency
+    const r = rateToBase(code);
+    if (r == null) {
+      if (code && code !== statsBaseCurrency) missingRatesSet.add(code);
+      return 0;
+    }
+    return amount * r;
+  }
+
+  let invoiceTotal = 0;
+  let invoicePaid = 0;
+  for (const inv of invoicesForAgg) {
+    const code = normalizeQuoteCurrencyCode(inv.currency);
+    invoiceTotal += convertMaybe(inv.total ?? 0, code);
+    invoicePaid += convertMaybe(inv.amountPaid ?? 0, code);
+  }
+  const invoicesCount = invoicesForAgg.length;
   const paymentProgressPercent =
-    invoiceTotalInDefaultCurrency > 0
-      ? Math.min(100, Math.round((invoicePaidInDefaultCurrency / invoiceTotalInDefaultCurrency) * 1000) / 10)
+    invoiceTotal > 0
+      ? Math.min(100, Math.round((invoicePaid / invoiceTotal) * 1000) / 10)
       : 0;
 
   const chartQuotesByStatus = (
@@ -256,11 +308,14 @@ export async function getDashboardStats(raw: unknown) {
   const chartRevenueTrend = buildRevenueTrend(
     start,
     end,
-    invoicesForTrend.map((r) => ({
-      issueDate: r.issueDate,
-      total: r.total,
-      amountPaid: r.amountPaid,
-    })),
+    invoicesForTrend.map((r) => {
+      const code = normalizeQuoteCurrencyCode(r.currency);
+      return {
+        issueDate: r.issueDate,
+        total: convertMaybe(r.total ?? 0, code),
+        amountPaid: convertMaybe(r.amountPaid ?? 0, code),
+      };
+    }),
   );
 
   const routeCountrySet = new Set<string>();
@@ -280,16 +335,20 @@ export async function getDashboardStats(raw: unknown) {
 
   const data: DashboardStatsPayload = {
     range: { startIso: start.toISOString(), endIso: end.toISOString() },
-    defaultCurrency,
+    displayCurrency: currencyFilter === "ALL" ? statsBaseCurrency : currencyFilter,
+    statsBaseCurrency,
+    currencyFilter,
+    availableCurrencies,
+    missingRates: [...missingRatesSet].sort(),
     websiteOrdersCount,
     newClientsCount,
     totalClientsCount,
     vehiclesCount,
     operatingCountriesCount: operatingCountries.length,
     activeRouteCountriesCount,
-    invoicesCount: invoicesForAgg._count.id,
-    invoiceTotalInDefaultCurrency,
-    invoicePaidInDefaultCurrency,
+    invoicesCount,
+    invoiceTotal,
+    invoicePaid,
     paymentProgressPercent,
     quotesTotalInPeriod,
     quotesDraft,

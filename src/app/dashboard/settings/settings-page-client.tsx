@@ -8,13 +8,15 @@ import { useEffect, useState } from "react";
 import { SettingsResetSection } from "./settings-reset-section";
 import { SettingsVehiclesSection } from "./settings-vehicles-section";
 
-type SettingsTab = "countries" | "vat" | "vehicles" | "reset";
+type SettingsTab = "countries" | "vat" | "stats" | "vehicles" | "reset";
 
 type Props = {
   initialCountries: string[];
   initialVehicles: Vehicle[];
   initialDefaultCurrency: string;
   initialVatPercent: number;
+  initialStatsBaseCurrency: string;
+  initialCurrencyRates: Record<string, unknown>;
 };
 
 function toFiniteNumber(value: unknown, fallback = 0) {
@@ -30,6 +32,7 @@ function toFiniteNumber(value: unknown, fallback = 0) {
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "countries", label: "الدول المعتمدة" },
   { id: "vat", label: "إعدادات الضريبة" },
+  { id: "stats", label: "إعدادات الإحصائيات" },
   { id: "vehicles", label: "المركبات والسائقون" },
   { id: "reset", label: "إعادة ضبط" },
 ];
@@ -39,6 +42,8 @@ export function SettingsPageClient({
   initialVehicles,
   initialDefaultCurrency,
   initialVatPercent,
+  initialStatsBaseCurrency,
+  initialCurrencyRates,
 }: Props) {
   const [activeTab, setActiveTab] = useState<SettingsTab>("countries");
   const [countries, setCountries] = useState<string[]>(() => [...initialCountries]);
@@ -47,6 +52,20 @@ export function SettingsPageClient({
   const [message, setMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [defaultCurrency, setDefaultCurrency] = useState(() => normalizeQuoteCurrencyCode(initialDefaultCurrency));
   const [vatPercent, setVatPercent] = useState(() => String(toFiniteNumber(initialVatPercent, 0)));
+  const [statsBaseCurrency, setStatsBaseCurrency] = useState(() =>
+    normalizeQuoteCurrencyCode(initialStatsBaseCurrency || initialDefaultCurrency),
+  );
+  const [rateRows, setRateRows] = useState<Array<{ code: string; rate: string }>>(() => {
+    const entries = Object.entries(initialCurrencyRates ?? {});
+    const rows = entries
+      .map(([code, value]) => ({
+        code: normalizeQuoteCurrencyCode(code),
+        rate: String(toFiniteNumber(value, NaN)),
+      }))
+      .filter((r) => r.code && Number.isFinite(parseFloat(r.rate)) && parseFloat(r.rate) > 0);
+    rows.sort((a, b) => a.code.localeCompare(b.code));
+    return rows;
+  });
 
   useEffect(() => {
     setCountries([...initialCountries]);
@@ -55,7 +74,17 @@ export function SettingsPageClient({
   useEffect(() => {
     setDefaultCurrency(normalizeQuoteCurrencyCode(initialDefaultCurrency));
     setVatPercent(String(toFiniteNumber(initialVatPercent, 0)));
-  }, [initialDefaultCurrency, initialVatPercent]);
+    setStatsBaseCurrency(normalizeQuoteCurrencyCode(initialStatsBaseCurrency || initialDefaultCurrency));
+    const entries = Object.entries(initialCurrencyRates ?? {});
+    const rows = entries
+      .map(([code, value]) => ({
+        code: normalizeQuoteCurrencyCode(code),
+        rate: String(toFiniteNumber(value, NaN)),
+      }))
+      .filter((r) => r.code && Number.isFinite(parseFloat(r.rate)) && parseFloat(r.rate) > 0);
+    rows.sort((a, b) => a.code.localeCompare(b.code));
+    setRateRows(rows);
+  }, [initialDefaultCurrency, initialVatPercent, initialStatsBaseCurrency, initialCurrencyRates]);
 
   function addCountry() {
     const t = newCountry.trim();
@@ -107,6 +136,61 @@ export function SettingsPageClient({
       setDefaultCurrency(normalizeQuoteCurrencyCode(r.data.defaultCurrency));
       setVatPercent(String(toFiniteNumber(r.data.defaultTaxRate, 0)));
       setMessage({ kind: "ok", text: "تم حفظ إعدادات العملة والضريبة." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function addRateRow() {
+    setRateRows((prev) => [...prev, { code: "", rate: "" }]);
+    setMessage(null);
+  }
+
+  function removeRateRow(index: number) {
+    setRateRows((prev) => prev.filter((_, i) => i !== index));
+    setMessage(null);
+  }
+
+  async function handleSaveStatsSettings() {
+    setSaving(true);
+    setMessage(null);
+    try {
+      const base = normalizeQuoteCurrencyCode(statsBaseCurrency);
+      if (!base) {
+        setMessage({ kind: "err", text: "اختر عملة أساسية للإحصائيات." });
+        return;
+      }
+      const rates: Record<string, number> = {};
+      for (const row of rateRows) {
+        const code = normalizeQuoteCurrencyCode(row.code);
+        if (!code) continue;
+        if (code === base) continue;
+        const r = parseFloat(row.rate);
+        if (!Number.isFinite(r) || r <= 0) {
+          setMessage({ kind: "err", text: `سعر الصرف غير صالح للعملة ${code}.` });
+          return;
+        }
+        rates[code] = r;
+      }
+      const res = await updateSettings({ statsBaseCurrency: base, currencyRates: rates });
+      if (!res.success) {
+        setMessage({ kind: "err", text: res.error });
+        return;
+      }
+      const savedBaseRaw = (res.data as unknown as { statsBaseCurrency?: unknown }).statsBaseCurrency;
+      setStatsBaseCurrency(normalizeQuoteCurrencyCode(typeof savedBaseRaw === "string" ? savedBaseRaw : base));
+      const savedRates =
+        ((res.data as unknown as { currencyRates?: unknown }).currencyRates as Record<string, unknown> | undefined) ??
+        {};
+      const rows = Object.entries(savedRates)
+        .map(([code, value]) => ({
+          code: normalizeQuoteCurrencyCode(code),
+          rate: String(toFiniteNumber(value, NaN)),
+        }))
+        .filter((r) => r.code && Number.isFinite(parseFloat(r.rate)) && parseFloat(r.rate) > 0);
+      rows.sort((a, b) => a.code.localeCompare(b.code));
+      setRateRows(rows);
+      setMessage({ kind: "ok", text: "تم حفظ إعدادات الإحصائيات." });
     } finally {
       setSaving(false);
     }
@@ -249,6 +333,125 @@ export function SettingsPageClient({
               >
                 {saving ? "جاري الحفظ…" : "حفظ الإعدادات"}
               </button>
+            </div>
+
+            {message ? (
+              <p
+                className={`mt-3 text-sm ${message.kind === "ok" ? "text-emerald-700" : "text-red-600"}`}
+                role={message.kind === "err" ? "alert" : undefined}
+              >
+                {message.text}
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+
+        {activeTab === "stats" ? (
+          <section className="max-w-2xl rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+            <h2 className="text-lg font-semibold text-brand-dark">إعدادات الإحصائيات</h2>
+            <p className="mt-1 text-sm text-gray-600">
+              اختر العملة الأساسية للإحصائيات، ثم أضف أسعار الصرف (مثال: 1 BHD = 10 SAR).
+            </p>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">العملة الأساسية للإحصائيات</label>
+                <select
+                  value={statsBaseCurrency}
+                  onChange={(e) => setStatsBaseCurrency(e.target.value)}
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="mt-5 rounded-xl border border-gray-200 bg-gray-50/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-gray-800">أسعار الصرف</p>
+                <button
+                  type="button"
+                  onClick={addRateRow}
+                  className="inline-flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-gray-800 ring-1 ring-gray-200 hover:bg-gray-50"
+                >
+                  <Plus className="h-4 w-4" aria-hidden />
+                  إضافة عملة
+                </button>
+              </div>
+
+              <div className="mt-3 space-y-2">
+                {rateRows.length === 0 ? (
+                  <p className="text-sm text-gray-600">
+                    لا توجد أسعار صرف بعد. أضف عملة واحدة على الأقل لعرض “الكل” في الإحصائيات بشكل صحيح.
+                  </p>
+                ) : (
+                  rateRows.map((row, idx) => (
+                    <div
+                      key={`${idx}-${row.code}`}
+                      className="grid gap-2 rounded-lg border border-gray-200 bg-white p-3 sm:grid-cols-[160px_1fr_auto]"
+                    >
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-gray-600">العملة</label>
+                        <select
+                          value={row.code}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setRateRows((prev) => prev.map((r, i) => (i === idx ? { ...r, code: v } : r)));
+                          }}
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                        >
+                          <option value="">— اختر —</option>
+                          {CURRENCIES.filter((c) => c.code !== statsBaseCurrency).map((c) => (
+                            <option key={c.code} value={c.code}>
+                              {c.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-gray-600">
+                          السعر (1 {row.code || "CUR"} = ? {statsBaseCurrency})
+                        </label>
+                        <input
+                          inputMode="decimal"
+                          value={row.rate}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setRateRows((prev) => prev.map((r, i) => (i === idx ? { ...r, rate: v } : r)));
+                          }}
+                          placeholder={`مثال: 10`}
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                        />
+                      </div>
+                      <div className="flex items-end justify-end">
+                        <button
+                          type="button"
+                          onClick={() => removeRateRow(idx)}
+                          className="rounded-lg p-2 text-red-600 hover:bg-red-50"
+                          aria-label="حذف"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSaveStatsSettings()}
+                  className="rounded-lg bg-brand-dark px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
+                >
+                  {saving ? "جاري الحفظ…" : "حفظ إعدادات الإحصائيات"}
+                </button>
+              </div>
             </div>
 
             {message ? (

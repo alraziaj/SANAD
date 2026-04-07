@@ -416,6 +416,13 @@ model CompanySettings {
   nextTripNumber     Int      @default(1)
   defaultCurrency    String   @default("USD")
   defaultTaxRate     Float    @default(0)
+  /** العملة الأساسية لعرض الإحصائيات. */
+  statsBaseCurrency  String   @default("USD")
+  /**
+   * أسعار الصرف إلى العملة الأساسية للإحصائيات.
+   * مثال عند base = SAR: { "BHD": 10 } يعني 1 BHD = 10 SAR.
+   */
+  currencyRates      Json     @default("{}")
   /** قائمة أسماء الدول المعتمدة لعروض الأسعار والفواتير (JSON array of strings). */
   operatingCountries Json     @default("[]")
   createdAt          DateTime @default(now())
