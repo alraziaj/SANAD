@@ -2,6 +2,7 @@
 
 import { useLocale } from "@/i18n/locale-context";
 import Link from "next/link";
+import Image from "next/image";
 
 export function PublicFooter() {
   const { messages: m } = useLocale();
@@ -156,7 +157,13 @@ export function PublicFooter() {
 
           <div className="text-center lg:col-span-2 lg:text-start">
             <div className="mb-4">
-              <span className="font-english text-2xl font-bold text-white">Tamayoz</span>
+              <Image
+                src="/al-tamayoz-logo.png"
+                alt="Al Tamayoz | التميز"
+                width={220}
+                height={80}
+                className="h-12 w-auto object-contain brightness-0 invert"
+              />
             </div>
             <p className="text-sm leading-relaxed text-white/90">{f.blurb}</p>
           </div>

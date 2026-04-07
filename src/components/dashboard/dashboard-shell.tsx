@@ -3,6 +3,7 @@
 import { signOut, useSession } from "@/frontend/auth-client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import Image from "next/image";
 import {
   BarChart3,
   ClipboardList,
@@ -81,10 +82,17 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         <div className="border-b border-white/10 px-4 py-5">
           <Link
             href="/dashboard"
-            className="font-english text-xl font-bold text-white"
+            className="inline-flex items-center"
             onClick={(e) => onDashboardNavClick(e, "/dashboard")}
           >
-            Tamayoz
+            <Image
+              src="/al-tamayoz-logo.png"
+              alt="Al Tamayoz | التميز"
+              width={220}
+              height={80}
+              className="h-10 w-auto object-contain brightness-0 invert"
+              priority
+            />
           </Link>
           <p className="mt-1 text-xs text-white/70">لوحة التحكم</p>
         </div>
