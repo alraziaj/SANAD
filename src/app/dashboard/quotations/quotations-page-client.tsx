@@ -499,17 +499,13 @@ export function QuotationsPageClient({
         <button
           type="button"
           onClick={openModal}
-          className="group relative isolate inline-flex items-center gap-2 overflow-hidden rounded-md border-2 border-dashed border-stone-400/90 bg-gradient-to-b from-[#fffefb] via-[#faf7f0] to-[#ebe6dc] px-3 py-2.5 ps-4 text-sm font-bold text-stone-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_3px_0_#a89f8f,0_8px_20px_rgba(55,48,35,0.12)] transition-[transform,box-shadow,filter] hover:-translate-y-0.5 hover:border-stone-500 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#9a9185,0_12px_26px_rgba(55,48,35,0.14)] active:translate-y-px active:shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_2px_0_#a89f8f,0_4px_12px_rgba(55,48,35,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light focus-visible:ring-offset-2"
+          className="inline-flex items-center gap-2 rounded-lg bg-brand-light px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/40 focus-visible:ring-offset-2"
         >
-          <span
-            className="pointer-events-none absolute inset-y-2 start-0 w-2.5 bg-[repeating-linear-gradient(180deg,transparent_0_5px,rgba(120,113,104,0.22)_5px_6px)]"
-            aria-hidden
-          />
-          <span className="relative flex shrink-0 items-center justify-center rounded border border-stone-300/80 bg-white/90 p-1.5 shadow-sm ring-1 ring-white/60">
-            <Receipt className="h-[1.125rem] w-[1.125rem] text-stone-700" strokeWidth={2} aria-hidden />
+          <span className="inline-flex size-9 items-center justify-center rounded-md bg-white/15" aria-hidden>
+            <Receipt className="h-5 w-5" strokeWidth={2.25} />
           </span>
-          <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
-            <Plus className="h-4 w-4 text-brand-light drop-shadow-sm" strokeWidth={2.5} aria-hidden />
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Plus className="h-4 w-4" strokeWidth={2.75} aria-hidden />
             إضافة عرض سعر
           </span>
         </button>
