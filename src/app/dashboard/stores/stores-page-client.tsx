@@ -163,13 +163,27 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex items-center gap-2 rounded-lg bg-brand-light px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/40 focus-visible:ring-offset-2"
+          className="group relative inline-flex items-center gap-3 overflow-hidden rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
         >
-          <span className="inline-flex size-9 items-center justify-center rounded-md bg-white/15" aria-hidden>
+          <span className="pointer-events-none absolute inset-y-0 start-0 w-12 bg-gray-50" aria-hidden />
+          <span
+            className="pointer-events-none absolute inset-y-2 start-11 border-e border-dashed border-gray-300"
+            aria-hidden
+          />
+          <span
+            className="pointer-events-none absolute start-11 top-0 size-4 -translate-y-1/2 rounded-full bg-gray-50 ring-1 ring-gray-200"
+            aria-hidden
+          />
+          <span
+            className="pointer-events-none absolute start-11 bottom-0 size-4 translate-y-1/2 rounded-full bg-gray-50 ring-1 ring-gray-200"
+            aria-hidden
+          />
+
+          <span className="relative inline-flex size-9 items-center justify-center rounded-xl bg-brand-light text-white shadow-sm" aria-hidden>
             <Warehouse className="h-5 w-5" strokeWidth={2.25} />
           </span>
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            <Plus className="h-4 w-4" strokeWidth={2.75} aria-hidden />
+          <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Plus className="h-4 w-4 text-brand-light" strokeWidth={2.75} aria-hidden />
             إضافة مستودع
           </span>
         </button>
