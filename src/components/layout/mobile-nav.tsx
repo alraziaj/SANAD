@@ -47,9 +47,9 @@ export function MobileNav({ open, onClose }: MobileNavProps) {
           <Image
             src="/al-tamayoz-logo.png"
             alt="Al Tamayoz | التميز"
-            width={200}
-            height={80}
-            className="mx-auto h-16 w-auto object-contain brightness-0 invert"
+            width={480}
+            height={180}
+            className="mx-auto h-24 w-auto object-contain brightness-0 invert"
           />
         </div>
         <nav className="py-4">
