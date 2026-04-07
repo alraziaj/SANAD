@@ -90,11 +90,10 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
               alt="Al Tamayoz | التميز"
               width={520}
               height={200}
-              className="h-16 w-auto object-contain brightness-0 invert md:h-20"
+              className="h-32 w-auto object-contain brightness-0 invert md:h-40"
               priority
             />
           </Link>
-          <p className="mt-1 text-center text-xs text-white/70">لوحة التحكم</p>
         </div>
         <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-3">
           {NAV.map(({ href, label, icon: Icon }) => {
