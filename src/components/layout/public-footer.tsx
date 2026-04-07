@@ -2,10 +2,7 @@
 
 import { useLocale } from "@/i18n/locale-context";
 import Link from "next/link";
-<<<<<<< HEAD
-=======
 import Image from "next/image";
->>>>>>> refs/remotes/origin/main
 
 export function PublicFooter() {
   const { messages: m } = useLocale();
@@ -160,9 +157,6 @@ export function PublicFooter() {
 
           <div className="text-center lg:col-span-2 lg:text-start">
             <div className="mb-4">
-<<<<<<< HEAD
-              <span className="font-english text-2xl font-bold text-white">Tamayoz</span>
-=======
               <Image
                 src="/al-tamayoz-logo.png"
                 alt="Al Tamayoz | التميز"
@@ -170,7 +164,6 @@ export function PublicFooter() {
                 height={80}
                 className="h-12 w-auto object-contain brightness-0 invert"
               />
->>>>>>> refs/remotes/origin/main
             </div>
             <p className="text-sm leading-relaxed text-white/90">{f.blurb}</p>
           </div>

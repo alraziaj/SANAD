@@ -1,19 +1,3 @@
-<<<<<<< HEAD
-import { getClients } from "@/backend/actions/client-actions";
-import { getInvoices } from "@/backend/actions/invoice-actions";
-import { getSettings } from "@/backend/actions/settings-actions";
-import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
-import { InvoicesPageClient } from "./invoices-page-client";
-
-export default async function DashboardInvoicesPage() {
-  const [invRes, clientsRes, settingsRes] = await Promise.all([
-    getInvoices({ limit: 500, quoteConversionOnly: true }),
-    getClients({ limit: 500 }),
-    getSettings(),
-  ]);
-
-  if (!invRes.success || !clientsRes.success || !settingsRes.success) {
-=======
 import { ensureGeneralClient, getClientOptions } from "@/backend/actions/client-actions";
 import { getInvoices } from "@/backend/actions/invoice-actions";
 import { getSettings } from "@/backend/actions/settings-actions";
@@ -40,7 +24,6 @@ export default async function DashboardInvoicesPage() {
   ]);
 
   if (!general.success || !invRes.success || !clientsRes.success || !settingsRes.success) {
->>>>>>> refs/remotes/origin/main
     return (
       <div>
         <h1 className="text-2xl font-bold text-brand-dark">الفواتير</h1>
@@ -50,26 +33,18 @@ export default async function DashboardInvoicesPage() {
   }
 
   const operatingCountries = parseOperatingCountries(settingsRes.data.operatingCountries);
-<<<<<<< HEAD
-=======
   const defaultCurrency = normalizeQuoteCurrencyCode(settingsRes.data.defaultCurrency);
   const defaultTaxRate = toFiniteNumber(settingsRes.data.defaultTaxRate, 0);
->>>>>>> refs/remotes/origin/main
 
   return (
     <InvoicesPageClient
       initialInvoices={invRes.data.data}
       initialListScope="from_quote"
-<<<<<<< HEAD
-      clients={clientsRes.data.data}
-      operatingCountries={operatingCountries}
-=======
       clients={clientsRes.data}
       generalClientId={general.data.id}
       operatingCountries={operatingCountries}
       defaultCurrency={defaultCurrency}
       defaultTaxRate={defaultTaxRate}
->>>>>>> refs/remotes/origin/main
     />
   );
 }

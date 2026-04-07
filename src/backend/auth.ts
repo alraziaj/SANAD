@@ -3,8 +3,6 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { prisma } from "./prisma";
 
-<<<<<<< HEAD
-=======
 /** Local-only fallback so Better Auth meets its 32+ character secret requirement (see warning in logs). */
 const DEV_AUTH_SECRET_FALLBACK =
   "development-only-better-auth-secret-do-not-use-in-production";
@@ -38,7 +36,6 @@ function resolveAuthSecret(): string {
   return DEV_AUTH_SECRET_FALLBACK;
 }
 
->>>>>>> refs/remotes/origin/main
 /** In dev, trust the browser Origin / Host so LAN and 127.0.0.1 work without extra env. */
 async function devTrustedOrigins(request: Request | undefined): Promise<string[]> {
   if (!request) return [];

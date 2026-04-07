@@ -8,10 +8,7 @@ import {
   sendInvoice,
   setInvoiceSettlementStatus,
 } from "@/backend/actions/invoice-actions";
-<<<<<<< HEAD
-=======
 import { createClient } from "@/backend/actions/client-actions";
->>>>>>> refs/remotes/origin/main
 import type { Client, Invoice, InvoiceInstallment, InvoiceItem } from "@/generated/prisma/browser";
 import { InvoiceStatus } from "@/generated/prisma/enums";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
@@ -130,13 +127,6 @@ function newInstallmentRow(): InstallmentDraft {
 type Props = {
   initialInvoices: InvoiceListRow[];
   initialListScope: ListScope;
-<<<<<<< HEAD
-  clients: Client[];
-  operatingCountries: string[];
-};
-
-export function InvoicesPageClient({ initialInvoices, initialListScope, clients, operatingCountries }: Props) {
-=======
   clients: Array<Pick<Client, "id" | "name" | "company">>;
   generalClientId: string;
   operatingCountries: string[];
@@ -153,15 +143,11 @@ export function InvoicesPageClient({
   defaultCurrency,
   defaultTaxRate,
 }: Props) {
->>>>>>> refs/remotes/origin/main
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [invoices, setInvoices] = useState(initialInvoices);
   const [listScope, setListScope] = useState<ListScope>(initialListScope);
-<<<<<<< HEAD
-=======
   const [clients, setClients] = useState(() => [...initialClients]);
->>>>>>> refs/remotes/origin/main
   const scopeEffectSkip = useRef(true);
   const scopeFetchGen = useRef(0);
   const [scopeListLoading, setScopeListLoading] = useState(false);
@@ -169,12 +155,6 @@ export function InvoicesPageClient({
   const [addOpen, setAddOpen] = useState(false);
   const [addSaving, setAddSaving] = useState(false);
   const [addError, setAddError] = useState("");
-<<<<<<< HEAD
-  const [clientId, setClientId] = useState("");
-  const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [currency, setCurrency] = useState<string>(CURRENCIES[0].code);
-  const [taxRate, setTaxRate] = useState("0");
-=======
   const [clientId, setClientId] = useState(() => generalClientId || "");
   const [clientSearch, setClientSearch] = useState("");
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -185,7 +165,6 @@ export function InvoicesPageClient({
   const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [currency, setCurrency] = useState<string>(defaultCurrency || CURRENCIES[0].code);
   const [taxRate, setTaxRate] = useState(() => String(Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
->>>>>>> refs/remotes/origin/main
   const [notes, setNotes] = useState("");
   const [addFromCountry, setAddFromCountry] = useState("");
   const [addFromCity, setAddFromCity] = useState("");
@@ -257,18 +236,11 @@ export function InvoicesPageClient({
 
   function openAddModal() {
     setAddError("");
-<<<<<<< HEAD
-    setClientId("");
-    setDueDate(new Date().toISOString().slice(0, 10));
-    setCurrency(CURRENCIES[0].code);
-    setTaxRate("0");
-=======
     setClientId(generalClientId || "");
     setClientSearch("");
     setDueDate(new Date().toISOString().slice(0, 10));
     setCurrency(defaultCurrency || CURRENCIES[0].code);
     setTaxRate(String(Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
->>>>>>> refs/remotes/origin/main
     setNotes("");
     setAddFromCountry("");
     setAddFromCity("");
@@ -278,8 +250,6 @@ export function InvoicesPageClient({
     setAddOpen(true);
   }
 
-<<<<<<< HEAD
-=======
   const filteredClients = clients.filter((c) => {
     const q = clientSearch.trim().toLowerCase();
     if (!q) return true;
@@ -317,7 +287,6 @@ export function InvoicesPageClient({
     }
   }
 
->>>>>>> refs/remotes/origin/main
   async function handleAddSubmit(e: React.FormEvent) {
     e.preventDefault();
     setAddError("");
@@ -573,19 +542,6 @@ export function InvoicesPageClient({
         <button
           type="button"
           onClick={openAddModal}
-<<<<<<< HEAD
-          className="group relative isolate inline-flex items-center gap-2 overflow-hidden rounded-md border-2 border-dashed border-stone-400/90 bg-gradient-to-b from-[#fffefb] via-[#faf7f0] to-[#ebe6dc] px-3 py-2.5 ps-4 text-sm font-bold text-stone-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_3px_0_#a89f8f,0_8px_20px_rgba(55,48,35,0.12)] transition-[transform,box-shadow,filter] hover:-translate-y-0.5 hover:border-stone-500 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#9a9185,0_12px_26px_rgba(55,48,35,0.14)] active:translate-y-px active:shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_2px_0_#a89f8f,0_4px_12px_rgba(55,48,35,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light focus-visible:ring-offset-2"
-        >
-          <span
-            className="pointer-events-none absolute inset-y-2 start-0 w-2.5 bg-[repeating-linear-gradient(180deg,transparent_0_5px,rgba(120,113,104,0.22)_5px_6px)]"
-            aria-hidden
-          />
-          <span className="relative flex shrink-0 items-center justify-center rounded border border-stone-300/80 bg-white/90 p-1.5 shadow-sm ring-1 ring-white/60">
-            <Receipt className="h-[1.125rem] w-[1.125rem] text-stone-700" strokeWidth={2} aria-hidden />
-          </span>
-          <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
-            <Plus className="h-4 w-4 text-brand-light drop-shadow-sm" strokeWidth={2.5} aria-hidden />
-=======
           className="group relative inline-flex items-center gap-3 overflow-hidden rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
         >
           <span className="pointer-events-none absolute inset-y-0 start-0 w-12 bg-gray-50" aria-hidden />
@@ -607,7 +563,6 @@ export function InvoicesPageClient({
           </span>
           <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
             <Plus className="h-4 w-4 text-brand-light" strokeWidth={2.75} aria-hidden />
->>>>>>> refs/remotes/origin/main
             إضافة فاتورة
           </span>
         </button>
@@ -818,16 +773,6 @@ export function InvoicesPageClient({
                       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5 [scrollbar-gutter:stable]">
                         <div>
                           <label className="mb-1 block text-sm font-medium text-gray-700">العميل</label>
-<<<<<<< HEAD
-                          <select
-                            value={clientId}
-                            onChange={(e) => setClientId(e.target.value)}
-                            required
-                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                          >
-                            <option value="">— اختر العميل —</option>
-                            {clients.map((c) => (
-=======
                           <input
                             value={clientSearch}
                             onChange={(e) => setClientSearch(e.target.value)}
@@ -856,15 +801,12 @@ export function InvoicesPageClient({
                               — اختر العميل —
                             </option>
                             {filteredClients.map((c) => (
->>>>>>> refs/remotes/origin/main
                               <option key={c.id} value={c.id}>
                                 {c.company ? `${c.name} (${c.company})` : c.name}
                               </option>
                             ))}
                           </select>
                         </div>
-<<<<<<< HEAD
-=======
                         {quickAddOpen ? (
                           <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-4">
                             <div className="flex items-center justify-between gap-3">
@@ -922,7 +864,6 @@ export function InvoicesPageClient({
                             </div>
                           </div>
                         ) : null}
->>>>>>> refs/remotes/origin/main
                         <div className="grid gap-4 sm:grid-cols-2">
                           <div>
                             <label className="mb-1 block text-sm font-medium text-gray-700">تاريخ الاستحقاق</label>

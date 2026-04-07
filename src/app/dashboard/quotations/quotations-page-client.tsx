@@ -8,10 +8,7 @@ import {
   sendQuote,
   updateQuoteStatus,
 } from "@/backend/actions/quote-actions";
-<<<<<<< HEAD
-=======
 import { createClient } from "@/backend/actions/client-actions";
->>>>>>> refs/remotes/origin/main
 import type { Client, Quote, QuoteItem } from "@/generated/prisma/browser";
 import { QuoteStatus } from "@/generated/prisma/enums";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
@@ -129,41 +126,28 @@ function formatQuoteRoute(q: QuoteWithRelations): string {
 
 type Props = {
   initialQuotes: QuoteWithRelations[];
-<<<<<<< HEAD
-  clients: Client[];
-  operatingCountries: string[];
-=======
   clients: Array<Pick<Client, "id" | "name" | "company">>;
   generalClientId: string;
   operatingCountries: string[];
   defaultCurrency: string;
   defaultTaxRate: number;
->>>>>>> refs/remotes/origin/main
   quotePrefillFromOrder?: QuotePrefillFromWebsiteOrder | null;
 };
 
 export function QuotationsPageClient({
   initialQuotes,
-<<<<<<< HEAD
-  clients,
-  operatingCountries,
-=======
   clients: initialClients,
   generalClientId,
   operatingCountries,
   defaultCurrency,
   defaultTaxRate,
->>>>>>> refs/remotes/origin/main
   quotePrefillFromOrder = null,
 }: Props) {
   const router = useRouter();
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [quotes, setQuotes] = useState(initialQuotes);
-<<<<<<< HEAD
-=======
   const [clients, setClients] = useState(() => [...initialClients]);
->>>>>>> refs/remotes/origin/main
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -176,10 +160,6 @@ export function QuotationsPageClient({
     kind: "send" | "download" | "delete" | "convert";
   } | null>(null);
 
-<<<<<<< HEAD
-  const [currency, setCurrency] = useState<string>(() => normalizeQuoteCurrencyCode(CURRENCIES[0].code));
-  const [clientId, setClientId] = useState("");
-=======
   const [currency, setCurrency] = useState<string>(() =>
     normalizeQuoteCurrencyCode(defaultCurrency || CURRENCIES[0].code),
   );
@@ -191,7 +171,6 @@ export function QuotationsPageClient({
   const [quickAddContact, setQuickAddContact] = useState("");
   const [quickAddSaving, setQuickAddSaving] = useState(false);
   const [quickAddError, setQuickAddError] = useState("");
->>>>>>> refs/remotes/origin/main
   const [totalWeight, setTotalWeight] = useState("");
   const [validUntil, setValidUntil] = useState(() => {
     const d = new Date();
@@ -217,10 +196,7 @@ export function QuotationsPageClient({
     prefillAppliedRef.current = key;
 
     setCurrency(normalizeQuoteCurrencyCode(quotePrefillFromOrder.currency));
-<<<<<<< HEAD
-=======
     setTaxRate(String(Number.isFinite(quotePrefillFromOrder.taxRate) ? quotePrefillFromOrder.taxRate : 0));
->>>>>>> refs/remotes/origin/main
     setClientId(quotePrefillFromOrder.clientId);
     setTotalWeight(quotePrefillFromOrder.totalWeight);
     setValidUntil(quotePrefillFromOrder.validUntil);
@@ -279,15 +255,12 @@ export function QuotationsPageClient({
   );
 
   const grandLineTotal = useMemo(() => lineTotals.reduce((a, b) => a + b, 0), [lineTotals]);
-<<<<<<< HEAD
-=======
   const taxAmount = useMemo(() => {
     const tr = parseFloat(taxRate);
     if (!Number.isFinite(tr) || tr <= 0) return 0;
     return grandLineTotal * (tr / 100);
   }, [grandLineTotal, taxRate]);
   const grandTotalWithTax = useMemo(() => grandLineTotal + taxAmount, [grandLineTotal, taxAmount]);
->>>>>>> refs/remotes/origin/main
 
   async function refreshList() {
     const r = await getQuotes({ limit: 200 });
@@ -295,15 +268,10 @@ export function QuotationsPageClient({
   }
 
   function resetForm() {
-<<<<<<< HEAD
-    setCurrency(normalizeQuoteCurrencyCode(CURRENCIES[0].code));
-    setClientId("");
-=======
     setCurrency(normalizeQuoteCurrencyCode(defaultCurrency || CURRENCIES[0].code));
     setTaxRate(String(Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
     setClientId(generalClientId || "");
     setClientSearch("");
->>>>>>> refs/remotes/origin/main
     setTotalWeight("");
     const d = new Date();
     d.setDate(d.getDate() + 30);
@@ -322,8 +290,6 @@ export function QuotationsPageClient({
     setModalOpen(true);
   }
 
-<<<<<<< HEAD
-=======
   const filteredClients = clients.filter((c) => {
     const q = clientSearch.trim().toLowerCase();
     if (!q) return true;
@@ -361,7 +327,6 @@ export function QuotationsPageClient({
     }
   }
 
->>>>>>> refs/remotes/origin/main
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setFormError("");
@@ -386,14 +351,11 @@ export function QuotationsPageClient({
       setFormError("أدخل الوزن الإجمالي (رقم صحيح أو عشري)");
       return;
     }
-<<<<<<< HEAD
-=======
     const tr = parseFloat(taxRate);
     if (!Number.isFinite(tr) || tr < 0 || tr > 100) {
       setFormError("نسبة الضريبة غير صالحة (0 إلى 100)");
       return;
     }
->>>>>>> refs/remotes/origin/main
     const items = lines.map((l, i) => ({
       description: l.description.trim(),
       hsCode: l.hsCode.trim(),
@@ -422,11 +384,7 @@ export function QuotationsPageClient({
         clientId,
         currency: normalizeQuoteCurrencyCode(currency),
         validUntil: new Date(validUntil).toISOString(),
-<<<<<<< HEAD
-        taxRate: 0,
-=======
         taxRate: tr,
->>>>>>> refs/remotes/origin/main
         totalWeight: w,
         fromCountry,
         fromCity: fromCity.trim(),
@@ -589,19 +547,6 @@ export function QuotationsPageClient({
         <button
           type="button"
           onClick={openModal}
-<<<<<<< HEAD
-          className="group relative isolate inline-flex items-center gap-2 overflow-hidden rounded-md border-2 border-dashed border-stone-400/90 bg-gradient-to-b from-[#fffefb] via-[#faf7f0] to-[#ebe6dc] px-3 py-2.5 ps-4 text-sm font-bold text-stone-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_3px_0_#a89f8f,0_8px_20px_rgba(55,48,35,0.12)] transition-[transform,box-shadow,filter] hover:-translate-y-0.5 hover:border-stone-500 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#9a9185,0_12px_26px_rgba(55,48,35,0.14)] active:translate-y-px active:shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_2px_0_#a89f8f,0_4px_12px_rgba(55,48,35,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light focus-visible:ring-offset-2"
-        >
-          <span
-            className="pointer-events-none absolute inset-y-2 start-0 w-2.5 bg-[repeating-linear-gradient(180deg,transparent_0_5px,rgba(120,113,104,0.22)_5px_6px)]"
-            aria-hidden
-          />
-          <span className="relative flex shrink-0 items-center justify-center rounded border border-stone-300/80 bg-white/90 p-1.5 shadow-sm ring-1 ring-white/60">
-            <Receipt className="h-[1.125rem] w-[1.125rem] text-stone-700" strokeWidth={2} aria-hidden />
-          </span>
-          <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
-            <Plus className="h-4 w-4 text-brand-light drop-shadow-sm" strokeWidth={2.5} aria-hidden />
-=======
           className="group relative inline-flex items-center gap-3 overflow-hidden rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
         >
           <span className="pointer-events-none absolute inset-y-0 start-0 w-12 bg-gray-50" aria-hidden />
@@ -623,7 +568,6 @@ export function QuotationsPageClient({
           </span>
           <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
             <Plus className="h-4 w-4 text-brand-light" strokeWidth={2.75} aria-hidden />
->>>>>>> refs/remotes/origin/main
             إضافة عرض سعر
           </span>
         </button>
@@ -928,17 +872,6 @@ export function QuotationsPageClient({
                   </select>
                 </div>
                 <div>
-<<<<<<< HEAD
-                  <label className="mb-1 block text-sm font-medium text-gray-700">العميل</label>
-                  <select
-                    value={clientId}
-                    onChange={(e) => setClientId(e.target.value)}
-                    required
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                  >
-                    <option value="">— اختر العميل —</option>
-                    {clients.map((c) => (
-=======
                   <label className="mb-1 block text-sm font-medium text-gray-700">نسبة الضريبة (VAT) %</label>
                   <input
                     inputMode="decimal"
@@ -979,15 +912,12 @@ export function QuotationsPageClient({
                       — اختر العميل —
                     </option>
                     {filteredClients.map((c) => (
->>>>>>> refs/remotes/origin/main
                       <option key={c.id} value={c.id}>
                         {c.company ? `${c.name} (${c.company})` : c.name}
                       </option>
                     ))}
                   </select>
                 </div>
-<<<<<<< HEAD
-=======
                 {quickAddOpen ? (
                   <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-4">
                     <div className="flex items-center justify-between gap-3">
@@ -1045,7 +975,6 @@ export function QuotationsPageClient({
                     </div>
                   </div>
                 ) : null}
->>>>>>> refs/remotes/origin/main
                 <div>
                   <label className="mb-1 block text-sm font-medium text-gray-700">صالح حتى</label>
                   <input
@@ -1153,8 +1082,6 @@ export function QuotationsPageClient({
                   <span className="font-semibold tabular-nums">
                     {formatDecimal(grandLineTotal, 2)} {currency}
                   </span>
-<<<<<<< HEAD
-=======
                   {" — "}
                   الضريبة:{" "}
                   <span className="font-semibold tabular-nums">
@@ -1165,7 +1092,6 @@ export function QuotationsPageClient({
                   <span className="font-semibold tabular-nums">
                     {formatDecimal(grandTotalWithTax, 2)} {currency}
                   </span>
->>>>>>> refs/remotes/origin/main
                 </p>
               </div>
 

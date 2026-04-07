@@ -39,10 +39,7 @@ export async function resetAllDashboardData(confirmationPhrase: string) {
       await tx.shipment.deleteMany();
       await tx.shipmentTrip.deleteMany();
       await tx.vehicle.deleteMany();
-<<<<<<< HEAD
-=======
       await tx.store.deleteMany();
->>>>>>> refs/remotes/origin/main
 
       const settings = await tx.companySettings.findFirst();
       if (settings) {

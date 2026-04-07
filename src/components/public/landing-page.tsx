@@ -250,9 +250,6 @@ export function LandingPage() {
           <div className="anim-init mb-12 text-center">
             <h2 className="mb-4 text-4xl font-bold text-gray-800">
               {m.landing.featuresTitleBefore}{" "}
-<<<<<<< HEAD
-              <span className="font-english text-brand-orange">Tamayoz</span>
-=======
               <span className="inline-flex translate-y-[0.1em] items-center justify-center">
                 <Image
                   src="/al-tamayoz-logo.png"
@@ -262,7 +259,6 @@ export function LandingPage() {
                   className="h-10 w-auto object-contain"
                 />
               </span>
->>>>>>> refs/remotes/origin/main
               {m.landing.featuresTitleAfter ? ` ${m.landing.featuresTitleAfter}` : ""}
             </h2>
           </div>

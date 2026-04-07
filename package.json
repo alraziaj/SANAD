@@ -12,10 +12,7 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "seed": "prisma db seed",
-<<<<<<< HEAD
-=======
     "db:clear-demo": "tsx prisma/clear-demo-transactions.ts",
->>>>>>> refs/remotes/origin/main
     "env:init": "node scripts/init-env.mjs"
   },
   "dependencies": {

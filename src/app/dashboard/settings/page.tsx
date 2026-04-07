@@ -1,10 +1,5 @@
 import { getSettings } from "@/backend/actions/settings-actions";
 import { getVehicles } from "@/backend/actions/vehicle-actions";
-<<<<<<< HEAD
-import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
-import { SettingsPageClient } from "./settings-page-client";
-
-=======
 import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import { SettingsPageClient } from "./settings-page-client";
@@ -19,7 +14,6 @@ function toFiniteNumber(value: unknown, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
->>>>>>> refs/remotes/origin/main
 export default async function DashboardSettingsPage() {
   const res = await getSettings();
 
@@ -33,8 +27,6 @@ export default async function DashboardSettingsPage() {
   }
 
   const initialCountries = parseOperatingCountries(res.data.operatingCountries);
-<<<<<<< HEAD
-=======
   const initialDefaultCurrency = normalizeQuoteCurrencyCode(res.data.defaultCurrency);
   const initialVatPercent = toFiniteNumber(res.data.defaultTaxRate, 0);
   const statsBaseRaw = (res.data as unknown as { statsBaseCurrency?: unknown }).statsBaseCurrency;
@@ -43,15 +35,11 @@ export default async function DashboardSettingsPage() {
   );
   const initialCurrencyRates =
     ((res.data as unknown as { currencyRates?: unknown }).currencyRates as Record<string, unknown> | undefined) ?? {};
->>>>>>> refs/remotes/origin/main
 
   const vehiclesRes = await getVehicles();
   const initialVehicles = vehiclesRes.success ? vehiclesRes.data : [];
 
   return (
-<<<<<<< HEAD
-    <SettingsPageClient initialCountries={initialCountries} initialVehicles={initialVehicles} />
-=======
     <SettingsPageClient
       initialCountries={initialCountries}
       initialVehicles={initialVehicles}
@@ -60,6 +48,5 @@ export default async function DashboardSettingsPage() {
       initialStatsBaseCurrency={initialStatsBaseCurrency}
       initialCurrencyRates={initialCurrencyRates}
     />
->>>>>>> refs/remotes/origin/main
   );
 }

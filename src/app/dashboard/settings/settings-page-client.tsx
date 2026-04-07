@@ -2,30 +2,17 @@
 
 import { updateSettings } from "@/backend/actions/settings-actions";
 import type { Vehicle } from "@/generated/prisma/browser";
-<<<<<<< HEAD
-=======
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES, normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
->>>>>>> refs/remotes/origin/main
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SettingsResetSection } from "./settings-reset-section";
 import { SettingsVehiclesSection } from "./settings-vehicles-section";
 
-<<<<<<< HEAD
-type SettingsTab = "countries" | "vehicles" | "reset";
-=======
 type SettingsTab = "countries" | "vat" | "stats" | "vehicles" | "reset";
->>>>>>> refs/remotes/origin/main
 
 type Props = {
   initialCountries: string[];
   initialVehicles: Vehicle[];
-<<<<<<< HEAD
-};
-
-const TABS: { id: SettingsTab; label: string }[] = [
-  { id: "countries", label: "الدول المعتمدة" },
-=======
   initialDefaultCurrency: string;
   initialVatPercent: number;
   initialStatsBaseCurrency: string;
@@ -46,14 +33,10 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: "countries", label: "الدول المعتمدة" },
   { id: "vat", label: "إعدادات الضريبة" },
   { id: "stats", label: "إعدادات الإحصائيات" },
->>>>>>> refs/remotes/origin/main
   { id: "vehicles", label: "المركبات والسائقون" },
   { id: "reset", label: "إعادة ضبط" },
 ];
 
-<<<<<<< HEAD
-export function SettingsPageClient({ initialCountries, initialVehicles }: Props) {
-=======
 export function SettingsPageClient({
   initialCountries,
   initialVehicles,
@@ -62,14 +45,11 @@ export function SettingsPageClient({
   initialStatsBaseCurrency,
   initialCurrencyRates,
 }: Props) {
->>>>>>> refs/remotes/origin/main
   const [activeTab, setActiveTab] = useState<SettingsTab>("countries");
   const [countries, setCountries] = useState<string[]>(() => [...initialCountries]);
   const [newCountry, setNewCountry] = useState("");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
-<<<<<<< HEAD
-=======
   const [defaultCurrency, setDefaultCurrency] = useState(() => normalizeQuoteCurrencyCode(initialDefaultCurrency));
   const [vatPercent, setVatPercent] = useState(() => String(toFiniteNumber(initialVatPercent, 0)));
   const [statsBaseCurrency, setStatsBaseCurrency] = useState(() =>
@@ -86,14 +66,11 @@ export function SettingsPageClient({
     rows.sort((a, b) => a.code.localeCompare(b.code));
     return rows;
   });
->>>>>>> refs/remotes/origin/main
 
   useEffect(() => {
     setCountries([...initialCountries]);
   }, [initialCountries]);
 
-<<<<<<< HEAD
-=======
   useEffect(() => {
     setDefaultCurrency(normalizeQuoteCurrencyCode(initialDefaultCurrency));
     setVatPercent(String(toFiniteNumber(initialVatPercent, 0)));
@@ -109,7 +86,6 @@ export function SettingsPageClient({
     setRateRows(rows);
   }, [initialDefaultCurrency, initialVatPercent, initialStatsBaseCurrency, initialCurrencyRates]);
 
->>>>>>> refs/remotes/origin/main
   function addCountry() {
     const t = newCountry.trim();
     if (!t) return;
@@ -142,8 +118,6 @@ export function SettingsPageClient({
     }
   }
 
-<<<<<<< HEAD
-=======
   async function handleSaveVatSettings() {
     setSaving(true);
     setMessage(null);
@@ -222,7 +196,6 @@ export function SettingsPageClient({
     }
   }
 
->>>>>>> refs/remotes/origin/main
   return (
     <div dir="rtl" lang="ar">
       <h1 className="text-2xl font-bold text-brand-dark">الإعدادات</h1>
@@ -315,8 +288,6 @@ export function SettingsPageClient({
           </section>
         ) : null}
 
-<<<<<<< HEAD
-=======
         {activeTab === "vat" ? (
           <section className="max-w-xl rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <h2 className="text-lg font-semibold text-brand-dark">إعدادات الضريبة (VAT)</h2>
@@ -494,7 +465,6 @@ export function SettingsPageClient({
           </section>
         ) : null}
 
->>>>>>> refs/remotes/origin/main
         {activeTab === "vehicles" ? (
           <SettingsVehiclesSection initialVehicles={initialVehicles} approvedCountries={countries} />
         ) : null}
