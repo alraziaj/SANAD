@@ -79,7 +79,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             : "w-60 border-s opacity-100"
         }`}
       >
-        <div className="border-b border-white/10 px-4 py-8">
+        <div className="border-b border-white/10 px-4 py-4">
           <Link
             href="/dashboard"
             className="inline-flex items-center"
@@ -94,7 +94,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
               priority
             />
           </Link>
-          <p className="mt-1 text-xs text-white/70">لوحة التحكم</p>
+          <p className="mt-0 text-xs text-white/70">لوحة التحكم</p>
         </div>
         <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-3">
           {NAV.map(({ href, label, icon: Icon }) => {
