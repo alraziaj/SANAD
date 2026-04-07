@@ -79,22 +79,22 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             : "w-60 border-s opacity-100"
         }`}
       >
-        <div className="border-b border-white/10 px-4 py-4">
+        <div className="border-b border-white/10 px-3 py-3">
           <Link
             href="/dashboard"
-            className="inline-flex items-center"
+            className="flex w-full items-center justify-center"
             onClick={(e) => onDashboardNavClick(e, "/dashboard")}
           >
             <Image
               src="/al-tamayoz-logo.png"
               alt="Al Tamayoz | التميز"
-              width={640}
-              height={240}
-              className="h-40 w-auto object-contain brightness-0 invert"
+              width={520}
+              height={200}
+              className="h-16 w-auto object-contain brightness-0 invert md:h-20"
               priority
             />
           </Link>
-          <p className="mt-0 text-xs text-white/70">لوحة التحكم</p>
+          <p className="mt-1 text-center text-xs text-white/70">لوحة التحكم</p>
         </div>
         <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-3">
           {NAV.map(({ href, label, icon: Icon }) => {
