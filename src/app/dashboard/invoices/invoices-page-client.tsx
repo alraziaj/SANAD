@@ -8,6 +8,7 @@ import {
   sendInvoice,
   setInvoiceSettlementStatus,
 } from "@/backend/actions/invoice-actions";
+import { createClient } from "@/backend/actions/client-actions";
 import type { Client, Invoice, InvoiceInstallment, InvoiceItem } from "@/generated/prisma/browser";
 import { InvoiceStatus } from "@/generated/prisma/enums";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
@@ -127,6 +128,7 @@ type Props = {
   initialInvoices: InvoiceListRow[];
   initialListScope: ListScope;
   clients: Client[];
+  generalClientId: string;
   operatingCountries: string[];
   defaultCurrency: string;
   defaultTaxRate: number;
@@ -136,6 +138,7 @@ export function InvoicesPageClient({
   initialInvoices,
   initialListScope,
   clients,
+  generalClientId,
   operatingCountries,
   defaultCurrency,
   defaultTaxRate,
@@ -151,7 +154,12 @@ export function InvoicesPageClient({
   const [addOpen, setAddOpen] = useState(false);
   const [addSaving, setAddSaving] = useState(false);
   const [addError, setAddError] = useState("");
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState(() => generalClientId || "");
+  const [clientSearch, setClientSearch] = useState("");
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [quickAddName, setQuickAddName] = useState("");
+  const [quickAddSaving, setQuickAddSaving] = useState(false);
+  const [quickAddError, setQuickAddError] = useState("");
   const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [currency, setCurrency] = useState<string>(defaultCurrency || CURRENCIES[0].code);
   const [taxRate, setTaxRate] = useState(() => String(Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
@@ -226,7 +234,8 @@ export function InvoicesPageClient({
 
   function openAddModal() {
     setAddError("");
-    setClientId("");
+    setClientId(generalClientId || "");
+    setClientSearch("");
     setDueDate(new Date().toISOString().slice(0, 10));
     setCurrency(defaultCurrency || CURRENCIES[0].code);
     setTaxRate(String(Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
@@ -237,6 +246,36 @@ export function InvoicesPageClient({
     setAddToCity("");
     setLines([newLine()]);
     setAddOpen(true);
+  }
+
+  const filteredClients = clients.filter((c) => {
+    const q = clientSearch.trim().toLowerCase();
+    if (!q) return true;
+    const name = (c.name ?? "").toLowerCase();
+    const company = (c.company ?? "").toLowerCase();
+    return name.includes(q) || company.includes(q);
+  });
+
+  async function handleQuickAddClient() {
+    setQuickAddError("");
+    const name = quickAddName.trim();
+    if (name.length < 2) {
+      setQuickAddError("اسم العميل يجب أن يكون حرفين على الأقل");
+      return;
+    }
+    setQuickAddSaving(true);
+    try {
+      const r = await createClient({ name });
+      if (!r.success) {
+        setQuickAddError(r.error);
+        return;
+      }
+      setClientId(r.data.id);
+      setQuickAddOpen(false);
+      setQuickAddName("");
+    } finally {
+      setQuickAddSaving(false);
+    }
   }
 
   async function handleAddSubmit(e: React.FormEvent) {
@@ -725,20 +764,81 @@ export function InvoicesPageClient({
                       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5 [scrollbar-gutter:stable]">
                         <div>
                           <label className="mb-1 block text-sm font-medium text-gray-700">العميل</label>
+                          <input
+                            value={clientSearch}
+                            onChange={(e) => setClientSearch(e.target.value)}
+                            placeholder="ابحث بالاسم أو الشركة…"
+                            className="mb-2 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          />
                           <select
                             value={clientId}
-                            onChange={(e) => setClientId(e.target.value)}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              if (v === "__add__") {
+                                setQuickAddError("");
+                                setQuickAddName("");
+                                setQuickAddOpen(true);
+                                return;
+                              }
+                              setClientId(v);
+                            }}
                             required
                             className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                           >
-                            <option value="">— اختر العميل —</option>
-                            {clients.map((c) => (
+                            <option value={generalClientId}>عميل عام</option>
+                            <option value="__add__">+ إضافة عميل</option>
+                            <option value="" disabled>
+                              — اختر العميل —
+                            </option>
+                            {filteredClients.map((c) => (
                               <option key={c.id} value={c.id}>
                                 {c.company ? `${c.name} (${c.company})` : c.name}
                               </option>
                             ))}
                           </select>
                         </div>
+                        {quickAddOpen ? (
+                          <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-4">
+                            <div className="flex items-center justify-between gap-3">
+                              <p className="text-sm font-semibold text-gray-800">إضافة عميل سريع</p>
+                              <button
+                                type="button"
+                                onClick={() => setQuickAddOpen(false)}
+                                className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100"
+                                aria-label="إغلاق"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            </div>
+                            <div className="mt-3">
+                              <label className="mb-1 block text-sm font-medium text-gray-700">اسم العميل</label>
+                              <input
+                                value={quickAddName}
+                                onChange={(e) => setQuickAddName(e.target.value)}
+                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                placeholder="مثال: شركة TAMZ"
+                              />
+                            </div>
+                            {quickAddError ? <p className="mt-2 text-sm text-red-600">{quickAddError}</p> : null}
+                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => void handleQuickAddClient()}
+                                disabled={quickAddSaving}
+                                className="rounded-lg bg-brand-dark px-4 py-2 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
+                              >
+                                {quickAddSaving ? "جاري الإضافة…" : "إضافة"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setQuickAddOpen(false)}
+                                className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                              >
+                                إلغاء
+                              </button>
+                            </div>
+                          </div>
+                        ) : null}
                         <div className="grid gap-4 sm:grid-cols-2">
                           <div>
                             <label className="mb-1 block text-sm font-medium text-gray-700">تاريخ الاستحقاق</label>

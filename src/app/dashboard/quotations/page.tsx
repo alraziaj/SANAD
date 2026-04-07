@@ -1,4 +1,4 @@
-import { getClients } from "@/backend/actions/client-actions";
+import { ensureGeneralClient, getClients } from "@/backend/actions/client-actions";
 import { getQuotes } from "@/backend/actions/quote-actions";
 import { getSettings } from "@/backend/actions/settings-actions";
 import { prepareQuoteDraftFromWebsiteOrder } from "@/backend/actions/website-order-request-actions";
@@ -26,13 +26,14 @@ export default async function DashboardQuotationsPage({ searchParams }: PageProp
   const fromOrderRaw = sp.fromOrder;
   const fromOrderId = typeof fromOrderRaw === "string" && fromOrderRaw.trim() ? fromOrderRaw.trim() : undefined;
 
+  const general = await ensureGeneralClient();
   const [quotesRes, clientsRes, settingsRes] = await Promise.all([
     getQuotes({ limit: 200 }),
     getClients({ limit: 500 }),
     getSettings(),
   ]);
 
-  if (!quotesRes.success || !clientsRes.success || !settingsRes.success) {
+  if (!general.success || !quotesRes.success || !clientsRes.success || !settingsRes.success) {
     return (
       <div>
         <h1 className="text-2xl font-bold text-brand-dark">عروض الأسعار</h1>
@@ -67,6 +68,7 @@ export default async function DashboardQuotationsPage({ searchParams }: PageProp
       <QuotationsPageClient
         initialQuotes={quotesRes.data.data}
         clients={clientsRes.data.data}
+        generalClientId={general.data.id}
         operatingCountries={operatingCountries}
         defaultCurrency={defaultCurrency}
         defaultTaxRate={defaultTaxRate}
