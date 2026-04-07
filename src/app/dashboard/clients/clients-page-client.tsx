@@ -292,6 +292,7 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
             ) : (
               clients.map((c) => {
                 const busy = rowBusy === c.id;
+                const isGeneralClient = c.name.trim() === "عميل عام";
                 return (
                   <tr key={c.id} className="hover:bg-gray-50/80">
                     <td className="px-4 py-3 text-gray-900">
@@ -301,11 +302,15 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
                       ) : null}
                     </td>
                     <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${clientTypeBadgeClass(c.clientType)}`}
-                      >
-                        {clientTypeLabelAr(c.clientType)}
-                      </span>
+                      {isGeneralClient ? (
+                        <span className="text-xs text-gray-400">—</span>
+                      ) : (
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${clientTypeBadgeClass(c.clientType)}`}
+                        >
+                          {clientTypeLabelAr(c.clientType)}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-gray-800" dir="ltr" lang="en">
                       {c.whatsapp?.trim() ? c.whatsapp : "—"}
