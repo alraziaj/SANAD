@@ -5,6 +5,16 @@ import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencie
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import { InvoicesPageClient } from "./invoices-page-client";
 
+function toFiniteNumber(value: unknown, fallback = 0) {
+  const n =
+    typeof value === "number"
+      ? value
+      : typeof value === "string"
+        ? parseFloat(value)
+        : parseFloat(String(value));
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export default async function DashboardInvoicesPage() {
   const [invRes, clientsRes, settingsRes] = await Promise.all([
     getInvoices({ limit: 500, quoteConversionOnly: true }),
@@ -23,7 +33,7 @@ export default async function DashboardInvoicesPage() {
 
   const operatingCountries = parseOperatingCountries(settingsRes.data.operatingCountries);
   const defaultCurrency = normalizeQuoteCurrencyCode(settingsRes.data.defaultCurrency);
-  const defaultTaxRate = Number.isFinite(settingsRes.data.defaultTaxRate) ? settingsRes.data.defaultTaxRate : 0;
+  const defaultTaxRate = toFiniteNumber(settingsRes.data.defaultTaxRate, 0);
 
   return (
     <InvoicesPageClient

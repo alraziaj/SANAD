@@ -17,6 +17,16 @@ type Props = {
   initialVatPercent: number;
 };
 
+function toFiniteNumber(value: unknown, fallback = 0) {
+  const n =
+    typeof value === "number"
+      ? value
+      : typeof value === "string"
+        ? parseFloat(value)
+        : parseFloat(String(value));
+  return Number.isFinite(n) ? n : fallback;
+}
+
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "countries", label: "الدول المعتمدة" },
   { id: "vat", label: "إعدادات الضريبة" },
@@ -36,7 +46,7 @@ export function SettingsPageClient({
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [defaultCurrency, setDefaultCurrency] = useState(() => normalizeQuoteCurrencyCode(initialDefaultCurrency));
-  const [vatPercent, setVatPercent] = useState(() => String(Number.isFinite(initialVatPercent) ? initialVatPercent : 0));
+  const [vatPercent, setVatPercent] = useState(() => String(toFiniteNumber(initialVatPercent, 0)));
 
   useEffect(() => {
     setCountries([...initialCountries]);
@@ -44,7 +54,7 @@ export function SettingsPageClient({
 
   useEffect(() => {
     setDefaultCurrency(normalizeQuoteCurrencyCode(initialDefaultCurrency));
-    setVatPercent(String(Number.isFinite(initialVatPercent) ? initialVatPercent : 0));
+    setVatPercent(String(toFiniteNumber(initialVatPercent, 0)));
   }, [initialDefaultCurrency, initialVatPercent]);
 
   function addCountry() {
@@ -95,7 +105,7 @@ export function SettingsPageClient({
         return;
       }
       setDefaultCurrency(normalizeQuoteCurrencyCode(r.data.defaultCurrency));
-      setVatPercent(String(Number.isFinite(r.data.defaultTaxRate) ? r.data.defaultTaxRate : 0));
+      setVatPercent(String(toFiniteNumber(r.data.defaultTaxRate, 0)));
       setMessage({ kind: "ok", text: "تم حفظ إعدادات العملة والضريبة." });
     } finally {
       setSaving(false);

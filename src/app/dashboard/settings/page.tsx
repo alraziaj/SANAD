@@ -4,6 +4,16 @@ import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencie
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import { SettingsPageClient } from "./settings-page-client";
 
+function toFiniteNumber(value: unknown, fallback = 0) {
+  const n =
+    typeof value === "number"
+      ? value
+      : typeof value === "string"
+        ? parseFloat(value)
+        : parseFloat(String(value));
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export default async function DashboardSettingsPage() {
   const res = await getSettings();
 
@@ -18,7 +28,7 @@ export default async function DashboardSettingsPage() {
 
   const initialCountries = parseOperatingCountries(res.data.operatingCountries);
   const initialDefaultCurrency = normalizeQuoteCurrencyCode(res.data.defaultCurrency);
-  const initialVatPercent = Number.isFinite(res.data.defaultTaxRate) ? res.data.defaultTaxRate : 0;
+  const initialVatPercent = toFiniteNumber(res.data.defaultTaxRate, 0);
 
   const vehiclesRes = await getVehicles();
   const initialVehicles = vehiclesRes.success ? vehiclesRes.data : [];
