@@ -119,9 +119,10 @@ function toPayload(d: FormDraft) {
 
 type Props = {
   initialClients: ClientListRow[];
+  operatingCountries: string[];
 };
 
-export function ClientsPageClient({ initialClients }: Props) {
+export function ClientsPageClient({ initialClients, operatingCountries }: Props) {
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [clients, setClients] = useState(initialClients);
@@ -131,6 +132,7 @@ export function ClientsPageClient({ initialClients }: Props) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [rowBusy, setRowBusy] = useState<string | null>(null);
+  const approvedCountries = operatingCountries;
 
   const actionIcon = "h-5 w-5 shrink-0";
 
@@ -181,6 +183,14 @@ export function ClientsPageClient({ initialClients }: Props) {
     setFormError("");
     if (!draft.name.trim()) {
       setFormError("أدخل الاسم");
+      return;
+    }
+    if (approvedCountries.length === 0) {
+      setFormError("أضف دولاً معتمدة من الإعدادات قبل إضافة عميل.");
+      return;
+    }
+    if (draft.country.trim() && !approvedCountries.includes(draft.country.trim())) {
+      setFormError("اختر الدولة من القائمة المعتمدة في الإعدادات.");
       return;
     }
     const payload = toPayload(draft);
@@ -465,12 +475,33 @@ export function ClientsPageClient({ initialClients }: Props) {
                       </div>
                       <div>
                         <label className="mb-1 block text-sm font-medium text-gray-700">الدولة</label>
-                        <input
+                        <select
                           value={draft.country}
                           onChange={(e) => setDraft((d) => ({ ...d, country: e.target.value }))}
-                          className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                          placeholder="مثال: مصر، السعودية…"
-                        />
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          disabled={approvedCountries.length === 0}
+                        >
+                          <option value="">
+                            {approvedCountries.length === 0 ? "لا توجد دول معتمدة — افتح الإعدادات" : "— اختر الدولة —"}
+                          </option>
+                          {approvedCountries.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                          {draft.country?.trim() && !approvedCountries.includes(draft.country.trim()) ? (
+                            <option value={draft.country}>{draft.country} (غير معتمدة)</option>
+                          ) : null}
+                        </select>
+                        {approvedCountries.length === 0 ? (
+                          <p className="mt-1 text-xs text-amber-700">
+                            أضف الدول من{" "}
+                            <a className="font-semibold underline hover:text-brand-dark" href="/dashboard/settings">
+                              الإعدادات
+                            </a>
+                            .
+                          </p>
+                        ) : null}
                       </div>
                       <div>
                         <label className="mb-1 block text-sm font-medium text-gray-700">العنوان</label>
