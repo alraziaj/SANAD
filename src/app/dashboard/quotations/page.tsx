@@ -2,6 +2,7 @@ import { getClients } from "@/backend/actions/client-actions";
 import { getQuotes } from "@/backend/actions/quote-actions";
 import { getSettings } from "@/backend/actions/settings-actions";
 import { prepareQuoteDraftFromWebsiteOrder } from "@/backend/actions/website-order-request-actions";
+import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import type { QuotePrefillFromWebsiteOrder } from "@/frontend/types/quote-from-order";
 import { QuotationsPageClient } from "./quotations-page-client";
@@ -9,6 +10,16 @@ import { QuotationsPageClient } from "./quotations-page-client";
 type PageProps = {
   searchParams?: Promise<{ fromOrder?: string }>;
 };
+
+function toFiniteNumber(value: unknown, fallback = 0) {
+  const n =
+    typeof value === "number"
+      ? value
+      : typeof value === "string"
+        ? parseFloat(value)
+        : parseFloat(String(value));
+  return Number.isFinite(n) ? n : fallback;
+}
 
 export default async function DashboardQuotationsPage({ searchParams }: PageProps) {
   const sp = searchParams ? await searchParams : {};
@@ -31,6 +42,8 @@ export default async function DashboardQuotationsPage({ searchParams }: PageProp
   }
 
   const operatingCountries = parseOperatingCountries(settingsRes.data.operatingCountries);
+  const defaultCurrency = normalizeQuoteCurrencyCode(settingsRes.data.defaultCurrency);
+  const defaultTaxRate = toFiniteNumber(settingsRes.data.defaultTaxRate, 0);
 
   let quotePrefillFromOrder: QuotePrefillFromWebsiteOrder | null = null;
   let prefillError: string | null = null;
@@ -55,6 +68,8 @@ export default async function DashboardQuotationsPage({ searchParams }: PageProp
         initialQuotes={quotesRes.data.data}
         clients={clientsRes.data.data}
         operatingCountries={operatingCountries}
+        defaultCurrency={defaultCurrency}
+        defaultTaxRate={defaultTaxRate}
         quotePrefillFromOrder={quotePrefillFromOrder}
       />
     </div>

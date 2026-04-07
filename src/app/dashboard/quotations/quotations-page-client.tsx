@@ -127,6 +127,8 @@ type Props = {
   initialQuotes: QuoteWithRelations[];
   clients: Client[];
   operatingCountries: string[];
+  defaultCurrency: string;
+  defaultTaxRate: number;
   quotePrefillFromOrder?: QuotePrefillFromWebsiteOrder | null;
 };
 
@@ -134,6 +136,8 @@ export function QuotationsPageClient({
   initialQuotes,
   clients,
   operatingCountries,
+  defaultCurrency,
+  defaultTaxRate,
   quotePrefillFromOrder = null,
 }: Props) {
   const router = useRouter();
@@ -152,7 +156,10 @@ export function QuotationsPageClient({
     kind: "send" | "download" | "delete" | "convert";
   } | null>(null);
 
-  const [currency, setCurrency] = useState<string>(() => normalizeQuoteCurrencyCode(CURRENCIES[0].code));
+  const [currency, setCurrency] = useState<string>(() =>
+    normalizeQuoteCurrencyCode(defaultCurrency || CURRENCIES[0].code),
+  );
+  const [taxRate, setTaxRate] = useState(() => String(Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
   const [clientId, setClientId] = useState("");
   const [totalWeight, setTotalWeight] = useState("");
   const [validUntil, setValidUntil] = useState(() => {
@@ -179,6 +186,7 @@ export function QuotationsPageClient({
     prefillAppliedRef.current = key;
 
     setCurrency(normalizeQuoteCurrencyCode(quotePrefillFromOrder.currency));
+    setTaxRate(String(Number.isFinite(quotePrefillFromOrder.taxRate) ? quotePrefillFromOrder.taxRate : 0));
     setClientId(quotePrefillFromOrder.clientId);
     setTotalWeight(quotePrefillFromOrder.totalWeight);
     setValidUntil(quotePrefillFromOrder.validUntil);
@@ -237,6 +245,12 @@ export function QuotationsPageClient({
   );
 
   const grandLineTotal = useMemo(() => lineTotals.reduce((a, b) => a + b, 0), [lineTotals]);
+  const taxAmount = useMemo(() => {
+    const tr = parseFloat(taxRate);
+    if (!Number.isFinite(tr) || tr <= 0) return 0;
+    return grandLineTotal * (tr / 100);
+  }, [grandLineTotal, taxRate]);
+  const grandTotalWithTax = useMemo(() => grandLineTotal + taxAmount, [grandLineTotal, taxAmount]);
 
   async function refreshList() {
     const r = await getQuotes({ limit: 200 });
@@ -244,7 +258,8 @@ export function QuotationsPageClient({
   }
 
   function resetForm() {
-    setCurrency(normalizeQuoteCurrencyCode(CURRENCIES[0].code));
+    setCurrency(normalizeQuoteCurrencyCode(defaultCurrency || CURRENCIES[0].code));
+    setTaxRate(String(Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
     setClientId("");
     setTotalWeight("");
     const d = new Date();
@@ -288,6 +303,11 @@ export function QuotationsPageClient({
       setFormError("أدخل الوزن الإجمالي (رقم صحيح أو عشري)");
       return;
     }
+    const tr = parseFloat(taxRate);
+    if (!Number.isFinite(tr) || tr < 0 || tr > 100) {
+      setFormError("نسبة الضريبة غير صالحة (0 إلى 100)");
+      return;
+    }
     const items = lines.map((l, i) => ({
       description: l.description.trim(),
       hsCode: l.hsCode.trim(),
@@ -316,7 +336,7 @@ export function QuotationsPageClient({
         clientId,
         currency: normalizeQuoteCurrencyCode(currency),
         validUntil: new Date(validUntil).toISOString(),
-        taxRate: 0,
+        taxRate: tr,
         totalWeight: w,
         fromCountry,
         fromCity: fromCity.trim(),
@@ -794,6 +814,17 @@ export function QuotationsPageClient({
                   </select>
                 </div>
                 <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">نسبة الضريبة (VAT) %</label>
+                  <input
+                    inputMode="decimal"
+                    value={taxRate}
+                    onChange={(e) => setTaxRate(e.target.value)}
+                    placeholder="مثال: 15"
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                  />
+                  <p className="mt-1 text-xs text-gray-500">من 0 إلى 100</p>
+                </div>
+                <div>
                   <label className="mb-1 block text-sm font-medium text-gray-700">العميل</label>
                   <select
                     value={clientId}
@@ -915,6 +946,16 @@ export function QuotationsPageClient({
                   مجموع أسطر البنود:{" "}
                   <span className="font-semibold tabular-nums">
                     {formatDecimal(grandLineTotal, 2)} {currency}
+                  </span>
+                  {" — "}
+                  الضريبة:{" "}
+                  <span className="font-semibold tabular-nums">
+                    {formatDecimal(taxAmount, 2)} {currency}
+                  </span>
+                  {" — "}
+                  الإجمالي شامل الضريبة:{" "}
+                  <span className="font-semibold tabular-nums">
+                    {formatDecimal(grandTotalWithTax, 2)} {currency}
                   </span>
                 </p>
               </div>
