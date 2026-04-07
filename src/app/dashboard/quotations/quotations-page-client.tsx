@@ -126,7 +126,7 @@ function formatQuoteRoute(q: QuoteWithRelations): string {
 
 type Props = {
   initialQuotes: QuoteWithRelations[];
-  clients: Client[];
+  clients: Array<Pick<Client, "id" | "name" | "company">>;
   generalClientId: string;
   operatingCountries: string[];
   defaultCurrency: string;
@@ -136,7 +136,7 @@ type Props = {
 
 export function QuotationsPageClient({
   initialQuotes,
-  clients,
+  clients: initialClients,
   generalClientId,
   operatingCountries,
   defaultCurrency,
@@ -147,6 +147,7 @@ export function QuotationsPageClient({
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [quotes, setQuotes] = useState(initialQuotes);
+  const [clients, setClients] = useState(() => [...initialClients]);
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -310,6 +311,7 @@ export function QuotationsPageClient({
         setQuickAddError(r.error);
         return;
       }
+      setClients((prev) => [{ id: r.data.id, name: r.data.name, company: r.data.company ?? null }, ...prev]);
       setClientId(r.data.id);
       setQuickAddOpen(false);
       setQuickAddName("");

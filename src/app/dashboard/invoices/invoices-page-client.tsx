@@ -127,7 +127,7 @@ function newInstallmentRow(): InstallmentDraft {
 type Props = {
   initialInvoices: InvoiceListRow[];
   initialListScope: ListScope;
-  clients: Client[];
+  clients: Array<Pick<Client, "id" | "name" | "company">>;
   generalClientId: string;
   operatingCountries: string[];
   defaultCurrency: string;
@@ -137,7 +137,7 @@ type Props = {
 export function InvoicesPageClient({
   initialInvoices,
   initialListScope,
-  clients,
+  clients: initialClients,
   generalClientId,
   operatingCountries,
   defaultCurrency,
@@ -147,6 +147,7 @@ export function InvoicesPageClient({
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [invoices, setInvoices] = useState(initialInvoices);
   const [listScope, setListScope] = useState<ListScope>(initialListScope);
+  const [clients, setClients] = useState(() => [...initialClients]);
   const scopeEffectSkip = useRef(true);
   const scopeFetchGen = useRef(0);
   const [scopeListLoading, setScopeListLoading] = useState(false);
@@ -270,6 +271,7 @@ export function InvoicesPageClient({
         setQuickAddError(r.error);
         return;
       }
+      setClients((prev) => [{ id: r.data.id, name: r.data.name, company: r.data.company ?? null }, ...prev]);
       setClientId(r.data.id);
       setQuickAddOpen(false);
       setQuickAddName("");

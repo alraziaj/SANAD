@@ -1,4 +1,4 @@
-import { ensureGeneralClient, getClients } from "@/backend/actions/client-actions";
+import { ensureGeneralClient, getClientOptions } from "@/backend/actions/client-actions";
 import { getInvoices } from "@/backend/actions/invoice-actions";
 import { getSettings } from "@/backend/actions/settings-actions";
 import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
@@ -16,10 +16,10 @@ function toFiniteNumber(value: unknown, fallback = 0) {
 }
 
 export default async function DashboardInvoicesPage() {
-  const general = await ensureGeneralClient();
-  const [invRes, clientsRes, settingsRes] = await Promise.all([
+  const [general, invRes, clientsRes, settingsRes] = await Promise.all([
+    ensureGeneralClient(),
     getInvoices({ limit: 500, quoteConversionOnly: true }),
-    getClients({ limit: 500 }),
+    getClientOptions({ limit: 500 }),
     getSettings(),
   ]);
 
@@ -40,7 +40,7 @@ export default async function DashboardInvoicesPage() {
     <InvoicesPageClient
       initialInvoices={invRes.data.data}
       initialListScope="from_quote"
-      clients={clientsRes.data.data}
+      clients={clientsRes.data}
       generalClientId={general.data.id}
       operatingCountries={operatingCountries}
       defaultCurrency={defaultCurrency}
