@@ -159,6 +159,7 @@ export function InvoicesPageClient({
   const [clientSearch, setClientSearch] = useState("");
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddName, setQuickAddName] = useState("");
+  const [quickAddContact, setQuickAddContact] = useState("");
   const [quickAddSaving, setQuickAddSaving] = useState(false);
   const [quickAddError, setQuickAddError] = useState("");
   const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -264,9 +265,14 @@ export function InvoicesPageClient({
       setQuickAddError("اسم العميل يجب أن يكون حرفين على الأقل");
       return;
     }
+    const contact = quickAddContact.trim();
+    if (!contact) {
+      setQuickAddError("رقم التواصل مطلوب");
+      return;
+    }
     setQuickAddSaving(true);
     try {
-      const r = await createClient({ name });
+      const r = await createClient({ name, phone: contact, whatsapp: contact });
       if (!r.success) {
         setQuickAddError(r.error);
         return;
@@ -275,6 +281,7 @@ export function InvoicesPageClient({
       setClientId(r.data.id);
       setQuickAddOpen(false);
       setQuickAddName("");
+      setQuickAddContact("");
     } finally {
       setQuickAddSaving(false);
     }
@@ -779,6 +786,7 @@ export function InvoicesPageClient({
                               if (v === "__add__") {
                                 setQuickAddError("");
                                 setQuickAddName("");
+                                setQuickAddContact("");
                                 setQuickAddOpen(true);
                                 return;
                               }
@@ -802,7 +810,7 @@ export function InvoicesPageClient({
                         {quickAddOpen ? (
                           <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-4">
                             <div className="flex items-center justify-between gap-3">
-                              <p className="text-sm font-semibold text-gray-800">إضافة عميل سريع</p>
+                              <p className="text-sm font-semibold text-gray-800">إضافة سريعة</p>
                               <button
                                 type="button"
                                 onClick={() => setQuickAddOpen(false)}
@@ -812,14 +820,29 @@ export function InvoicesPageClient({
                                 <X className="h-4 w-4" />
                               </button>
                             </div>
-                            <div className="mt-3">
-                              <label className="mb-1 block text-sm font-medium text-gray-700">اسم العميل</label>
-                              <input
-                                value={quickAddName}
-                                onChange={(e) => setQuickAddName(e.target.value)}
-                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                                placeholder="مثال: شركة TAMZ"
-                              />
+                            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                              <div>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">اسم العميل</label>
+                                <input
+                                  value={quickAddName}
+                                  onChange={(e) => setQuickAddName(e.target.value)}
+                                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                  placeholder="مثال: شركة TAMZ"
+                                  required
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">رقم التواصل</label>
+                                <input
+                                  value={quickAddContact}
+                                  onChange={(e) => setQuickAddContact(e.target.value)}
+                                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                  placeholder="+966…"
+                                  dir="ltr"
+                                  lang="en"
+                                  required
+                                />
+                              </div>
                             </div>
                             {quickAddError ? <p className="mt-2 text-sm text-red-600">{quickAddError}</p> : null}
                             <div className="mt-3 flex flex-wrap items-center gap-2">
