@@ -24,11 +24,11 @@ const NAV = [
   { href: "/dashboard", label: "الرئيسية", icon: Home },
   { href: "/dashboard/stats", label: "الإحصائيات", icon: BarChart3 },
   { href: "/dashboard/clients", label: "العملاء", icon: Users },
-  { href: "/dashboard/stores", label: "المستودعات", icon: Warehouse },
   { href: "/dashboard/orders", label: "الطلبات", icon: ClipboardList },
-  { href: "/dashboard/shipments", label: "الشحنات", icon: Truck },
   { href: "/dashboard/quotations", label: "عروض الأسعار", icon: FileSpreadsheet },
   { href: "/dashboard/invoices", label: "الفواتير", icon: FileText },
+  { href: "/dashboard/shipments", label: "الشحنات", icon: Truck },
+  { href: "/dashboard/stores", label: "المستودعات", icon: Warehouse },
   { href: "/dashboard/settings", label: "الإعدادات", icon: Settings },
 ] as const;
 
