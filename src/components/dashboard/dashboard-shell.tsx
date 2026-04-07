@@ -79,7 +79,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             : "w-60 border-s opacity-100"
         }`}
       >
-        <div className="border-b border-white/10 px-4 py-5">
+        <div className="border-b border-white/10 px-4 py-6">
           <Link
             href="/dashboard"
             className="inline-flex items-center"
@@ -88,9 +88,9 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             <Image
               src="/al-tamayoz-logo.png"
               alt="Al Tamayoz | التميز"
-              width={220}
-              height={80}
-              className="h-10 w-auto object-contain brightness-0 invert"
+              width={320}
+              height={120}
+              className="h-14 w-auto object-contain brightness-0 invert"
               priority
             />
           </Link>
