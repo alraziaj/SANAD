@@ -1,6 +1,7 @@
 import { getClients } from "@/backend/actions/client-actions";
 import { getInvoices } from "@/backend/actions/invoice-actions";
 import { getSettings } from "@/backend/actions/settings-actions";
+import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import { InvoicesPageClient } from "./invoices-page-client";
 
@@ -21,6 +22,8 @@ export default async function DashboardInvoicesPage() {
   }
 
   const operatingCountries = parseOperatingCountries(settingsRes.data.operatingCountries);
+  const defaultCurrency = normalizeQuoteCurrencyCode(settingsRes.data.defaultCurrency);
+  const defaultTaxRate = Number.isFinite(settingsRes.data.defaultTaxRate) ? settingsRes.data.defaultTaxRate : 0;
 
   return (
     <InvoicesPageClient
@@ -28,6 +31,8 @@ export default async function DashboardInvoicesPage() {
       initialListScope="from_quote"
       clients={clientsRes.data.data}
       operatingCountries={operatingCountries}
+      defaultCurrency={defaultCurrency}
+      defaultTaxRate={defaultTaxRate}
     />
   );
 }

@@ -128,9 +128,18 @@ type Props = {
   initialListScope: ListScope;
   clients: Client[];
   operatingCountries: string[];
+  defaultCurrency: string;
+  defaultTaxRate: number;
 };
 
-export function InvoicesPageClient({ initialInvoices, initialListScope, clients, operatingCountries }: Props) {
+export function InvoicesPageClient({
+  initialInvoices,
+  initialListScope,
+  clients,
+  operatingCountries,
+  defaultCurrency,
+  defaultTaxRate,
+}: Props) {
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [invoices, setInvoices] = useState(initialInvoices);
@@ -144,8 +153,8 @@ export function InvoicesPageClient({ initialInvoices, initialListScope, clients,
   const [addError, setAddError] = useState("");
   const [clientId, setClientId] = useState("");
   const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [currency, setCurrency] = useState<string>(CURRENCIES[0].code);
-  const [taxRate, setTaxRate] = useState("0");
+  const [currency, setCurrency] = useState<string>(defaultCurrency || CURRENCIES[0].code);
+  const [taxRate, setTaxRate] = useState(() => String(Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
   const [notes, setNotes] = useState("");
   const [addFromCountry, setAddFromCountry] = useState("");
   const [addFromCity, setAddFromCity] = useState("");
@@ -219,8 +228,8 @@ export function InvoicesPageClient({ initialInvoices, initialListScope, clients,
     setAddError("");
     setClientId("");
     setDueDate(new Date().toISOString().slice(0, 10));
-    setCurrency(CURRENCIES[0].code);
-    setTaxRate("0");
+    setCurrency(defaultCurrency || CURRENCIES[0].code);
+    setTaxRate(String(Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
     setNotes("");
     setAddFromCountry("");
     setAddFromCity("");

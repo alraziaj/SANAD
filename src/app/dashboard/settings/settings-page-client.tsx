@@ -2,34 +2,50 @@
 
 import { updateSettings } from "@/backend/actions/settings-actions";
 import type { Vehicle } from "@/generated/prisma/browser";
+import { QUOTE_CURRENCY_OPTIONS as CURRENCIES, normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SettingsResetSection } from "./settings-reset-section";
 import { SettingsVehiclesSection } from "./settings-vehicles-section";
 
-type SettingsTab = "countries" | "vehicles" | "reset";
+type SettingsTab = "countries" | "vat" | "vehicles" | "reset";
 
 type Props = {
   initialCountries: string[];
   initialVehicles: Vehicle[];
+  initialDefaultCurrency: string;
+  initialVatPercent: number;
 };
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "countries", label: "الدول المعتمدة" },
+  { id: "vat", label: "إعدادات الضريبة" },
   { id: "vehicles", label: "المركبات والسائقون" },
   { id: "reset", label: "إعادة ضبط" },
 ];
 
-export function SettingsPageClient({ initialCountries, initialVehicles }: Props) {
+export function SettingsPageClient({
+  initialCountries,
+  initialVehicles,
+  initialDefaultCurrency,
+  initialVatPercent,
+}: Props) {
   const [activeTab, setActiveTab] = useState<SettingsTab>("countries");
   const [countries, setCountries] = useState<string[]>(() => [...initialCountries]);
   const [newCountry, setNewCountry] = useState("");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [defaultCurrency, setDefaultCurrency] = useState(() => normalizeQuoteCurrencyCode(initialDefaultCurrency));
+  const [vatPercent, setVatPercent] = useState(() => String(Number.isFinite(initialVatPercent) ? initialVatPercent : 0));
 
   useEffect(() => {
     setCountries([...initialCountries]);
   }, [initialCountries]);
+
+  useEffect(() => {
+    setDefaultCurrency(normalizeQuoteCurrencyCode(initialDefaultCurrency));
+    setVatPercent(String(Number.isFinite(initialVatPercent) ? initialVatPercent : 0));
+  }, [initialDefaultCurrency, initialVatPercent]);
 
   function addCountry() {
     const t = newCountry.trim();
@@ -58,6 +74,29 @@ export function SettingsPageClient({ initialCountries, initialVehicles }: Props)
         return;
       }
       setMessage({ kind: "ok", text: "تم حفظ الدول المعتمدة." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSaveVatSettings() {
+    setSaving(true);
+    setMessage(null);
+    try {
+      const tr = parseFloat(vatPercent);
+      if (!Number.isFinite(tr) || tr < 0 || tr > 100) {
+        setMessage({ kind: "err", text: "نسبة الضريبة غير صالحة (0 إلى 100)." });
+        return;
+      }
+      const cur = normalizeQuoteCurrencyCode(defaultCurrency);
+      const r = await updateSettings({ defaultCurrency: cur, defaultTaxRate: tr });
+      if (!r.success) {
+        setMessage({ kind: "err", text: r.error });
+        return;
+      }
+      setDefaultCurrency(normalizeQuoteCurrencyCode(r.data.defaultCurrency));
+      setVatPercent(String(Number.isFinite(r.data.defaultTaxRate) ? r.data.defaultTaxRate : 0));
+      setMessage({ kind: "ok", text: "تم حفظ إعدادات العملة والضريبة." });
     } finally {
       setSaving(false);
     }
@@ -141,6 +180,64 @@ export function SettingsPageClient({ initialCountries, initialVehicles }: Props)
                 className="rounded-lg bg-brand-dark px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
               >
                 {saving ? "جاري الحفظ…" : "حفظ الدول"}
+              </button>
+            </div>
+
+            {message ? (
+              <p
+                className={`mt-3 text-sm ${message.kind === "ok" ? "text-emerald-700" : "text-red-600"}`}
+                role={message.kind === "err" ? "alert" : undefined}
+              >
+                {message.text}
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+
+        {activeTab === "vat" ? (
+          <section className="max-w-xl rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+            <h2 className="text-lg font-semibold text-brand-dark">إعدادات الضريبة (VAT)</h2>
+            <p className="mt-1 text-sm text-gray-600">
+              يتم استخدام هذه القيم افتراضياً عند إنشاء فاتورة جديدة (يمكنك تعديلها لاحقاً لكل فاتورة).
+            </p>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">العملة الافتراضية</label>
+                <select
+                  value={defaultCurrency}
+                  onChange={(e) => setDefaultCurrency(e.target.value)}
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">نسبة الضريبة %</label>
+                <input
+                  inputMode="decimal"
+                  value={vatPercent}
+                  onChange={(e) => setVatPercent(e.target.value)}
+                  placeholder="مثال: 15"
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                />
+                <p className="mt-1 text-xs text-gray-500">من 0 إلى 100</p>
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSaveVatSettings()}
+                className="rounded-lg bg-brand-dark px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
+              >
+                {saving ? "جاري الحفظ…" : "حفظ الإعدادات"}
               </button>
             </div>
 
