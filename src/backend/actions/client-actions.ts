@@ -4,6 +4,20 @@ import { prisma } from "@/backend/prisma";
 import { clientSchema } from "@/frontend/validations/client";
 import { requireSession } from "@/backend/auth-utils";
 
+export async function ensureGeneralClient() {
+  await requireSession();
+
+  const name = "عميل عام";
+  const existing = await prisma.client.findFirst({ where: { name } });
+  if (existing) return { success: true as const, data: existing };
+
+  const client = await prisma.client.create({
+    data: { name },
+  });
+
+  return { success: true as const, data: client };
+}
+
 export async function getClients(params?: {
   search?: string;
   page?: number;
@@ -52,6 +66,29 @@ export async function getClients(params?: {
       page,
     },
   };
+}
+
+export async function getClientOptions(params?: { search?: string; limit?: number }) {
+  await requireSession();
+
+  const limit = params?.limit || 500;
+  const where = params?.search
+    ? {
+        OR: [
+          { name: { contains: params.search, mode: "insensitive" as const } },
+          { company: { contains: params.search, mode: "insensitive" as const } },
+        ],
+      }
+    : {};
+
+  const clients = await prisma.client.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    take: limit,
+    select: { id: true, name: true, company: true },
+  });
+
+  return { success: true as const, data: clients };
 }
 
 export async function getClient(id: string) {

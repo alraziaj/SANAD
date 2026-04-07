@@ -3,11 +3,16 @@ import { fileURLToPath } from "node:url";
 import { config as loadEnv } from "dotenv";
 import { hashPassword } from "better-auth/crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
+<<<<<<< HEAD
 import { PrismaClient, InvoiceStatus, QuoteStatus, ShipmentStatus, UserRole } from "../src/generated/prisma/client";
+=======
+import { PrismaClient, UserRole } from "../src/generated/prisma/client";
+>>>>>>> refs/remotes/origin/main
 
 // Load `.env` from project root (one level above `prisma/`), not only from `process.cwd()`.
 const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 loadEnv({ path: path.join(projectRoot, ".env") });
+<<<<<<< HEAD
 
 // Allow self-signed certificates (required for Supabase SSL in some environments)
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
@@ -20,18 +25,20 @@ if (!connectionString) {
   );
 }
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+=======
+>>>>>>> refs/remotes/origin/main
 
-function daysAgo(days: number): Date {
-  const d = new Date();
-  d.setDate(d.getDate() - days);
-  return d;
-}
+// Allow self-signed certificates (required for Supabase SSL in some environments)
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 
-function daysFromNow(days: number): Date {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return d;
+// Prefer DIRECT_URL (bypasses pgbouncer which blocks some queries during seeding)
+const connectionString = (process.env.DIRECT_URL ?? process.env.DATABASE_URL ?? "").replace(/^postgres:\/\//, "postgresql://");
+if (!connectionString) {
+  throw new Error(
+    "DATABASE_URL is not set. Run: npm.cmd run env:init — then edit .env with your real PostgreSQL URL (see .env.example).",
+  );
 }
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
 async function main() {
   console.log("Seeding database...");
@@ -47,6 +54,7 @@ async function main() {
   await prisma.shipmentStatusHistory.deleteMany();
   await prisma.shipment.deleteMany();
   await prisma.invoiceItem.deleteMany();
+  await prisma.invoiceInstallment.deleteMany();
   await prisma.quoteItem.deleteMany();
   await prisma.quote.deleteMany();
   await prisma.invoice.deleteMany();
@@ -106,6 +114,7 @@ async function main() {
       role: UserRole.ADMIN,
     },
   });
+<<<<<<< HEAD
 
   await prisma.account.create({
     data: {
@@ -117,190 +126,19 @@ async function main() {
   });
 
   // ─── Clients ─────────────────────────────────────────
+=======
+>>>>>>> refs/remotes/origin/main
 
-  const clients = await Promise.all([
-    prisma.client.create({
-      data: {
-        name: "Ahmed Al-Rashid",
-        company: "Al-Rashid Trading Co.",
-        email: "ahmed@alrashid.com",
-        phone: "+966 50 123 4567",
-        address: "King Fahd Road, Building 45",
-        city: "Riyadh",
-        country: "Saudi Arabia",
-        taxId: "SA-123456789",
-        notes: "Premium client, prefers SAR invoices",
-      },
-    }),
-    prisma.client.create({
-      data: {
-        name: "Maria Santos",
-        company: "Santos Import/Export LLC",
-        email: "maria@santosllc.com",
-        phone: "+1 305 555 0123",
-        address: "8700 NW 36th St, Suite 120",
-        city: "Miami",
-        country: "USA",
-        taxId: "US-987654321",
-        notes: "Net 30 payment terms",
-      },
-    }),
-    prisma.client.create({
-      data: {
-        name: "Chen Wei",
-        company: "Pacific Star Logistics",
-        email: "chen@pacificstar.cn",
-        phone: "+86 21 1234 5678",
-        address: "88 Century Avenue, Pudong",
-        city: "Shanghai",
-        country: "China",
-        taxId: "CN-456789123",
-      },
-    }),
-    prisma.client.create({
-      data: {
-        name: "Klaus Mueller",
-        company: "Mueller & Söhne GmbH",
-        email: "klaus@mueller-soehne.de",
-        phone: "+49 89 123 456",
-        address: "Maximilianstraße 22",
-        city: "Munich",
-        country: "Germany",
-        taxId: "DE-321654987",
-      },
-    }),
-    prisma.client.create({
-      data: {
-        name: "Fatima Hassan",
-        company: "Gulf Shipping Solutions",
-        email: "fatima@gulfshipping.ae",
-        phone: "+971 4 555 6789",
-        address: "Dubai Marina, Tower B, Floor 12",
-        city: "Dubai",
-        country: "UAE",
-        taxId: "AE-789123456",
-        notes: "Handles bulk shipments",
-      },
-    }),
-    prisma.client.create({
-      data: {
-        name: "James Carter",
-        company: "Carter & Associates",
-        email: "james@carterassoc.co.uk",
-        phone: "+44 20 7946 0958",
-        address: "14 Lombard Street",
-        city: "London",
-        country: "UK",
-        taxId: "GB-654321789",
-      },
-    }),
-    prisma.client.create({
-      data: {
-        name: "Yuki Tanaka",
-        company: "Tanaka Electronics",
-        email: "yuki@tanaka-elec.jp",
-        phone: "+81 3 1234 5678",
-        address: "Shibuya 2-21-1",
-        city: "Tokyo",
-        country: "Japan",
-      },
-    }),
-    prisma.client.create({
-      data: {
-        name: "Omar Benali",
-        company: "Benali Freight Services",
-        email: "omar@benalifreight.ma",
-        phone: "+212 522 123 456",
-        address: "Boulevard Zerktouni 88",
-        city: "Casablanca",
-        country: "Morocco",
-      },
-    }),
-    prisma.client.create({
-      data: {
-        name: "Isabella Rossi",
-        company: "Rossi Mediterranean Trade",
-        email: "isabella@rossitrade.it",
-        phone: "+39 02 1234 5678",
-        address: "Via Montenapoleone 8",
-        city: "Milan",
-        country: "Italy",
-        taxId: "IT-112233445",
-      },
-    }),
-    prisma.client.create({
-      data: {
-        name: "David Park",
-        company: "Park Industries Korea",
-        email: "david@parkindustries.kr",
-        phone: "+82 2 555 1234",
-        address: "Gangnam-gu, Teheran-ro 152",
-        city: "Seoul",
-        country: "South Korea",
-        taxId: "KR-998877665",
-      },
-    }),
-    prisma.client.create({
-      data: {
-        name: "Amira Khalil",
-        company: "Khalil & Partners",
-        email: "amira@khalilpartners.eg",
-        phone: "+20 2 2345 6789",
-        address: "26th of July Corridor",
-        city: "Cairo",
-        country: "Egypt",
-      },
-    }),
-    prisma.client.create({
-      data: {
-        name: "Lucas Fernandes",
-        company: "Fernandes Commodities SA",
-        email: "lucas@fernandes.com.br",
-        phone: "+55 11 9876 5432",
-        address: "Av Paulista 1578",
-        city: "São Paulo",
-        country: "Brazil",
-        taxId: "BR-556677889",
-      },
-    }),
-    prisma.client.create({
-      data: {
-        name: "Priya Sharma",
-        company: "Sharma Global Exports",
-        email: "priya@sharmaexports.in",
-        phone: "+91 22 4567 8901",
-        address: "Bandra Kurla Complex",
-        city: "Mumbai",
-        country: "India",
-        taxId: "IN-334455667",
-      },
-    }),
-    prisma.client.create({
-      data: {
-        name: "Erik Johansson",
-        company: "Nordic Supply Chain AB",
-        email: "erik@nordicsupply.se",
-        phone: "+46 8 123 456",
-        address: "Kungsgatan 44",
-        city: "Stockholm",
-        country: "Sweden",
-      },
-    }),
-    prisma.client.create({
-      data: {
-        name: "Sophie Dubois",
-        company: "Dubois Logistics France",
-        email: "sophie@duboislogistics.fr",
-        phone: "+33 1 23 45 67 89",
-        address: "15 Rue du Commerce",
-        city: "Paris",
-        country: "France",
-        taxId: "FR-778899001",
-      },
-    }),
-  ]);
+  await prisma.account.create({
+    data: {
+      userId: portalUser.id,
+      accountId: portalUser.id,
+      providerId: "credential",
+      password: await hashPassword("0000"),
+    },
+  });
 
-  // ─── Company Settings ────────────────────────────────
+  // ─── Company Settings (no demo clients / invoices / quotes / shipments) ───
 
   await prisma.companySettings.create({
     data: {
@@ -315,14 +153,17 @@ async function main() {
       invoicePrefix: "INV",
       quotePrefix: "QT",
       shipmentPrefix: "SHP",
-      nextInvoiceNumber: 31,
-      nextQuoteNumber: 16,
-      nextShipmentNumber: 26,
+      tripPrefix: "TRP",
+      nextInvoiceNumber: 1,
+      nextQuoteNumber: 1,
+      nextShipmentNumber: 1,
+      nextTripNumber: 1,
       defaultCurrency: "USD",
       defaultTaxRate: 5,
     },
   });
 
+<<<<<<< HEAD
   // ─── Invoices ────────────────────────────────────────
 
   const invoiceData = [
@@ -611,6 +452,11 @@ async function main() {
   console.log("Seed completed successfully!");
   console.log(
     `Created: 4 users (portal test: test@gmail.com / 0000), ${clients.length} clients, ${invoiceData.length} invoices, ${quoteData.length} quotes, ${shipmentData.length} shipments`,
+=======
+  console.log("Seed completed successfully!");
+  console.log(
+    "Created: 4 users (portal test: test@gmail.com / 0000). No demo clients — add clients from the dashboard.",
+>>>>>>> refs/remotes/origin/main
   );
 }
 

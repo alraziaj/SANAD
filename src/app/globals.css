@@ -81,12 +81,24 @@ html[dir="ltr"] .font-english {
 
 /* Dashboard route transition overlay — unique name so it never clashes with Tailwind/other `spin` keyframes */
 @keyframes dashboard-route-loader-spin {
+<<<<<<< HEAD
   to {
+=======
+  0% {
+    transform: rotate(0deg);
+  }
+  /* Rotate, then pause briefly at the original phase */
+  83.333% {
+    transform: rotate(360deg);
+  }
+  100% {
+>>>>>>> refs/remotes/origin/main
     transform: rotate(360deg);
   }
 }
 
 .dashboard-route-loader {
+<<<<<<< HEAD
   width: 2.75rem;
   height: 2.75rem;
   flex-shrink: 0;
@@ -94,6 +106,17 @@ html[dir="ltr"] .font-english {
   border: 3px solid color-mix(in srgb, var(--brand-light) 22%, transparent);
   border-top-color: var(--brand-light);
   animation: dashboard-route-loader-spin 0.7s linear infinite;
+=======
+  width: 3.25rem;
+  height: 3.25rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background-image: url("/Cursor%20Head%20Yellow.png");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  animation: dashboard-route-loader-spin 1.2s linear infinite;
+>>>>>>> refs/remotes/origin/main
 }
 
 @keyframes slideUp {

@@ -8,6 +8,10 @@ import {
   sendInvoice,
   setInvoiceSettlementStatus,
 } from "@/backend/actions/invoice-actions";
+<<<<<<< HEAD
+=======
+import { createClient } from "@/backend/actions/client-actions";
+>>>>>>> refs/remotes/origin/main
 import type { Client, Invoice, InvoiceInstallment, InvoiceItem } from "@/generated/prisma/browser";
 import { InvoiceStatus } from "@/generated/prisma/enums";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
@@ -126,15 +130,38 @@ function newInstallmentRow(): InstallmentDraft {
 type Props = {
   initialInvoices: InvoiceListRow[];
   initialListScope: ListScope;
+<<<<<<< HEAD
   clients: Client[];
   operatingCountries: string[];
 };
 
 export function InvoicesPageClient({ initialInvoices, initialListScope, clients, operatingCountries }: Props) {
+=======
+  clients: Array<Pick<Client, "id" | "name" | "company">>;
+  generalClientId: string;
+  operatingCountries: string[];
+  defaultCurrency: string;
+  defaultTaxRate: number;
+};
+
+export function InvoicesPageClient({
+  initialInvoices,
+  initialListScope,
+  clients: initialClients,
+  generalClientId,
+  operatingCountries,
+  defaultCurrency,
+  defaultTaxRate,
+}: Props) {
+>>>>>>> refs/remotes/origin/main
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [invoices, setInvoices] = useState(initialInvoices);
   const [listScope, setListScope] = useState<ListScope>(initialListScope);
+<<<<<<< HEAD
+=======
+  const [clients, setClients] = useState(() => [...initialClients]);
+>>>>>>> refs/remotes/origin/main
   const scopeEffectSkip = useRef(true);
   const scopeFetchGen = useRef(0);
   const [scopeListLoading, setScopeListLoading] = useState(false);
@@ -142,10 +169,23 @@ export function InvoicesPageClient({ initialInvoices, initialListScope, clients,
   const [addOpen, setAddOpen] = useState(false);
   const [addSaving, setAddSaving] = useState(false);
   const [addError, setAddError] = useState("");
+<<<<<<< HEAD
   const [clientId, setClientId] = useState("");
   const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [currency, setCurrency] = useState<string>(CURRENCIES[0].code);
   const [taxRate, setTaxRate] = useState("0");
+=======
+  const [clientId, setClientId] = useState(() => generalClientId || "");
+  const [clientSearch, setClientSearch] = useState("");
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [quickAddName, setQuickAddName] = useState("");
+  const [quickAddContact, setQuickAddContact] = useState("");
+  const [quickAddSaving, setQuickAddSaving] = useState(false);
+  const [quickAddError, setQuickAddError] = useState("");
+  const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [currency, setCurrency] = useState<string>(defaultCurrency || CURRENCIES[0].code);
+  const [taxRate, setTaxRate] = useState(() => String(Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
+>>>>>>> refs/remotes/origin/main
   const [notes, setNotes] = useState("");
   const [addFromCountry, setAddFromCountry] = useState("");
   const [addFromCity, setAddFromCity] = useState("");
@@ -217,10 +257,18 @@ export function InvoicesPageClient({ initialInvoices, initialListScope, clients,
 
   function openAddModal() {
     setAddError("");
+<<<<<<< HEAD
     setClientId("");
     setDueDate(new Date().toISOString().slice(0, 10));
     setCurrency(CURRENCIES[0].code);
     setTaxRate("0");
+=======
+    setClientId(generalClientId || "");
+    setClientSearch("");
+    setDueDate(new Date().toISOString().slice(0, 10));
+    setCurrency(defaultCurrency || CURRENCIES[0].code);
+    setTaxRate(String(Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
+>>>>>>> refs/remotes/origin/main
     setNotes("");
     setAddFromCountry("");
     setAddFromCity("");
@@ -230,6 +278,46 @@ export function InvoicesPageClient({ initialInvoices, initialListScope, clients,
     setAddOpen(true);
   }
 
+<<<<<<< HEAD
+=======
+  const filteredClients = clients.filter((c) => {
+    const q = clientSearch.trim().toLowerCase();
+    if (!q) return true;
+    const name = (c.name ?? "").toLowerCase();
+    const company = (c.company ?? "").toLowerCase();
+    return name.includes(q) || company.includes(q);
+  });
+
+  async function handleQuickAddClient() {
+    setQuickAddError("");
+    const name = quickAddName.trim();
+    if (name.length < 2) {
+      setQuickAddError("اسم العميل يجب أن يكون حرفين على الأقل");
+      return;
+    }
+    const contact = quickAddContact.trim();
+    if (!contact) {
+      setQuickAddError("رقم التواصل مطلوب");
+      return;
+    }
+    setQuickAddSaving(true);
+    try {
+      const r = await createClient({ name, phone: contact, whatsapp: contact });
+      if (!r.success) {
+        setQuickAddError(r.error);
+        return;
+      }
+      setClients((prev) => [{ id: r.data.id, name: r.data.name, company: r.data.company ?? null }, ...prev]);
+      setClientId(r.data.id);
+      setQuickAddOpen(false);
+      setQuickAddName("");
+      setQuickAddContact("");
+    } finally {
+      setQuickAddSaving(false);
+    }
+  }
+
+>>>>>>> refs/remotes/origin/main
   async function handleAddSubmit(e: React.FormEvent) {
     e.preventDefault();
     setAddError("");
@@ -485,6 +573,7 @@ export function InvoicesPageClient({ initialInvoices, initialListScope, clients,
         <button
           type="button"
           onClick={openAddModal}
+<<<<<<< HEAD
           className="group relative isolate inline-flex items-center gap-2 overflow-hidden rounded-md border-2 border-dashed border-stone-400/90 bg-gradient-to-b from-[#fffefb] via-[#faf7f0] to-[#ebe6dc] px-3 py-2.5 ps-4 text-sm font-bold text-stone-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_3px_0_#a89f8f,0_8px_20px_rgba(55,48,35,0.12)] transition-[transform,box-shadow,filter] hover:-translate-y-0.5 hover:border-stone-500 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#9a9185,0_12px_26px_rgba(55,48,35,0.14)] active:translate-y-px active:shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_2px_0_#a89f8f,0_4px_12px_rgba(55,48,35,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light focus-visible:ring-offset-2"
         >
           <span
@@ -496,6 +585,29 @@ export function InvoicesPageClient({ initialInvoices, initialListScope, clients,
           </span>
           <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
             <Plus className="h-4 w-4 text-brand-light drop-shadow-sm" strokeWidth={2.5} aria-hidden />
+=======
+          className="group relative inline-flex items-center gap-3 overflow-hidden rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
+        >
+          <span className="pointer-events-none absolute inset-y-0 start-0 w-12 bg-gray-50" aria-hidden />
+          <span
+            className="pointer-events-none absolute inset-y-2 start-11 border-e border-dashed border-gray-300"
+            aria-hidden
+          />
+          <span
+            className="pointer-events-none absolute start-11 top-0 size-4 -translate-y-1/2 rounded-full bg-gray-50 ring-1 ring-gray-200"
+            aria-hidden
+          />
+          <span
+            className="pointer-events-none absolute start-11 bottom-0 size-4 translate-y-1/2 rounded-full bg-gray-50 ring-1 ring-gray-200"
+            aria-hidden
+          />
+
+          <span className="relative inline-flex size-9 items-center justify-center rounded-xl bg-brand-light text-white shadow-sm" aria-hidden>
+            <Receipt className="h-5 w-5" strokeWidth={2.25} />
+          </span>
+          <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Plus className="h-4 w-4 text-brand-light" strokeWidth={2.75} aria-hidden />
+>>>>>>> refs/remotes/origin/main
             إضافة فاتورة
           </span>
         </button>
@@ -706,6 +818,7 @@ export function InvoicesPageClient({ initialInvoices, initialListScope, clients,
                       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5 [scrollbar-gutter:stable]">
                         <div>
                           <label className="mb-1 block text-sm font-medium text-gray-700">العميل</label>
+<<<<<<< HEAD
                           <select
                             value={clientId}
                             onChange={(e) => setClientId(e.target.value)}
@@ -714,12 +827,102 @@ export function InvoicesPageClient({ initialInvoices, initialListScope, clients,
                           >
                             <option value="">— اختر العميل —</option>
                             {clients.map((c) => (
+=======
+                          <input
+                            value={clientSearch}
+                            onChange={(e) => setClientSearch(e.target.value)}
+                            placeholder="ابحث بالاسم أو الشركة…"
+                            className="mb-2 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          />
+                          <select
+                            value={clientId}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              if (v === "__add__") {
+                                setQuickAddError("");
+                                setQuickAddName("");
+                                setQuickAddContact("");
+                                setQuickAddOpen(true);
+                                return;
+                              }
+                              setClientId(v);
+                            }}
+                            required
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          >
+                            <option value={generalClientId}>عميل عام</option>
+                            <option value="__add__">+ إضافة عميل</option>
+                            <option value="" disabled>
+                              — اختر العميل —
+                            </option>
+                            {filteredClients.map((c) => (
+>>>>>>> refs/remotes/origin/main
                               <option key={c.id} value={c.id}>
                                 {c.company ? `${c.name} (${c.company})` : c.name}
                               </option>
                             ))}
                           </select>
                         </div>
+<<<<<<< HEAD
+=======
+                        {quickAddOpen ? (
+                          <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-4">
+                            <div className="flex items-center justify-between gap-3">
+                              <p className="text-sm font-semibold text-gray-800">إضافة سريعة</p>
+                              <button
+                                type="button"
+                                onClick={() => setQuickAddOpen(false)}
+                                className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100"
+                                aria-label="إغلاق"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            </div>
+                            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                              <div>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">اسم العميل</label>
+                                <input
+                                  value={quickAddName}
+                                  onChange={(e) => setQuickAddName(e.target.value)}
+                                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                  placeholder="مثال: شركة TAMZ"
+                                  required
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">رقم التواصل</label>
+                                <input
+                                  value={quickAddContact}
+                                  onChange={(e) => setQuickAddContact(e.target.value)}
+                                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                  placeholder="+966…"
+                                  dir="ltr"
+                                  lang="en"
+                                  required
+                                />
+                              </div>
+                            </div>
+                            {quickAddError ? <p className="mt-2 text-sm text-red-600">{quickAddError}</p> : null}
+                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => void handleQuickAddClient()}
+                                disabled={quickAddSaving}
+                                className="rounded-lg bg-brand-dark px-4 py-2 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
+                              >
+                                {quickAddSaving ? "جاري الإضافة…" : "إضافة"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setQuickAddOpen(false)}
+                                className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                              >
+                                إلغاء
+                              </button>
+                            </div>
+                          </div>
+                        ) : null}
+>>>>>>> refs/remotes/origin/main
                         <div className="grid gap-4 sm:grid-cols-2">
                           <div>
                             <label className="mb-1 block text-sm font-medium text-gray-700">تاريخ الاستحقاق</label>

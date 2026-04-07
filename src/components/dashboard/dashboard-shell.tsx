@@ -3,6 +3,10 @@
 import { signOut, useSession } from "@/frontend/auth-client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+<<<<<<< HEAD
+=======
+import Image from "next/image";
+>>>>>>> refs/remotes/origin/main
 import {
   BarChart3,
   ClipboardList,
@@ -23,11 +27,19 @@ const NAV = [
   { href: "/dashboard", label: "الرئيسية", icon: Home },
   { href: "/dashboard/stats", label: "الإحصائيات", icon: BarChart3 },
   { href: "/dashboard/clients", label: "العملاء", icon: Users },
+<<<<<<< HEAD
   { href: "/dashboard/stores", label: "المستودعات", icon: Warehouse },
   { href: "/dashboard/orders", label: "الطلبات", icon: ClipboardList },
   { href: "/dashboard/shipments", label: "الشحنات", icon: Truck },
   { href: "/dashboard/quotations", label: "عروض الأسعار", icon: FileSpreadsheet },
   { href: "/dashboard/invoices", label: "الفواتير", icon: FileText },
+=======
+  { href: "/dashboard/orders", label: "الطلبات", icon: ClipboardList },
+  { href: "/dashboard/quotations", label: "عروض الأسعار", icon: FileSpreadsheet },
+  { href: "/dashboard/invoices", label: "الفواتير", icon: FileText },
+  { href: "/dashboard/shipments", label: "الشحنات", icon: Truck },
+  { href: "/dashboard/stores", label: "المستودعات", icon: Warehouse },
+>>>>>>> refs/remotes/origin/main
   { href: "/dashboard/settings", label: "الإعدادات", icon: Settings },
 ] as const;
 
@@ -78,6 +90,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             : "w-60 border-s opacity-100"
         }`}
       >
+<<<<<<< HEAD
         <div className="border-b border-white/10 px-4 py-5">
           <Link
             href="/dashboard"
@@ -87,6 +100,23 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             Tamayoz
           </Link>
           <p className="mt-1 text-xs text-white/70">لوحة التحكم</p>
+=======
+        <div className="border-b border-white/10 px-3 py-3">
+          <Link
+            href="/dashboard"
+            className="flex w-full items-center justify-center"
+            onClick={(e) => onDashboardNavClick(e, "/dashboard")}
+          >
+            <Image
+              src="/al-tamayoz-logo.png"
+              alt="Al Tamayoz | التميز"
+              width={520}
+              height={200}
+              className="h-32 w-auto object-contain brightness-0 invert md:h-40"
+              priority
+            />
+          </Link>
+>>>>>>> refs/remotes/origin/main
         </div>
         <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-3">
           {NAV.map(({ href, label, icon: Icon }) => {

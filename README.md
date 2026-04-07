@@ -49,9 +49,12 @@ Create a `.env` file:
 
 ```
 DATABASE_URL=postgresql://user:password@localhost:5432/business_app
-BETTER_AUTH_SECRET=your-secret-key
+# At least 32 characters (openssl rand -base64 32). Vercel: set BETTER_AUTH_SECRET on the project.
+BETTER_AUTH_SECRET=
 BETTER_AUTH_URL=http://localhost:3000
 ```
+
+If `BETTER_AUTH_SECRET` is missing in local development, a dev-only fallback is used. Production requires a real secret of 32+ characters or the app will fail to start.
 
 ---
 

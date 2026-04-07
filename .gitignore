@@ -6,9 +6,15 @@ node_modules
 .env.local
 .env.*.local
 
+<<<<<<< HEAD
 # Next.js
 .next
 out
+=======
+# Next.js (never commit — causes huge pushes and HTTP timeouts)
+.next/
+out/
+>>>>>>> refs/remotes/origin/main
 
 # Build output
 dist

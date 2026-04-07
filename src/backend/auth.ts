@@ -1,7 +1,44 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { prisma } from "./prisma";
 
+<<<<<<< HEAD
+=======
+/** Local-only fallback so Better Auth meets its 32+ character secret requirement (see warning in logs). */
+const DEV_AUTH_SECRET_FALLBACK =
+  "development-only-better-auth-secret-do-not-use-in-production";
+
+function resolveAuthSecret(): string {
+  const raw =
+    process.env.BETTER_AUTH_SECRET?.trim() ||
+    process.env.AUTH_SECRET?.trim();
+  if (raw && raw.length >= 32) {
+    return raw;
+  }
+  if (process.env.NODE_ENV === "production") {
+    // `next build` runs route modules with NODE_ENV=production while "Collecting page data".
+    // Env may be missing or a short placeholder in that phase only — avoid failing the build.
+    // Runtime (phase-production-server / serverless) must use a real 32+ character secret.
+    if (
+      process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD &&
+      (!raw || raw.length < 32)
+    ) {
+      return DEV_AUTH_SECRET_FALLBACK;
+    }
+    const hint = raw
+      ? ` Your value is ${raw.length} characters; use at least 32 (e.g. openssl rand -base64 32).`
+      : " Variable is missing or empty.";
+    throw new Error(
+      "BETTER_AUTH_SECRET (or AUTH_SECRET) must be at least 32 characters in production." +
+        hint +
+        " Set it in Vercel → Project → Settings → Environment Variables (Production).",
+    );
+  }
+  return DEV_AUTH_SECRET_FALLBACK;
+}
+
+>>>>>>> refs/remotes/origin/main
 /** In dev, trust the browser Origin / Host so LAN and 127.0.0.1 work without extra env. */
 async function devTrustedOrigins(request: Request | undefined): Promise<string[]> {
   if (!request) return [];
@@ -13,6 +50,7 @@ async function devTrustedOrigins(request: Request | undefined): Promise<string[]
 }
 
 export const auth = betterAuth({
+  secret: resolveAuthSecret(),
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),

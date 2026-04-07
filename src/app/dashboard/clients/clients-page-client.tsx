@@ -119,9 +119,16 @@ function toPayload(d: FormDraft) {
 
 type Props = {
   initialClients: ClientListRow[];
+<<<<<<< HEAD
 };
 
 export function ClientsPageClient({ initialClients }: Props) {
+=======
+  operatingCountries: string[];
+};
+
+export function ClientsPageClient({ initialClients, operatingCountries }: Props) {
+>>>>>>> refs/remotes/origin/main
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [clients, setClients] = useState(initialClients);
@@ -131,6 +138,10 @@ export function ClientsPageClient({ initialClients }: Props) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [rowBusy, setRowBusy] = useState<string | null>(null);
+<<<<<<< HEAD
+=======
+  const approvedCountries = operatingCountries;
+>>>>>>> refs/remotes/origin/main
 
   const actionIcon = "h-5 w-5 shrink-0";
 
@@ -183,6 +194,17 @@ export function ClientsPageClient({ initialClients }: Props) {
       setFormError("أدخل الاسم");
       return;
     }
+<<<<<<< HEAD
+=======
+    if (approvedCountries.length === 0) {
+      setFormError("أضف دولاً معتمدة من الإعدادات قبل إضافة عميل.");
+      return;
+    }
+    if (draft.country.trim() && !approvedCountries.includes(draft.country.trim())) {
+      setFormError("اختر الدولة من القائمة المعتمدة في الإعدادات.");
+      return;
+    }
+>>>>>>> refs/remotes/origin/main
     const payload = toPayload(draft);
     setSaving(true);
     try {
@@ -228,6 +250,7 @@ export function ClientsPageClient({ initialClients }: Props) {
         <button
           type="button"
           onClick={openCreate}
+<<<<<<< HEAD
           className="group relative isolate inline-flex items-center gap-2 overflow-hidden rounded-md border-2 border-dashed border-stone-400/90 bg-gradient-to-b from-[#fffefb] via-[#faf7f0] to-[#ebe6dc] px-3 py-2.5 ps-4 text-sm font-bold text-stone-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_3px_0_#a89f8f,0_8px_20px_rgba(55,48,35,0.12)] transition-[transform,box-shadow,filter] hover:-translate-y-0.5 hover:border-stone-500 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#9a9185,0_12px_26px_rgba(55,48,35,0.14)] active:translate-y-px active:shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_2px_0_#a89f8f,0_4px_12px_rgba(55,48,35,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light focus-visible:ring-offset-2"
         >
           <span
@@ -239,6 +262,29 @@ export function ClientsPageClient({ initialClients }: Props) {
           </span>
           <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
             <Plus className="h-4 w-4 text-brand-light drop-shadow-sm" strokeWidth={2.5} aria-hidden />
+=======
+          className="group relative inline-flex items-center gap-3 overflow-hidden rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
+        >
+          <span className="pointer-events-none absolute inset-y-0 start-0 w-12 bg-gray-50" aria-hidden />
+          <span
+            className="pointer-events-none absolute inset-y-2 start-11 border-e border-dashed border-gray-300"
+            aria-hidden
+          />
+          <span
+            className="pointer-events-none absolute start-11 top-0 size-4 -translate-y-1/2 rounded-full bg-gray-50 ring-1 ring-gray-200"
+            aria-hidden
+          />
+          <span
+            className="pointer-events-none absolute start-11 bottom-0 size-4 translate-y-1/2 rounded-full bg-gray-50 ring-1 ring-gray-200"
+            aria-hidden
+          />
+
+          <span className="relative inline-flex size-9 items-center justify-center rounded-xl bg-brand-light text-white shadow-sm" aria-hidden>
+            <Users className="h-5 w-5" strokeWidth={2.25} />
+          </span>
+          <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Plus className="h-4 w-4 text-brand-light" strokeWidth={2.75} aria-hidden />
+>>>>>>> refs/remotes/origin/main
             إضافة عميل
           </span>
         </button>
@@ -272,6 +318,10 @@ export function ClientsPageClient({ initialClients }: Props) {
             ) : (
               clients.map((c) => {
                 const busy = rowBusy === c.id;
+<<<<<<< HEAD
+=======
+                const isGeneralClient = c.name.trim() === "عميل عام";
+>>>>>>> refs/remotes/origin/main
                 return (
                   <tr key={c.id} className="hover:bg-gray-50/80">
                     <td className="px-4 py-3 text-gray-900">
@@ -281,11 +331,23 @@ export function ClientsPageClient({ initialClients }: Props) {
                       ) : null}
                     </td>
                     <td className="px-4 py-3">
+<<<<<<< HEAD
                       <span
                         className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${clientTypeBadgeClass(c.clientType)}`}
                       >
                         {clientTypeLabelAr(c.clientType)}
                       </span>
+=======
+                      {isGeneralClient ? (
+                        <span className="text-xs text-gray-400">—</span>
+                      ) : (
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${clientTypeBadgeClass(c.clientType)}`}
+                        >
+                          {clientTypeLabelAr(c.clientType)}
+                        </span>
+                      )}
+>>>>>>> refs/remotes/origin/main
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-gray-800" dir="ltr" lang="en">
                       {c.whatsapp?.trim() ? c.whatsapp : "—"}
@@ -455,12 +517,42 @@ export function ClientsPageClient({ initialClients }: Props) {
                       </div>
                       <div>
                         <label className="mb-1 block text-sm font-medium text-gray-700">الدولة</label>
+<<<<<<< HEAD
                         <input
                           value={draft.country}
                           onChange={(e) => setDraft((d) => ({ ...d, country: e.target.value }))}
                           className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                           placeholder="مثال: مصر، السعودية…"
                         />
+=======
+                        <select
+                          value={draft.country}
+                          onChange={(e) => setDraft((d) => ({ ...d, country: e.target.value }))}
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          disabled={approvedCountries.length === 0}
+                        >
+                          <option value="">
+                            {approvedCountries.length === 0 ? "لا توجد دول معتمدة — افتح الإعدادات" : "— اختر الدولة —"}
+                          </option>
+                          {approvedCountries.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                          {draft.country?.trim() && !approvedCountries.includes(draft.country.trim()) ? (
+                            <option value={draft.country}>{draft.country} (غير معتمدة)</option>
+                          ) : null}
+                        </select>
+                        {approvedCountries.length === 0 ? (
+                          <p className="mt-1 text-xs text-amber-700">
+                            أضف الدول من{" "}
+                            <a className="font-semibold underline hover:text-brand-dark" href="/dashboard/settings">
+                              الإعدادات
+                            </a>
+                            .
+                          </p>
+                        ) : null}
+>>>>>>> refs/remotes/origin/main
                       </div>
                       <div>
                         <label className="mb-1 block text-sm font-medium text-gray-700">العنوان</label>
