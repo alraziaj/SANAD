@@ -2,19 +2,19 @@ import { LocaleProvider } from "@/i18n/locale-context";
 import type { Locale } from "@/i18n/types";
 import { defaultLocale, locales } from "@/i18n/types";
 import type { Metadata } from "next";
-import { Noto_Sans, Noto_Sans_Arabic } from "next/font/google";
+import { Plus_Jakarta_Sans, Readex_Pro } from "next/font/google";
 import { cookies } from "next/headers";
 import "./globals.css";
 
-const notoSansLatin = Noto_Sans({
+const jakartaLatin = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
   variable: "--font-noto-latin",
   display: "swap",
   adjustFontFallback: true,
 });
 
-const notoSansArabic = Noto_Sans_Arabic({
+const readexArabic = Readex_Pro({
   subsets: ["arabic"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-noto-arabic",
@@ -46,7 +46,7 @@ export default async function RootLayout({
     <html
       lang={locale}
       dir={rtl ? "rtl" : "ltr"}
-      className={`${notoSansLatin.variable} ${notoSansArabic.variable} h-full antialiased`}
+      className={`${jakartaLatin.variable} ${readexArabic.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col font-sans">
         <LocaleProvider initialLocale={locale}>{children}</LocaleProvider>

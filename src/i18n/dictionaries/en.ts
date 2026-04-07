@@ -57,8 +57,8 @@ export const en: Messages = {
     heroDesc:
       "Tamayoz is a logistics leader, founded in 2025 by specialists in freight, warehousing, and distribution. We help your cargo reach anywhere in the world safely and quickly.",
     heroCta: "Track your shipment",
-    servicesTitleBefore: "What",
-    servicesTitleHighlight: "integrated logistics services",
+    servicesTitleBefore: "What integrated",
+    servicesTitleHighlight: "logistics services",
     servicesTitleAfter: "do we offer?",
     servicesIntro:
       "Tamayoz provides comprehensive logistics for freight, warehousing, and distribution. We ensure your shipments arrive safely and quickly—contact us to simplify your supply chain.",

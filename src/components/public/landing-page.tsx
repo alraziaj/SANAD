@@ -4,7 +4,7 @@ import { LandingOrderChatForm } from "@/components/public/landing-order-chat-for
 import { useLocale } from "@/i18n/locale-context";
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const HERO_IMAGE =
   "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&q=85&w=2400";
@@ -39,11 +39,11 @@ export function LandingPage() {
   const { messages: m } = useLocale();
   const testimonials = m.testimonials;
   const faqs = m.faqs;
-  const [faqOpen, setFaqOpen] = useState<number | null>(null);
   const [ti, setTi] = useState(0);
   const [showTop, setShowTop] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
   const fabRef = useRef<HTMLDivElement>(null);
+  const chatBodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onScroll = () => setShowTop(window.scrollY > 400);
@@ -63,6 +63,18 @@ export function LandingPage() {
     const elements = document.querySelectorAll<HTMLElement>(".anim-init");
     const seen = new WeakSet<Element>();
     const timers = new Map<Element, ReturnType<typeof setTimeout>>();
+
+    // Track scroll direction so we only reverse animations when going up.
+    let lastScrollY = window.scrollY;
+    let scrollDir: "up" | "down" = "down";
+    const onScrollDir = () => {
+      const y = window.scrollY;
+      if (y === lastScrollY) return;
+      scrollDir = y > lastScrollY ? "down" : "up";
+      lastScrollY = y;
+    };
+    window.addEventListener("scroll", onScrollDir, { passive: true });
+
     const obs = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -74,19 +86,67 @@ export function LandingPage() {
           } else {
             const pending = timers.get(entry.target);
             if (pending !== undefined) clearTimeout(pending);
-            entry.target.classList.remove("is-visible");
+            // Only revert the animation when the user is scrolling up.
+            // Scrolling down past an element keeps it revealed so it doesn't
+            // flash if the user scrolls back down.
+            if (scrollDir === "up") {
+              entry.target.classList.remove("is-visible");
+            }
           }
         });
       },
       { threshold: 0.12, rootMargin: "0px 0px -48px 0px" }
     );
     elements.forEach((el) => obs.observe(el));
-    return () => obs.disconnect();
+    return () => {
+      obs.disconnect();
+      window.removeEventListener("scroll", onScrollDir);
+    };
   }, []);
 
-  const toggleFaq = useCallback((i: number) => {
-    setFaqOpen((v) => (v === i ? null : i));
-  }, []);
+  // Auto-scroll the FAQ phone-chat body up and down on a loop, pausing on hover.
+  useEffect(() => {
+    const el = chatBodyRef.current;
+    if (!el) return;
+
+    let direction: 1 | -1 = 1;
+    let paused = false;
+    let pauseUntil = 0;
+
+    const pause = () => {
+      paused = true;
+    };
+    const resume = () => {
+      paused = false;
+    };
+    el.addEventListener("mouseenter", pause);
+    el.addEventListener("mouseleave", resume);
+    el.addEventListener("touchstart", pause, { passive: true });
+    el.addEventListener("touchend", resume);
+
+    const tick = () => {
+      if (paused || performance.now() < pauseUntil) return;
+      const max = el.scrollHeight - el.clientHeight;
+      if (max <= 1) return;
+      el.scrollTop += direction * 0.6;
+      if (el.scrollTop >= max - 0.5) {
+        direction = -1;
+        pauseUntil = performance.now() + 900;
+      } else if (el.scrollTop <= 0.5) {
+        direction = 1;
+        pauseUntil = performance.now() + 900;
+      }
+    };
+
+    const id = window.setInterval(tick, 16);
+    return () => {
+      window.clearInterval(id);
+      el.removeEventListener("mouseenter", pause);
+      el.removeEventListener("mouseleave", resume);
+      el.removeEventListener("touchstart", pause);
+      el.removeEventListener("touchend", resume);
+    };
+  }, [faqs.length]);
 
   return (
     <div className="bg-gray-100 text-gray-900">
@@ -96,58 +156,6 @@ export function LandingPage() {
         <Image src={HERO_IMAGE} alt="" fill priority sizes="100vw" className="object-cover" />
         <div className="absolute inset-0 bg-brand-dark/70" aria-hidden />
         <div className="pointer-events-none absolute inset-0 gradient-anim opacity-40 mix-blend-soft-light" aria-hidden />
-
-        {/* Floating card — top-left (photo) */}
-        <div
-          className="hero-item pointer-events-none absolute start-[2%] top-[10%] hidden overflow-hidden rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.5)] ring-1 ring-white/20 xl:block"
-          style={{ width: 200, height: 270, rotate: "-8deg", animationDelay: "0.05s" }}
-          aria-hidden
-        >
-          <Image src={HERO_IMAGE} alt="" fill sizes="200px" className="object-cover object-left" />
-          <div className="absolute inset-0 bg-brand-dark/30" />
-        </div>
-
-        {/* Floating card — top-right (stats) */}
-        <div
-          className="hero-item pointer-events-none absolute end-[2%] top-[10%] hidden overflow-hidden rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.5)] ring-1 ring-white/20 xl:block"
-          style={{ width: 176, height: 210, rotate: "7deg", animationDelay: "0.12s" }}
-          aria-hidden
-        >
-          <div className="flex h-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-brand-dark/90 to-brand-dark/70 p-5 backdrop-blur-sm">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-orange shadow-lg">
-              <svg className="h-7 w-7 text-white" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z" />
-              </svg>
-            </div>
-            <span className="text-2xl font-bold text-white">{m.landing.heroCardShipmentsCount}</span>
-            <span className="text-center text-[10px] font-semibold uppercase tracking-widest text-brand-orange">{m.landing.heroCardShipmentsLabel}</span>
-          </div>
-        </div>
-
-        {/* Floating card — bottom-left */}
-        <div
-          className="hero-item pointer-events-none absolute bottom-[18%] start-[2%] hidden overflow-hidden rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.5)] ring-1 ring-white/20 xl:block"
-          style={{ width: 156, height: 200, rotate: "5deg", animationDelay: "0.2s" }}
-          aria-hidden
-        >
-          <Image src={HERO_IMAGE} alt="" fill sizes="156px" className="object-cover object-right-bottom" />
-          <div className="absolute inset-0 bg-gradient-to-t from-brand-dark/80 via-brand-dark/20 to-transparent" />
-        </div>
-
-        {/* Floating card — bottom-right (world) */}
-        <div
-          className="hero-item pointer-events-none absolute bottom-[18%] end-[2%] hidden overflow-hidden rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.5)] ring-1 ring-white/20 xl:block"
-          style={{ width: 160, height: 190, rotate: "-5deg", animationDelay: "0.25s" }}
-          aria-hidden
-        >
-          <div className="flex h-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-brand-light/80 to-brand-accent/80 p-5 backdrop-blur-sm">
-            <svg className="h-12 w-12 text-white opacity-90" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" />
-            </svg>
-            <span className="text-center text-[10px] font-semibold uppercase tracking-widest text-white">{m.landing.heroCardGlobalLabel}</span>
-            <span className="text-xl font-bold text-white">{m.landing.heroCardGlobalCount}</span>
-          </div>
-        </div>
 
         {/* Accent dots */}
         <div className="pointer-events-none absolute end-[28%] bottom-[32%] h-2.5 w-2.5 rounded-full bg-brand-orange opacity-50" aria-hidden />
@@ -191,10 +199,7 @@ export function LandingPage() {
           <div className="anim-init mb-6 text-center sm:mb-8">
             <h2 className="mb-3 px-4 text-2xl font-bold text-gray-800 sm:mb-4 sm:text-3xl md:text-4xl">
               {m.landing.servicesTitleBefore}{" "}
-              <span className="relative">
-                {m.landing.servicesTitleHighlight}
-                <span className="title-line absolute bottom-0 start-0 end-0 h-1 rounded-full bg-brand-orange opacity-80 sm:h-2" />
-              </span>{" "}
+              {m.landing.servicesTitleHighlight}{" "}
               {m.landing.servicesTitleAfter}
             </h2>
           </div>
@@ -204,41 +209,69 @@ export function LandingPage() {
             </p>
           </div>
           <div className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-2 md:gap-8 lg:grid-cols-4">
-            <div id="shipping" className="anim-init scroll-mt-24 rounded-xl bg-white p-3 text-center shadow-lg transition-all duration-300 hover:-translate-y-2 hover:shadow-xl sm:p-4 md:p-6" data-delay="0">
-              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
-                <svg className="h-6 w-6 text-white sm:h-7 sm:w-7 md:h-8 md:w-8" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm13.5-9l1.96 2.5H17V9.5h2.5zm-1.5 9c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z" />
-                </svg>
+            <div id="shipping" className="anim-init flip-card scroll-mt-24 h-56 sm:h-60 md:h-72" data-delay="0" tabIndex={0}>
+              <div className="flip-card-inner">
+                <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
+                    <svg className="h-6 w-6 text-white sm:h-7 sm:w-7 md:h-8 md:w-8" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm13.5-9l1.96 2.5H17V9.5h2.5zm-1.5 9c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z" />
+                    </svg>
+                  </div>
+                  <h3 className="text-sm font-semibold text-brand-dark sm:text-base md:text-xl">{m.landing.cardShippingTitle}</h3>
+                </div>
+                <div className="flip-card-face flip-card-back p-4 text-center sm:p-5 md:p-6">
+                  <h3 className="mb-2 text-sm font-semibold sm:mb-3 sm:text-base md:text-lg">{m.landing.cardShippingTitle}</h3>
+                  <p className="text-xs leading-relaxed text-white/90 sm:text-sm">{m.landing.cardShippingDesc}</p>
+                </div>
               </div>
-              <h3 className="mb-2 text-sm font-semibold text-brand-dark sm:mb-3 sm:text-base md:text-xl">{m.landing.cardShippingTitle}</h3>
-              <p className="text-xs leading-relaxed text-gray-600 sm:text-sm">{m.landing.cardShippingDesc}</p>
             </div>
-            <div id="warehousing" className="anim-init scroll-mt-24 rounded-xl bg-white p-3 text-center shadow-lg transition-all duration-300 hover:-translate-y-2 hover:shadow-xl sm:p-4 md:p-6" data-delay="120">
-              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
-                <svg className="h-6 w-6 text-white sm:h-7 sm:w-7 md:h-8 md:w-8" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3zm5 15h-2v-6H9v6H7v-7.81l5-4.5 5 4.5V18z" />
-                </svg>
+            <div id="warehousing" className="anim-init flip-card scroll-mt-24 h-56 sm:h-60 md:h-72" data-delay="120" tabIndex={0}>
+              <div className="flip-card-inner">
+                <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
+                    <svg className="h-6 w-6 text-white sm:h-7 sm:w-7 md:h-8 md:w-8" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3zm5 15h-2v-6H9v6H7v-7.81l5-4.5 5 4.5V18z" />
+                    </svg>
+                  </div>
+                  <h3 className="text-sm font-semibold text-brand-dark sm:text-base md:text-xl">{m.landing.cardStorageTitle}</h3>
+                </div>
+                <div className="flip-card-face flip-card-back p-4 text-center sm:p-5 md:p-6">
+                  <h3 className="mb-2 text-sm font-semibold sm:mb-3 sm:text-base md:text-lg">{m.landing.cardStorageTitle}</h3>
+                  <p className="text-xs leading-relaxed text-white/90 sm:text-sm">{m.landing.cardStorageDesc}</p>
+                </div>
               </div>
-              <h3 className="mb-2 text-sm font-semibold text-brand-dark sm:mb-3 sm:text-base md:text-xl">{m.landing.cardStorageTitle}</h3>
-              <p className="text-xs leading-relaxed text-gray-600 sm:text-sm">{m.landing.cardStorageDesc}</p>
             </div>
-            <div id="tracking" className="anim-init scroll-mt-24 rounded-xl bg-white p-3 text-center shadow-lg transition-all duration-300 hover:-translate-y-2 hover:shadow-xl sm:p-4 md:p-6" data-delay="240">
-              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
-                <svg className="h-6 w-6 text-white sm:h-7 sm:w-7 md:h-8 md:w-8" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
-                </svg>
+            <div id="tracking" className="anim-init flip-card scroll-mt-24 h-56 sm:h-60 md:h-72" data-delay="240" tabIndex={0}>
+              <div className="flip-card-inner">
+                <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
+                    <svg className="h-6 w-6 text-white sm:h-7 sm:w-7 md:h-8 md:w-8" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
+                    </svg>
+                  </div>
+                  <h3 className="text-sm font-semibold text-brand-dark sm:text-base md:text-xl">{m.landing.cardTrackingTitle}</h3>
+                </div>
+                <div className="flip-card-face flip-card-back p-4 text-center sm:p-5 md:p-6">
+                  <h3 className="mb-2 text-sm font-semibold sm:mb-3 sm:text-base md:text-lg">{m.landing.cardTrackingTitle}</h3>
+                  <p className="text-xs leading-relaxed text-white/90 sm:text-sm">{m.landing.cardTrackingDesc}</p>
+                </div>
               </div>
-              <h3 className="mb-2 text-sm font-semibold text-brand-dark sm:mb-3 sm:text-base md:text-xl">{m.landing.cardTrackingTitle}</h3>
-              <p className="text-xs leading-relaxed text-gray-600 sm:text-sm">{m.landing.cardTrackingDesc}</p>
             </div>
-            <div className="anim-init rounded-xl bg-white p-3 text-center shadow-lg transition-all duration-300 hover:-translate-y-2 hover:shadow-xl sm:p-4 md:p-6" data-delay="360">
-              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
-                <svg className="h-6 w-6 text-white sm:h-7 sm:w-7 md:h-8 md:w-8" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" />
-                </svg>
+            <div className="anim-init flip-card h-56 sm:h-60 md:h-72" data-delay="360" tabIndex={0}>
+              <div className="flip-card-inner">
+                <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
+                    <svg className="h-6 w-6 text-white sm:h-7 sm:w-7 md:h-8 md:w-8" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" />
+                    </svg>
+                  </div>
+                  <h3 className="text-sm font-semibold text-brand-dark sm:text-base md:text-xl">{m.landing.cardCustomsTitle}</h3>
+                </div>
+                <div className="flip-card-face flip-card-back p-4 text-center sm:p-5 md:p-6">
+                  <h3 className="mb-2 text-sm font-semibold sm:mb-3 sm:text-base md:text-lg">{m.landing.cardCustomsTitle}</h3>
+                  <p className="text-xs leading-relaxed text-white/90 sm:text-sm">{m.landing.cardCustomsDesc}</p>
+                </div>
               </div>
-              <h3 className="mb-2 text-sm font-semibold text-brand-dark sm:mb-3 sm:text-base md:text-xl">{m.landing.cardCustomsTitle}</h3>
-              <p className="text-xs leading-relaxed text-gray-600 sm:text-sm">{m.landing.cardCustomsDesc}</p>
             </div>
           </div>
         </div>
@@ -250,13 +283,14 @@ export function LandingPage() {
           <div className="anim-init mb-12 text-center">
             <h2 className="mb-4 text-4xl font-bold text-gray-800">
               {m.landing.featuresTitleBefore}{" "}
-              <span className="inline-flex translate-y-[0.1em] items-center justify-center">
+              <span className="inline-flex translate-y-[0.1em] items-center justify-center align-middle">
                 <Image
                   src="/al-tamayoz-logo.png"
                   alt="Al Tamayoz | التميز"
-                  width={180}
-                  height={60}
-                  className="h-10 w-auto object-contain"
+                  width={2481}
+                  height={3508}
+                  priority
+                  className="h-[220px] w-auto object-contain"
                 />
               </span>
               {m.landing.featuresTitleAfter ? ` ${m.landing.featuresTitleAfter}` : ""}
@@ -301,10 +335,7 @@ export function LandingPage() {
           <div className="anim-init mb-16 text-center" data-delay="80">
             <h2 className="mb-4 text-4xl font-bold text-white">
               {m.landing.partnersTitleBefore}{" "}
-              <span className="relative">
-                {m.landing.partnersHighlight}
-                <span className="absolute bottom-0 start-0 end-0 h-2 rounded-full bg-brand-orange opacity-80" />
-              </span>{" "}
+              {m.landing.partnersHighlight}{" "}
               {m.landing.partnersTitleAfter}
             </h2>
           </div>
@@ -391,57 +422,97 @@ export function LandingPage() {
         </div>
       </div>
 
-      {/* ── FAQ ── */}
+      {/* ── FAQ (phone chat style) ── */}
       <section className="bg-gray-100 py-16">
         <div className="mx-auto max-w-7xl px-4">
-          <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-2">
-            <div className="order-2 space-y-6 lg:order-1">
-              {faqs.map((f, i) => {
-                const open = faqOpen === i;
-                return (
-                  <div
-                    key={i}
-                    className="anim-init cursor-pointer rounded-xl bg-white p-5 shadow-lg transition-all duration-300 hover:shadow-xl"
-                    data-delay={String(i * 80)}
-                    onClick={() => toggleFaq(i)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        toggleFaq(i);
-                      }
-                    }}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1 text-start">
-                        <h3 className="text-lg font-semibold text-gray-800">{f.q}</h3>
-                        {open ? (
-                          <p className="mt-3 border-t border-gray-200 pt-3 leading-relaxed text-gray-600">{f.a}</p>
-                        ) : null}
-                      </div>
-                      <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors ${open ? "bg-brand-orange" : "bg-gray-300"}`}>
-                        <svg
-                          className={`h-4 w-4 transition-transform ${open ? "rotate-180 text-white" : "text-gray-600"}`}
-                          fill="currentColor"
-                          viewBox="0 0 20 20"
-                        >
-                          <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" />
+          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-2">
+            <div className="anim-init order-2 flex justify-center lg:order-1" data-delay="0">
+              {/* Phone frame — locked to LTR so the chat layout (notch, status bar,
+                  bubble sides) stays identical in Arabic and English. Each bubble's
+                  text uses dir="auto" so Arabic content still renders RTL inside. */}
+              <div dir="ltr" className="relative w-full max-w-[340px]">
+                <div className="relative rounded-[2.75rem] border-[10px] border-brand-dark bg-brand-dark shadow-2xl">
+                  {/* Notch */}
+                  <div className="absolute left-1/2 top-0 z-20 h-6 w-32 -translate-x-1/2 rounded-b-2xl bg-brand-dark" />
+                  {/* Screen */}
+                  <div className="overflow-hidden rounded-[2rem] bg-[#ECE5DD]">
+                    {/* Status bar */}
+                    <div className="flex items-center justify-between bg-brand-orange px-5 pt-3 pb-1 text-[11px] font-medium text-brand-dark">
+                      <span>9:41</span>
+                      <span className="flex items-center gap-1">
+                        <svg className="h-3 w-3" fill="currentColor" viewBox="0 0 20 20" aria-hidden>
+                          <path d="M2 9a8 8 0 1116 0H2z" />
                         </svg>
+                        <svg className="h-3 w-3" fill="currentColor" viewBox="0 0 20 20" aria-hidden>
+                          <path d="M2 4h16v12H2z" />
+                        </svg>
+                      </span>
+                    </div>
+                    {/* Chat header */}
+                    <div className="flex items-center gap-3 bg-brand-orange px-4 pb-3 text-brand-dark">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-base font-bold text-brand-orange shadow-sm">
+                        T
                       </div>
+                      <div className="flex-1 text-left">
+                        <p className="text-sm font-semibold leading-tight">Tamayoz</p>
+                        <p className="text-[11px] opacity-80" dir="auto">{m.landing.faqKicker}</p>
+                      </div>
+                      <svg className="h-5 w-5 opacity-80" fill="currentColor" viewBox="0 0 20 20" aria-hidden>
+                        <path d="M2 5a2 2 0 012-2h7a2 2 0 012 2v4a2 2 0 01-2 2H9l-4 4v-4H4a2 2 0 01-2-2V5z" />
+                      </svg>
+                    </div>
+                    {/* Chat body (auto-scrolls up/down on a loop) */}
+                    <div
+                      ref={chatBodyRef}
+                      className="max-h-[460px] space-y-3 overflow-y-auto bg-[#ECE5DD] px-3 py-4 scroll-smooth"
+                    >
+                      {faqs.map((f, i) => (
+                        <div key={i} className="space-y-2">
+                          {/* Customer question */}
+                          <div className="flex justify-end">
+                            <div className="max-w-[78%] rounded-2xl rounded-tr-sm bg-[#DCF8C6] px-3 py-2 text-[13px] leading-snug text-gray-800 shadow-sm">
+                              <p dir="auto">{f.q}</p>
+                              <span className="mt-1 block text-right text-[10px] text-gray-500">
+                                {`10:${String(i * 2).padStart(2, "0")}`}
+                              </span>
+                            </div>
+                          </div>
+                          {/* Support reply */}
+                          <div className="flex justify-start">
+                            <div className="max-w-[82%] rounded-2xl rounded-tl-sm bg-white px-3 py-2 text-[13px] leading-snug text-gray-800 shadow-sm">
+                              <p dir="auto">{f.a}</p>
+                              <span className="mt-1 block text-right text-[10px] text-gray-500">
+                                {`10:${String(i * 2 + 1).padStart(2, "0")}`}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    {/* Input bar */}
+                    <div className="flex items-center gap-2 border-t border-gray-200 bg-white px-3 py-2">
+                      <div className="flex h-9 flex-1 items-center rounded-full bg-gray-100 px-4 text-[12px] text-gray-400" dir="auto">
+                        {m.landing.faqContact}
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={m.landing.faqContact}
+                        className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-orange text-brand-dark shadow-sm transition-transform hover:scale-105"
+                      >
+                        <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden>
+                          <path d="M2 10l16-7-7 16-2-7-7-2z" />
+                        </svg>
+                      </button>
                     </div>
                   </div>
-                );
-              })}
+                </div>
+              </div>
             </div>
             <div className="anim-init from-right order-1 text-center lg:order-2 lg:text-start" data-delay="0">
               <p className="mb-6 text-xl font-medium text-brand-orange">{m.landing.faqKicker}</p>
               <h2 className="mb-6 text-4xl font-bold text-brand-dark lg:text-5xl">
                 {m.landing.faqTitleLine1}{" "}
-                <span className="relative">
-                  {m.landing.faqTitleHighlight}
-                  <span className="absolute bottom-0 start-0 end-0 h-2 rounded-full bg-brand-orange opacity-80" />
-                </span>
+                {m.landing.faqTitleHighlight}
               </h2>
               <h3 className="mb-8 text-2xl font-bold text-brand-dark lg:text-3xl">{m.landing.faqSubtitle}</h3>
               <p className="mb-10 text-lg leading-relaxed text-gray-700 lg:text-xl">{m.landing.faqHelp}</p>
