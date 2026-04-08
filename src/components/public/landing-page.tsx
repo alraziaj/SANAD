@@ -7,13 +7,11 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUp, MessageCircle, Plus } from "lucide-react";
 
 const HERO_IMAGES = [
-  // 1) Current (warehouse / logistics)
-  "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&q=85&w=2400",
-  // 2) Riyadh, KSA (skyline / landmark)
+  // Riyadh, KSA (skyline / landmark)
   "https://cdn.britannica.com/14/189714-050-0A674D18/Kingdom-Centre-Riyadh-Saudi-Arabia.jpg",
-  // 3) Manama, Bahrain (skyline / waterfront)
+  // Manama, Bahrain (skyline / waterfront)
   "https://images.unsplash.com/photo-1548755212-2b46ee259868?auto=format&fit=crop&q=85&w=2400",
-  // 4) Giza, Egypt (pyramids / sphinx)
+  // Giza, Egypt (pyramids)
   "/Giza%20Egypt.png",
 ] as const;
 
