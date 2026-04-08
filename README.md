@@ -38,7 +38,7 @@ npx prisma migrate dev
 
 # 5. Seed sample data
 npx prisma db seed
-
+#
 # 6. Run dev server
 npm run dev
 ```
