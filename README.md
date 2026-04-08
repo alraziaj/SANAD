@@ -31,7 +31,7 @@ npm install react-hook-form @hookform/resolvers zod recharts date-fns lucide-rea
 # 3. Add UI components
 npx shadcn@latest init
 npx shadcn@latest add button card input label table dialog sheet select textarea badge separator tabs dropdown-menu navigation-menu sidebar toast form chart command popover calendar
-
+#
 # 4. Init database
 npx prisma init
 npx prisma migrate dev
