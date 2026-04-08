@@ -1,5 +1,6 @@
 import { PublicFooter } from "@/components/layout/public-footer";
 import { PublicNavbar } from "@/components/layout/public-navbar";
+import { PublicRouteLoader } from "@/components/layout/public-route-loader";
 
 export default function PublicLayout({
   children,
@@ -8,6 +9,7 @@ export default function PublicLayout({
 }) {
   return (
     <>
+      <PublicRouteLoader />
       <PublicNavbar />
       <main className="flex flex-1 flex-col">{children}</main>
       <PublicFooter />

@@ -160,16 +160,16 @@ export function PublicFooter() {
               <Image
                 src="/al-tamayoz-logo.png"
                 alt="Al Tamayoz | التميز"
-                width={220}
-                height={80}
-                className="h-12 w-auto object-contain brightness-0 invert"
+                width={320}
+                height={120}
+                className="h-16 w-auto object-contain brightness-0 invert sm:h-20"
               />
             </div>
             <p className="text-sm leading-relaxed text-white/90">{f.blurb}</p>
           </div>
         </div>
 
-        <div className="mt-8 border-t border-gray-600 pt-8 text-center text-sm">
+        <div className="mt-8 pt-8 text-center text-sm">
           <p>
             © {year} Tamayoz. {f.copyright}
           </p>

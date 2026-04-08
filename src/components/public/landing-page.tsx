@@ -1,13 +1,21 @@
 "use client";
 
-import { LandingOrderChatForm } from "@/components/public/landing-order-chat-form";
 import { useLocale } from "@/i18n/locale-context";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { ArrowUp, MessageCircle, Plus } from "lucide-react";
 
-const HERO_IMAGE =
-  "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&q=85&w=2400";
+const HERO_IMAGES = [
+  // 1) Current (warehouse / logistics)
+  "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&q=85&w=2400",
+  // 2) Riyadh, KSA (skyline / landmark)
+  "https://cdn.britannica.com/14/189714-050-0A674D18/Kingdom-Centre-Riyadh-Saudi-Arabia.jpg",
+  // 3) Manama, Bahrain (skyline / waterfront)
+  "https://images.unsplash.com/photo-1548755212-2b46ee259868?auto=format&fit=crop&q=85&w=2400",
+  // 4) Giza, Egypt (pyramids / sphinx)
+  "/Giza%20Egypt.png",
+] as const;
 
 function WorldMap() {
   return (
@@ -42,6 +50,7 @@ export function LandingPage() {
   const [ti, setTi] = useState(0);
   const [showTop, setShowTop] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
+  const [heroIdx, setHeroIdx] = useState(0);
   const fabRef = useRef<HTMLDivElement>(null);
   const chatBodyRef = useRef<HTMLDivElement>(null);
 
@@ -49,6 +58,17 @@ export function LandingPage() {
     const onScroll = () => setShowTop(window.scrollY > 400);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (prefersReduced) return;
+    const id = window.setInterval(() => {
+      setHeroIdx((i) => (i + 1) % HERO_IMAGES.length);
+    }, 2000);
+    return () => window.clearInterval(id);
   }, []);
 
   useEffect(() => {
@@ -153,8 +173,23 @@ export function LandingPage() {
 
       {/* ── HERO ── */}
       <section className="relative min-h-svh overflow-hidden text-white">
-        <Image src={HERO_IMAGE} alt="" fill priority sizes="100vw" className="object-cover" />
-        <div className="absolute inset-0 bg-brand-dark/70" aria-hidden />
+        {/* Cross-fade hero background (2s) */}
+        <div className="absolute inset-0">
+          {HERO_IMAGES.map((src, idx) => (
+            <Image
+              key={src}
+              src={src}
+              alt=""
+              fill
+              priority={idx === 0}
+              sizes="100vw"
+              className={`object-cover transition-opacity duration-700 ease-out ${
+                idx === heroIdx ? "opacity-100" : "opacity-0"
+              }`}
+            />
+          ))}
+        </div>
+        <div className="absolute inset-0 bg-brand-dark/65" aria-hidden />
         <div className="pointer-events-none absolute inset-0 gradient-anim opacity-40 mix-blend-soft-light" aria-hidden />
 
         {/* Accent dots */}
@@ -165,7 +200,7 @@ export function LandingPage() {
         <div className="relative z-20 flex min-h-svh flex-col items-center justify-center px-6 pb-20 pt-24 text-center">
           <div className="max-w-3xl lg:mx-0 lg:max-w-2xl lg:text-start">
             <div className="hero-item mb-8 inline-block" style={{ animationDelay: "0.1s" }}>
-              <span className="rounded-full bg-brand-light/95 px-6 py-2 text-sm font-medium text-white shadow-sm backdrop-blur-sm">
+              <span className="glass-btn glass-pill inline-flex px-6 py-2 text-sm font-medium text-white">
                 {m.landing.heroBadge}
               </span>
             </div>
@@ -176,15 +211,9 @@ export function LandingPage() {
               {m.landing.heroDesc}
             </p>
             <div className="hero-item flex flex-wrap items-center justify-center gap-3 lg:justify-start" style={{ animationDelay: "0.76s" }}>
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-orange shadow-md">
-                <svg className="h-6 w-6 text-white" fill="currentColor" viewBox="0 0 20 20">
-                  <path d="M8 16.5a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zM15 16.5a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0z" />
-                  <path d="M3 4a1 1 0 00-1 1v10a1 1 0 001 1h1.05a2.5 2.5 0 014.9 0H10a1 1 0 001-1V5a1 1 0 00-1-1H3zM14 7a1 1 0 00-1 1v6.05A2.5 2.5 0 0115.95 16H17a1 1 0 001-1v-5a1 1 0 00-.293-.707l-2-2A1 1 0 0015 7h-1z" />
-                </svg>
-              </div>
               <Link
                 href="/login"
-                className="cta-pulse rounded-lg bg-brand-light px-6 py-3 font-semibold text-white shadow-md transition-colors hover:bg-brand-accent"
+                className="cta-pulse glass-btn glass-btn-primary px-7 py-3 font-semibold text-white"
               >
                 {m.landing.heroCta}
               </Link>
@@ -298,11 +327,17 @@ export function LandingPage() {
           </div>
           <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-2">
             <div className="anim-init from-left text-center lg:text-start" data-delay="100">
-              <div className="relative">
-                <div className="anim-float mx-auto flex h-96 w-80 max-w-full items-center justify-center rounded-2xl bg-gradient-to-br from-brand-orange to-brand-orange-hover shadow-2xl transition-transform duration-500 hover:scale-105">
-                  <svg className="h-48 w-48 text-white opacity-90" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-                  </svg>
+              {/* Half-truck artwork: slides in from the right and sticks to page edge */}
+              <div className="relative mx-auto h-80 w-full max-w-full lg:h-96">
+                <div className="anim-init from-right pointer-events-none absolute -end-10 top-1/2 w-[520px] max-w-none -translate-y-1/2 lg:-end-28 lg:w-[720px]">
+                  <Image
+                    src="/Truck.png"
+                    alt=""
+                    width={1536}
+                    height={768}
+                    priority={false}
+                    className="h-auto w-full object-contain drop-shadow-xl"
+                  />
                 </div>
               </div>
             </div>
@@ -340,60 +375,60 @@ export function LandingPage() {
             </h2>
           </div>
           <div className="grid grid-cols-2 gap-6 md:grid-cols-3 lg:grid-cols-6">
-            <div className="anim-init cursor-pointer rounded-xl bg-white p-4 shadow-lg transition-all duration-500 hover:rotate-1 hover:scale-105 hover:shadow-xl" data-delay="0">
+            <div className="anim-init cursor-pointer rounded-3xl bg-brand-orange/80 p-4 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl" data-delay="0">
               <div className="mb-3 flex h-32 w-full items-center justify-center">
-                <div className="flex h-20 w-20 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-blue-700">
-                  <svg className="h-12 w-12 text-white" fill="currentColor" viewBox="0 0 24 24">
+                <div className="crystal-yellow flex h-20 w-20 items-center justify-center rounded-3xl">
+                  <svg className="h-12 w-12 text-brand-light" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm13.5-9l1.96 2.5H17V9.5h2.5zm-1.5 9c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z" />
                   </svg>
                 </div>
               </div>
               <h3 className="text-center text-sm font-semibold text-brand-dark">{m.landing.partnerRoad}</h3>
             </div>
-            <div className="anim-init cursor-pointer rounded-xl bg-white p-4 shadow-lg transition-all duration-500 hover:rotate-1 hover:scale-105 hover:shadow-xl" data-delay="80">
+            <div className="anim-init cursor-pointer rounded-3xl bg-brand-orange/80 p-4 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl" data-delay="80">
               <div className="mb-3 flex h-32 w-full items-center justify-center">
-                <div className="flex h-20 w-20 items-center justify-center rounded-lg bg-gradient-to-br from-green-500 to-green-700">
-                  <svg className="h-12 w-12 text-white" fill="currentColor" viewBox="0 0 24 24">
+                <div className="crystal-yellow flex h-20 w-20 items-center justify-center rounded-3xl">
+                  <svg className="h-12 w-12 text-brand-light" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V21l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" />
                   </svg>
                 </div>
               </div>
               <h3 className="text-center text-sm font-semibold text-brand-dark">{m.landing.partnerAir}</h3>
             </div>
-            <div className="anim-init cursor-pointer rounded-xl bg-white p-4 shadow-lg transition-all duration-500 hover:rotate-1 hover:scale-105 hover:shadow-xl" data-delay="160">
+            <div className="anim-init cursor-pointer rounded-3xl bg-brand-orange/80 p-4 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl" data-delay="160">
               <div className="mb-3 flex h-32 w-full items-center justify-center">
-                <div className="flex h-20 w-20 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-500 to-cyan-700">
-                  <svg className="h-12 w-12 text-white" fill="currentColor" viewBox="0 0 24 24">
+                <div className="crystal-yellow flex h-20 w-20 items-center justify-center rounded-3xl">
+                  <svg className="h-12 w-12 text-brand-light" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M2.5 19h19l2-9H4.5l-2 9zm16.5-9h2L21 4H3l1.5 6h14.5z" />
                   </svg>
                 </div>
               </div>
               <h3 className="text-center text-sm font-semibold text-brand-dark">{m.landing.partnerSea}</h3>
             </div>
-            <div className="anim-init cursor-pointer rounded-xl bg-white p-4 shadow-lg transition-all duration-500 hover:rotate-1 hover:scale-105 hover:shadow-xl" data-delay="240">
+            <div className="anim-init cursor-pointer rounded-3xl bg-brand-orange/80 p-4 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl" data-delay="240">
               <div className="mb-3 flex h-32 w-full items-center justify-center">
-                <div className="flex h-20 w-20 items-center justify-center rounded-lg bg-gradient-to-br from-purple-500 to-purple-700">
-                  <svg className="h-12 w-12 text-white" fill="currentColor" viewBox="0 0 24 24">
+                <div className="crystal-yellow flex h-20 w-20 items-center justify-center rounded-3xl">
+                  <svg className="h-12 w-12 text-brand-light" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
                   </svg>
                 </div>
               </div>
               <h3 className="text-center text-sm font-semibold text-brand-dark">{m.landing.partnerSmart}</h3>
             </div>
-            <div className="anim-init cursor-pointer rounded-xl bg-white p-4 shadow-lg transition-all duration-500 hover:rotate-1 hover:scale-105 hover:shadow-xl" data-delay="320">
+            <div className="anim-init cursor-pointer rounded-3xl bg-brand-orange/80 p-4 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl" data-delay="320">
               <div className="mb-3 flex h-32 w-full items-center justify-center">
-                <div className="flex h-20 w-20 items-center justify-center rounded-lg bg-gradient-to-br from-orange-500 to-orange-700">
-                  <svg className="h-12 w-12 text-white" fill="currentColor" viewBox="0 0 24 24">
+                <div className="crystal-yellow flex h-20 w-20 items-center justify-center rounded-3xl">
+                  <svg className="h-12 w-12 text-brand-light" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3zm5 15h-2v-6H9v6H7v-7.81l5-4.5 5 4.5V18z" />
                   </svg>
                 </div>
               </div>
               <h3 className="text-center text-sm font-semibold text-brand-dark">{m.landing.partnerWarehouses}</h3>
             </div>
-            <div className="anim-init cursor-pointer rounded-xl bg-white p-4 shadow-lg transition-all duration-500 hover:rotate-1 hover:scale-105 hover:shadow-xl" data-delay="400">
+            <div className="anim-init cursor-pointer rounded-3xl bg-brand-orange/80 p-4 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl" data-delay="400">
               <div className="mb-3 flex h-32 w-full items-center justify-center">
-                <div className="flex h-20 w-20 items-center justify-center rounded-lg bg-gradient-to-br from-red-500 to-red-700">
-                  <svg className="h-12 w-12 text-white" fill="currentColor" viewBox="0 0 24 24">
+                <div className="crystal-yellow flex h-20 w-20 items-center justify-center rounded-3xl">
+                  <svg className="h-12 w-12 text-brand-light" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" />
                   </svg>
                 </div>
@@ -430,12 +465,19 @@ export function LandingPage() {
               {/* Phone frame — locked to LTR so the chat layout (notch, status bar,
                   bubble sides) stays identical in Arabic and English. Each bubble's
                   text uses dir="auto" so Arabic content still renders RTL inside. */}
-              <div dir="ltr" className="relative w-full max-w-[340px]">
-                <div className="relative rounded-[2.75rem] border-[10px] border-brand-dark bg-brand-dark shadow-2xl">
-                  {/* Notch */}
-                  <div className="absolute left-1/2 top-0 z-20 h-6 w-32 -translate-x-1/2 rounded-b-2xl bg-brand-dark" />
-                  {/* Screen */}
-                  <div className="overflow-hidden rounded-[2rem] bg-[#ECE5DD]">
+              <div dir="ltr" className="relative w-full max-w-[306px]">
+                {/* Device frame image */}
+                <div className="relative aspect-[9/19.5] w-full drop-shadow-2xl">
+                  <Image
+                    src="/iPhone_air_frame.png"
+                    alt=""
+                    fill
+                    priority={false}
+                    sizes="(max-width: 1024px) 360px, 420px"
+                    className="pointer-events-none z-20 select-none object-contain"
+                  />
+                  {/* Screen area (tuned to sit inside the frame) */}
+                  <div className="absolute left-[6.5%] right-[6.5%] top-[5.2%] bottom-[6.7%] z-10 overflow-hidden rounded-[2.2rem] bg-[#ECE5DD]">
                     {/* Status bar */}
                     <div className="flex items-center justify-between bg-brand-orange px-5 pt-3 pb-1 text-[11px] font-medium text-brand-dark">
                       <span>9:41</span>
@@ -579,7 +621,7 @@ export function LandingPage() {
       </section>
 
       {/* ── CTA ── */}
-      <section id="contact" className="scroll-mt-24 bg-gradient-to-br from-brand-light to-brand-accent py-16 text-white">
+      <section id="contact" className="scroll-mt-24 bg-brand-dark py-16 text-white">
         <div className="anim-init from-scale mx-auto max-w-7xl px-4 text-center">
           <h2 className="mb-4 text-4xl font-bold">{m.landing.ctaTitle}</h2>
           <p className="mb-8 text-lg text-white/90">{m.landing.ctaSub}</p>
@@ -598,70 +640,57 @@ export function LandingPage() {
       {showTop ? (
         <button
           type="button"
-          className="fixed bottom-[7.5rem] end-5 z-40 flex h-[50px] w-[50px] items-center justify-center rounded-full bg-brand-light text-lg text-white shadow-lg transition-all hover:-translate-y-0.5 hover:bg-brand-accent"
+          className="fixed bottom-6 end-24 z-40 flex h-12 w-12 items-center justify-center text-white glass-btn glass-btn-primary"
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
           aria-label={m.aria.backToTop}
         >
-          ⬆
+          <ArrowUp className="h-5 w-5" strokeWidth={2.5} aria-hidden />
         </button>
       ) : null}
 
       {/* FAB */}
-      <div className="fixed bottom-6 end-6 z-50" ref={fabRef}>
+      <div className="fixed bottom-6 end-6 z-50 flex flex-col gap-3" ref={fabRef}>
+        <Link
+          href="/order-request"
+          className="crystal-yellow flex h-14 w-14 items-center justify-center text-white"
+          aria-label={m.pages.orderRequest.heading}
+        >
+          <MessageCircle className="h-6 w-6" strokeWidth={2.25} aria-hidden />
+        </Link>
         <button
           type="button"
           id="fab-toggle"
-          className={`flex h-16 w-16 items-center justify-center rounded-full bg-brand-orange text-white shadow-lg transition-all hover:scale-110 hover:shadow-xl focus:outline-none focus:ring-4 focus:ring-brand-orange/50 ${fabOpen ? "rotate-45" : ""}`}
+          className="crystal-yellow flex h-14 w-14 items-center justify-center text-white"
           aria-expanded={fabOpen}
           aria-label={m.aria.quickActions}
           onClick={(e) => { e.stopPropagation(); setFabOpen((v) => !v); }}
         >
-          <svg className="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-          </svg>
+          <Plus className="h-6 w-6" strokeWidth={2.25} aria-hidden />
         </button>
         {fabOpen ? (
-          <div className="absolute bottom-20 end-0 min-w-max space-y-3">
-            <a href="tel:+905555555555" className="flex items-center whitespace-nowrap rounded-full bg-white px-4 py-3 text-gray-800 shadow-lg transition-all hover:scale-105 hover:text-orange-600">
-              <span className="me-3 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-500 text-white">
-                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                </svg>
-              </span>
-              <span className="font-medium">{m.landing.fabCall}</span>
-            </a>
-            <a href="https://wa.me/905555555555" target="_blank" rel="noopener noreferrer" className="flex items-center whitespace-nowrap rounded-full bg-white px-4 py-3 text-gray-800 shadow-lg transition-all hover:scale-105 hover:text-green-600">
-              <span className="me-3 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-500 text-white">
-                <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.885 3.488" />
-                </svg>
-              </span>
-              <span className="font-medium">{m.landing.fabWhatsapp}</span>
-            </a>
-            <a href="mailto:info@tamayoz.com" className="flex items-center whitespace-nowrap rounded-full bg-white px-4 py-3 text-gray-800 shadow-lg transition-all hover:scale-105 hover:text-blue-600">
-              <span className="me-3 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-500 text-white">
-                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 4.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                </svg>
-              </span>
-              <span className="font-medium">{m.landing.fabEmail}</span>
-            </a>
-            <Link
-              href="/contact"
-              className="flex items-center whitespace-nowrap rounded-full bg-gradient-to-r from-orange-400 to-orange-500 px-4 py-3 text-white shadow-lg transition-all hover:scale-105 hover:from-orange-500 hover:to-orange-600"
+          <div className="absolute bottom-32 end-0 w-56 rounded-2xl bg-white/92 p-2 text-brand-dark shadow-2xl backdrop-blur-[18px]">
+            <a
+              href="https://wa.me/97333800854"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold hover:bg-black/5"
             >
-              <span className="me-3 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20 text-white">
-                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                </svg>
-              </span>
-              <span className="font-medium">{m.landing.fabRequest}</span>
+              <svg viewBox="0 0 32 32" className="h-5 w-5 text-brand-light" fill="currentColor" aria-hidden>
+                <path d="M19.11 17.64c-.27-.13-1.6-.79-1.85-.88-.25-.09-.44-.13-.62.13-.18.27-.71.88-.87 1.06-.16.18-.32.2-.59.07-.27-.13-1.13-.42-2.16-1.33-.8-.71-1.34-1.59-1.5-1.86-.16-.27-.02-.42.12-.55.12-.12.27-.32.41-.48.14-.16.18-.27.27-.44.09-.18.04-.33-.02-.46-.07-.13-.62-1.5-.85-2.05-.22-.53-.45-.46-.62-.46h-.53c-.18 0-.46.07-.7.33-.24.27-.92.9-.92 2.2s.95 2.56 1.09 2.74c.13.18 1.88 2.87 4.56 4.03.64.28 1.14.44 1.53.56.64.2 1.22.17 1.68.1.51-.08 1.6-.66 1.83-1.3.23-.64.23-1.19.16-1.3-.06-.11-.25-.18-.52-.31z" />
+                <path d="M16.02 26.88h-.01a10.8 10.8 0 0 1-5.16-1.31l-.37-.22-3.84 1.01 1.03-3.74-.24-.38A10.78 10.78 0 0 1 5.8 16.02C5.8 10.03 10.66 5.2 16.65 5.2c2.9 0 5.62 1.13 7.67 3.2a10.75 10.75 0 0 1 3.15 7.64c0 5.98-4.85 10.84-10.84 10.84zM16.65 3A13.02 13.02 0 0 0 3.62 16.03c0 2.29.6 4.52 1.74 6.49L3.5 29l6.64-1.74a13.02 13.02 0 0 0 6.51 1.74h.01c7.18 0 13.03-5.83 13.03-12.99A12.96 12.96 0 0 0 25.9 6.83 12.99 12.99 0 0 0 16.65 3z" />
+              </svg>
+              <span>WhatsApp</span>
+            </a>
+            <Link href="/contact" className="block rounded-xl px-3 py-2 text-sm font-semibold hover:bg-black/5">
+              {m.landing.faqContact}
+            </Link>
+            <Link href="/login" className="block rounded-xl px-3 py-2 text-sm font-semibold hover:bg-black/5">
+              {m.nav.login}
             </Link>
           </div>
         ) : null}
       </div>
 
-      <LandingOrderChatForm />
     </div>
   );
 }

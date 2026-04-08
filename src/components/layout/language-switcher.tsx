@@ -2,6 +2,7 @@
 
 import type { Locale } from "@/i18n/types";
 import { useLocale } from "@/i18n/locale-context";
+import { PUBLIC_ROUTE_TRANSITION_START } from "@/components/layout/public-route-loader";
 
 type LanguageSwitcherProps = {
   variant: "solid" | "transparent";
@@ -40,6 +41,7 @@ export function LanguageSwitcher({ variant }: LanguageSwitcherProps) {
   );
 
   function applyLocale(next: Locale) {
+    window.dispatchEvent(new Event(PUBLIC_ROUTE_TRANSITION_START));
     void switchLocale(next);
   }
 }

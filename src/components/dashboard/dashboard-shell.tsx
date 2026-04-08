@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { DashboardModalProvider, useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { DASHBOARD_ROUTE_TRANSITION_START } from "@/components/dashboard/dashboard-route-transition";
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 const NAV = [
   { href: "/dashboard", label: "الرئيسية", icon: Home },
@@ -31,6 +31,28 @@ const NAV = [
   { href: "/dashboard/stores", label: "المستودعات", icon: Warehouse },
   { href: "/dashboard/settings", label: "الإعدادات", icon: Settings },
 ] as const;
+
+let dashboardNavPending = false;
+const dashboardNavPendingListeners = new Set<() => void>();
+
+function setDashboardNavPending(next: boolean) {
+  if (dashboardNavPending === next) return;
+  dashboardNavPending = next;
+  dashboardNavPendingListeners.forEach((l) => l());
+}
+
+function subscribeNavPending(listener: () => void) {
+  dashboardNavPendingListeners.add(listener);
+  return () => dashboardNavPendingListeners.delete(listener);
+}
+
+function getNavPendingSnapshot() {
+  return dashboardNavPending;
+}
+
+function getNavPendingServerSnapshot() {
+  return false;
+}
 
 /** True when this href is already the active dashboard section (no transition needed). */
 function navTargetMatchesPath(pathname: string, href: string): boolean {
@@ -45,14 +67,14 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { data: session, isPending } = useSession();
   const { fullscreenModalOpen } = useDashboardModalOverlay();
-  const [navPending, setNavPending] = useState(false);
+  const navPending = useSyncExternalStore(subscribeNavPending, getNavPendingSnapshot, getNavPendingServerSnapshot);
 
   useEffect(() => {
-    setNavPending(false);
+    setDashboardNavPending(false);
   }, [pathname]);
 
   useEffect(() => {
-    const onProgrammatic = () => setNavPending(true);
+    const onProgrammatic = () => setDashboardNavPending(true);
     window.addEventListener(DASHBOARD_ROUTE_TRANSITION_START, onProgrammatic);
     return () => window.removeEventListener(DASHBOARD_ROUTE_TRANSITION_START, onProgrammatic);
   }, []);
@@ -60,7 +82,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   function onDashboardNavClick(e: React.MouseEvent, href: string) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     if (navTargetMatchesPath(pathname, href)) return;
-    setNavPending(true);
+    setDashboardNavPending(true);
   }
 
   async function handleSignOut() {
@@ -117,11 +139,13 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <div className="border-t border-white/10 p-3">
-          {!isPending && session?.user ? (
-            <p className="mb-2 truncate px-1 text-xs text-white/60" title={session.user.email ?? undefined}>
-              {session.user.email}
-            </p>
-          ) : null}
+          <p
+            className="mb-2 truncate px-1 text-xs text-white/60"
+            title={!isPending && session?.user?.email ? session.user.email : undefined}
+            suppressHydrationWarning
+          >
+            {!isPending && session?.user?.email ? session.user.email : ""}
+          </p>
           <button
             type="button"
             onClick={() => void handleSignOut()}

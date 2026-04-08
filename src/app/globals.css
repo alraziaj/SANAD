@@ -16,6 +16,12 @@
   --brand-accent: var(--ikea-blue-dark);
   --brand-light: var(--ikea-blue-bright);
   --brand-orange: var(--ikea-yellow);
+
+  /* Glass / crystal surfaces */
+  --glass-bg: rgba(255, 255, 255, 0.18);
+  --glass-bg-strong: rgba(255, 255, 255, 0.28);
+  --glass-stroke: rgba(255, 255, 255, 0.35);
+  --glass-shadow: 0 20px 60px rgba(0, 0, 0, 0.18);
 }
 
 @theme inline {
@@ -33,7 +39,10 @@
 }
 
 body {
-  background: linear-gradient(180deg, var(--ikea-gray-bg) 0%, #ffffff 45%);
+  background:
+    radial-gradient(900px 520px at 14% 12%, rgba(0, 124, 192, 0.20), transparent 55%),
+    radial-gradient(900px 560px at 78% 16%, rgba(251, 217, 20, 0.20), transparent 55%),
+    linear-gradient(180deg, var(--ikea-gray-bg) 0%, #ffffff 45%);
   color: var(--foreground);
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
@@ -53,6 +62,12 @@ h1, h2, h3, h4, h5, h6 {
   line-height: 1.15;
 }
 
+/* Apple-like system font stacks (best-effort; uses SF on Apple devices) */
+:root {
+  --font-system-en: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, Arial, system-ui, sans-serif;
+  --font-system-ar: -apple-system, BlinkMacSystemFont, "SF Arabic", "SF Pro Text", "Segoe UI", Tahoma, Arial, system-ui, sans-serif;
+}
+
 html[dir="rtl"] body,
 html[dir="rtl"] h1,
 html[dir="rtl"] h2,
@@ -64,19 +79,75 @@ html[dir="rtl"] h6 {
 }
 
 html[dir="rtl"] body {
-  font-family: var(--font-noto-arabic), var(--font-noto-latin), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-system-ar), var(--font-noto-arabic), var(--font-noto-latin), ui-sans-serif, system-ui, sans-serif;
 }
 
 html[dir="ltr"] body {
-  font-family: var(--font-noto-latin), var(--font-noto-arabic), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-system-en), var(--font-noto-latin), var(--font-noto-arabic), ui-sans-serif, system-ui, sans-serif;
 }
 
 .font-english {
-  font-family: var(--font-noto-latin), var(--font-noto-arabic), ui-sans-serif, sans-serif;
+  font-family: var(--font-system-en), var(--font-noto-latin), var(--font-noto-arabic), ui-sans-serif, sans-serif;
 }
 
 html[dir="ltr"] .font-english {
-  font-family: var(--font-noto-latin), var(--font-noto-arabic), ui-sans-serif, sans-serif;
+  font-family: var(--font-system-en), var(--font-noto-latin), var(--font-noto-arabic), ui-sans-serif, sans-serif;
+}
+
+.glass-surface {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-stroke);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+
+.glass-surface-strong {
+  background: var(--glass-bg-strong);
+}
+
+.glass-pill {
+  border-radius: 9999px;
+}
+
+.glass-btn {
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.18);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18);
+  transition: transform 200ms ease, background-color 200ms ease, box-shadow 200ms ease;
+}
+
+.glass-btn:hover {
+  background: rgba(255, 255, 255, 0.26);
+  transform: translateY(-1px);
+  box-shadow: 0 22px 55px rgba(0, 0, 0, 0.22);
+}
+
+.glass-btn-primary {
+  background: rgba(0, 124, 192, 0.26);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.glass-btn-primary:hover {
+  background: rgba(0, 124, 192, 0.34);
+}
+
+/* Ultra-simple yellow crystal buttons (only yellow + white) */
+.crystal-yellow {
+  border-radius: 9999px;
+  background: rgba(251, 217, 20, 0.82);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.18);
+  transition: transform 200ms ease, background-color 200ms ease;
+}
+
+.crystal-yellow:hover {
+  background: rgba(251, 217, 20, 0.92);
+  transform: translateY(-1px);
 }
 
 .gradient-anim {
@@ -106,14 +177,14 @@ html[dir="ltr"] .font-english {
 /* Dashboard route transition overlay — unique name so it never clashes with Tailwind/other `spin` keyframes */
 @keyframes dashboard-route-loader-spin {
   0% {
-    transform: rotate(0deg);
+    transform: rotate(0turn);
   }
-  /* Rotate, then pause briefly at the original phase */
-  83.333% {
-    transform: rotate(360deg);
+  /* Fast at the start, slows near the end (ease-out), then pauses */
+  77% {
+    transform: rotate(1turn);
   }
   100% {
-    transform: rotate(360deg);
+    transform: rotate(1turn);
   }
 }
 
@@ -122,11 +193,24 @@ html[dir="ltr"] .font-english {
   height: 3.25rem;
   flex-shrink: 0;
   border-radius: 9999px;
+  position: relative;
+  /* Keep the circular "loader hit area", but don't clip the artwork. */
+  overflow: visible;
+}
+
+.dashboard-route-loader::before {
+  content: "";
+  position: absolute;
+  /* Extend slightly beyond the circular hit area to avoid any clipping. */
+  inset: -18%;
   background-image: url("/Cursor%20Head%20Yellow.png");
   background-size: contain;
   background-repeat: no-repeat;
   background-position: center;
-  animation: dashboard-route-loader-spin 1.2s linear infinite;
+  transform-origin: center;
+  will-change: transform;
+  /* Total duration includes ~0.5s pause at the end of each loop */
+  animation: dashboard-route-loader-spin 1.7s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 @keyframes slideUp {
@@ -388,9 +472,19 @@ html[dir="rtl"] .flip-card:focus-within .flip-card-inner {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: 0.75rem;
-  background: #ffffff;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05);
+  border-radius: 2rem;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.14);
+}
+
+.flip-card-face.flip-card-front {
+  background: rgba(251, 217, 20, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
 }
 
 .flip-card-back {
