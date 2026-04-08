@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, MessageCircle, Plus } from "lucide-react";
 
+import { RegionMap } from "./region-map";
+
 const HERO_IMAGES = [
   // Riyadh, KSA (skyline / landmark)
   "https://cdn.britannica.com/14/189714-050-0A674D18/Kingdom-Centre-Riyadh-Saudi-Arabia.jpg",
@@ -15,31 +17,32 @@ const HERO_IMAGES = [
   "/Giza%20Egypt.png",
 ] as const;
 
-function WorldMap() {
-  return (
-    <svg
-      className="mx-auto h-80 w-full text-brand-light"
-      viewBox="0 0 800 400"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden
-    >
-      <path d="M150 150 Q200 120 250 140 T350 160 Q400 140 450 150 T550 160 Q600 140 650 150" stroke="currentColor" strokeWidth="2" fill="none" opacity="0.6" />
-      <path d="M100 200 Q150 180 200 200 T300 220 Q350 200 400 220 T500 200 Q550 220 600 200 T700 220" stroke="currentColor" strokeWidth="2" fill="none" opacity="0.6" />
-      <path d="M120 250 Q170 230 220 250 T320 270 Q370 250 420 270 T520 250 Q570 270 620 250 T720 270" stroke="currentColor" strokeWidth="2" fill="none" opacity="0.6" />
-      <path d="M350 200 Q380 180 400 200 T430 220 Q420 250 400 270 T370 290 Q350 280 340 260 T350 200" stroke="currentColor" strokeWidth="2" fill="none" opacity="0.4" />
-      <path d="M450 150 Q470 140 480 150 T490 170 Q485 190 480 200 T470 210 Q460 200 450 190 T450 150" stroke="currentColor" strokeWidth="2" fill="none" opacity="0.4" />
-      {[
-        [200, 160], [280, 180], [360, 200], [420, 220], [480, 160],
-        [520, 190], [580, 210], [640, 180], [300, 240], [380, 260],
-        [460, 240], [540, 260], [620, 240],
-      ].map(([cx, cy], i) => (
-        <circle key={i} cx={cx} cy={cy} r="4" fill="white" opacity="0.8" />
-      ))}
-      <circle cx="120" cy="120" r="6" className="fill-brand-orange" />
-    </svg>
-  );
-}
+/**
+ * Maps each testimonial country name (in English or Arabic, as written in the
+ * dictionaries) to its ISO 3166-1 alpha-2 code. The code is used to look up the
+ * matching flag image from flagcdn.com so the country label can show that
+ * country's flag as its background.
+ */
+const COUNTRY_CODE_BY_NAME: Record<string, string> = {
+  // English
+  Egypt: "eg",
+  Morocco: "ma",
+  UAE: "ae",
+  "United Arab Emirates": "ae",
+  Lebanon: "lb",
+  Iraq: "iq",
+  Algeria: "dz",
+  Tunisia: "tn",
+  // Arabic
+  "مصر": "eg",
+  "المغرب": "ma",
+  "الإمارات": "ae",
+  "لبنان": "lb",
+  "العراق": "iq",
+  "الجزائر": "dz",
+  "تونس": "tn",
+};
+
 
 export function LandingPage() {
   const { messages: m } = useLocale();
@@ -171,7 +174,7 @@ export function LandingPage() {
 
       {/* ── HERO ── */}
       <section className="relative min-h-svh overflow-hidden text-white">
-        {/* Cross-fade hero background (2s) */}
+        {/* Cross-fade hero background (cities) */}
         <div className="absolute inset-0">
           {HERO_IMAGES.map((src, idx) => (
             <Image
@@ -187,34 +190,138 @@ export function LandingPage() {
             />
           ))}
         </div>
-        <div className="absolute inset-0 bg-brand-dark/65" aria-hidden />
-        <div className="pointer-events-none absolute inset-0 gradient-anim opacity-40 mix-blend-soft-light" aria-hidden />
+        {/* Dark brand overlay so foreground stays legible */}
+        <div className="absolute inset-0 bg-brand-dark/75" aria-hidden />
+
+        {/* Decorative dotted route lines */}
+        <svg
+          className="pointer-events-none absolute inset-0 h-full w-full"
+          viewBox="0 0 1440 800"
+          preserveAspectRatio="none"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden
+        >
+          <path
+            d="M-40 200 Q360 100 720 220 T1480 180"
+            stroke="white"
+            strokeWidth="2"
+            strokeDasharray="2 10"
+            strokeLinecap="round"
+            fill="none"
+            opacity="0.35"
+          />
+          <path
+            d="M-40 360 Q360 280 720 380 T1480 340"
+            stroke="white"
+            strokeWidth="2"
+            strokeDasharray="2 10"
+            strokeLinecap="round"
+            fill="none"
+            opacity="0.22"
+          />
+          <path
+            d="M-40 540 Q360 460 720 560 T1480 520"
+            stroke="white"
+            strokeWidth="2"
+            strokeDasharray="2 10"
+            strokeLinecap="round"
+            fill="none"
+            opacity="0.18"
+          />
+        </svg>
+
+        {/* Soft brand glow */}
+        <div className="pointer-events-none absolute -top-32 end-[-10%] h-[520px] w-[520px] rounded-full bg-brand-orange/20 blur-3xl" aria-hidden />
+        <div className="pointer-events-none absolute -bottom-32 start-[-10%] h-[460px] w-[460px] rounded-full bg-brand-light/25 blur-3xl" aria-hidden />
 
         {/* Accent dots */}
-        <div className="pointer-events-none absolute end-[28%] bottom-[32%] h-2.5 w-2.5 rounded-full bg-brand-orange opacity-50" aria-hidden />
-        <div className="pointer-events-none absolute end-[44%] top-[14%] h-1.5 w-1.5 animate-pulse rounded-full bg-white opacity-40" aria-hidden />
+        <div className="pointer-events-none absolute end-[18%] top-[20%] h-3 w-3 rounded-full bg-brand-orange" aria-hidden />
+        <div className="pointer-events-none absolute end-[58%] top-[28%] h-2 w-2 animate-pulse rounded-full bg-white/80" aria-hidden />
+        <div className="pointer-events-none absolute start-[12%] bottom-[22%] h-2.5 w-2.5 rounded-full bg-brand-orange/80" aria-hidden />
+        <div className="pointer-events-none absolute start-[40%] top-[16%] h-1.5 w-1.5 animate-pulse rounded-full bg-white/60" aria-hidden />
 
         {/* Hero content */}
-        <div className="relative z-20 flex min-h-svh flex-col items-center justify-center px-6 pb-20 pt-24 text-center">
-          <div className="max-w-3xl lg:mx-0 lg:max-w-2xl lg:text-start">
-            <div className="hero-item mb-8 inline-block" style={{ animationDelay: "0.1s" }}>
-              <span className="glass-btn glass-pill inline-flex px-6 py-2 text-sm font-medium text-white">
+        <div className="relative z-10 mx-auto flex min-h-svh max-w-7xl flex-col items-center gap-10 px-6 pb-16 pt-28 lg:flex-row lg:gap-12 lg:pt-32">
+          {/* Left: text */}
+          <div className="flex-1 text-center lg:text-start">
+            <div className="hero-item mb-6 inline-block" style={{ animationDelay: "0.1s" }}>
+              <span className="glass-btn glass-pill inline-flex px-5 py-2 text-sm font-medium text-white">
                 {m.landing.heroBadge}
               </span>
             </div>
-            <h2 className="hero-item mb-5 text-3xl font-semibold text-white drop-shadow-sm" style={{ animationDelay: "0.46s" }}>
+            <h1
+              className="hero-item mb-6 text-4xl font-extrabold leading-tight text-white drop-shadow-sm sm:text-5xl lg:text-6xl"
+              style={{ animationDelay: "0.32s" }}
+            >
               {m.landing.heroSubtitle}
-            </h2>
-            <p className="hero-item mb-10 text-lg leading-relaxed text-white/90" style={{ animationDelay: "0.6s" }}>
+            </h1>
+            <p
+              className="hero-item mx-auto mb-8 max-w-xl text-base leading-relaxed text-white/85 sm:text-lg lg:mx-0"
+              style={{ animationDelay: "0.5s" }}
+            >
               {m.landing.heroDesc}
             </p>
-            <div className="hero-item flex flex-wrap items-center justify-center gap-3 lg:justify-start" style={{ animationDelay: "0.76s" }}>
+
+            {/* Stats */}
+            <div
+              className="hero-item mb-10 flex flex-wrap items-center justify-center gap-6 lg:justify-start"
+              style={{ animationDelay: "0.62s" }}
+            >
+              <div className="text-center lg:text-start">
+                <div className="text-3xl font-bold text-brand-orange sm:text-4xl">
+                  {m.landing.heroCardShipmentsCount}
+                </div>
+                <div className="text-xs text-white/70 sm:text-sm">
+                  {m.landing.heroCardShipmentsLabel}
+                </div>
+              </div>
+              <div className="h-10 w-px bg-white/20" aria-hidden />
+              <div className="text-center lg:text-start">
+                <div className="text-3xl font-bold text-brand-orange sm:text-4xl">
+                  {m.landing.heroCardGlobalCount}
+                </div>
+                <div className="text-xs text-white/70 sm:text-sm">
+                  {m.landing.heroCardGlobalLabel}
+                </div>
+              </div>
+            </div>
+
+            {/* Track / CTA bar */}
+            <form
+              className="hero-item mx-auto flex w-full max-w-md items-center gap-2 rounded-full bg-white/10 p-2 ps-5 ring-1 ring-white/20 backdrop-blur lg:mx-0"
+              style={{ animationDelay: "0.78s" }}
+              onSubmit={(e) => e.preventDefault()}
+            >
+              <input
+                type="text"
+                placeholder="TM-000000"
+                aria-label={m.landing.heroCta}
+                className="min-w-0 flex-1 bg-transparent text-sm text-white placeholder-white/50 outline-none"
+              />
               <Link
                 href="/login"
-                className="cta-pulse glass-btn glass-btn-primary px-7 py-3 font-semibold text-white"
+                className="cta-pulse shrink-0 rounded-full bg-brand-orange px-5 py-2 text-sm font-semibold text-brand-dark transition-colors hover:bg-brand-orange-hover"
               >
                 {m.landing.heroCta}
               </Link>
+            </form>
+          </div>
+
+          {/* Right: truck illustration */}
+          <div
+            className="hero-item relative flex-1"
+            style={{ animationDelay: "0.4s" }}
+          >
+            <div className="relative mx-auto aspect-[4/3] w-full max-w-xl">
+              <Image
+                src="/Full%20Truck.png"
+                alt=""
+                fill
+                priority
+                sizes="(min-width: 1024px) 45vw, 90vw"
+                className="object-contain drop-shadow-2xl"
+              />
             </div>
           </div>
         </div>
@@ -455,6 +562,32 @@ export function LandingPage() {
         </div>
       </div>
 
+      {/* ── REGIONAL COVERAGE (GCC + Egypt) ── */}
+      <section id="coverage" className="scroll-mt-24 bg-gray-100 py-16">
+        <div className="mx-auto max-w-7xl px-4">
+          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-2">
+            <div className="anim-init from-left" data-delay="0">
+              <RegionMap />
+            </div>
+            <div className="anim-init from-right text-center lg:text-start" data-delay="120">
+              <p className="mb-3 text-lg font-medium text-brand-orange">{m.landing.coverageKicker}</p>
+              <h2 className="mb-6 text-3xl font-bold text-brand-dark sm:text-4xl">
+                {m.landing.coverageTitle}
+              </h2>
+              <p className="mb-8 text-base leading-relaxed text-gray-700 sm:text-lg">
+                {m.landing.coverageDesc}
+              </p>
+              <Link
+                href="/contact"
+                className="inline-block rounded-xl bg-brand-orange px-10 py-4 text-base font-semibold text-brand-dark shadow-lg transition-all duration-300 hover:scale-105 hover:bg-brand-orange-hover hover:shadow-xl sm:text-lg"
+              >
+                {m.landing.coverageContact}
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* ── FAQ (phone chat style) ── */}
       <section className="bg-gray-100 py-16">
         <div className="mx-auto max-w-7xl px-4">
@@ -475,7 +608,7 @@ export function LandingPage() {
                     className="pointer-events-none z-20 select-none object-contain"
                   />
                   {/* Screen area (tuned to sit inside the frame) */}
-                  <div className="absolute left-[6.5%] right-[6.5%] top-[5.2%] bottom-[6.7%] z-10 overflow-hidden rounded-[2.2rem] bg-[#ECE5DD]">
+                  <div className="absolute left-[6.5%] right-[6.5%] top-[5.2%] bottom-[6.7%] z-10 flex flex-col overflow-hidden rounded-[2.2rem] bg-[#ECE5DD]">
                     {/* Status bar */}
                     <div className="flex items-center justify-between bg-brand-orange px-5 pt-3 pb-1 text-[11px] font-medium text-brand-dark">
                       <span>9:41</span>
@@ -504,7 +637,7 @@ export function LandingPage() {
                     {/* Chat body (auto-scrolls up/down on a loop) */}
                     <div
                       ref={chatBodyRef}
-                      className="max-h-[460px] space-y-3 overflow-y-auto bg-[#ECE5DD] px-3 py-4 scroll-smooth"
+                      className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#ECE5DD] px-3 py-4 scroll-smooth"
                     >
                       {faqs.map((f, i) => (
                         <div key={i} className="space-y-2">
@@ -574,45 +707,71 @@ export function LandingPage() {
             <h2 className="mb-4 text-4xl font-bold text-brand-dark">{m.landing.testimonialsTitle}</h2>
             <p className="text-lg leading-relaxed text-gray-700">{m.landing.testimonialsSub}</p>
           </div>
-          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-2">
-            <div className="anim-init from-left relative text-center lg:text-start" data-delay="100">
-              <button
-                type="button"
-                className="absolute start-0 top-1/2 z-10 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-brand-orange text-brand-dark transition-colors hover:bg-brand-orange-hover lg:flex"
-                aria-label={m.aria.prevTestimonial}
-                onClick={() => setTi((i) => (i - 1 + testimonials.length) % testimonials.length)}
-              >
-                <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clipRule="evenodd" />
+          <div className="anim-init from-left relative mx-auto max-w-2xl text-center" data-delay="100">
+            <button
+              type="button"
+              className="absolute start-0 top-1/2 z-10 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-brand-orange text-brand-dark transition-colors hover:bg-brand-orange-hover lg:flex"
+              aria-label={m.aria.prevTestimonial}
+              onClick={() => setTi((i) => (i - 1 + testimonials.length) % testimonials.length)}
+            >
+              <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clipRule="evenodd" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="absolute end-0 top-1/2 z-10 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-brand-orange text-brand-dark transition-colors hover:bg-brand-orange-hover lg:flex"
+              aria-label={m.aria.nextTestimonial}
+              onClick={() => setTi((i) => (i + 1) % testimonials.length)}
+            >
+              <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clipRule="evenodd" />
+              </svg>
+            </button>
+            <div className="mx-auto max-w-md rounded-xl bg-white p-8 shadow-lg">
+              <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-brand-light">
+                <svg className="h-10 w-10 text-white" fill="currentColor" viewBox="0 0 20 20">
+                  <path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" />
                 </svg>
-              </button>
-              <button
-                type="button"
-                className="absolute end-0 top-1/2 z-10 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-brand-orange text-brand-dark transition-colors hover:bg-brand-orange-hover lg:flex"
-                aria-label={m.aria.nextTestimonial}
-                onClick={() => setTi((i) => (i + 1) % testimonials.length)}
-              >
-                <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clipRule="evenodd" />
-                </svg>
-              </button>
-              <div className="mx-auto max-w-md rounded-xl bg-white p-8 shadow-lg">
-                <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-brand-light">
-                  <svg className="h-10 w-10 text-white" fill="currentColor" viewBox="0 0 20 20">
-                    <path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" />
-                  </svg>
-                </div>
-                <p className="mb-6 text-sm leading-relaxed text-gray-700">{testimonials[ti].text}</p>
-                <h3 className="mb-2 text-lg font-bold uppercase tracking-wide text-gray-800">{testimonials[ti].name}</h3>
-                <p className="text-sm font-medium text-brand-light">{testimonials[ti].country}</p>
               </div>
-              <div className="mt-4 flex justify-center gap-4 lg:hidden">
-                <button type="button" className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange text-brand-dark" onClick={() => setTi((i) => (i - 1 + testimonials.length) % testimonials.length)} aria-label={m.aria.prevTestimonial}>‹</button>
-                <button type="button" className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange text-brand-dark" onClick={() => setTi((i) => (i + 1) % testimonials.length)} aria-label={m.aria.nextTestimonial}>›</button>
-              </div>
+              <p className="mb-6 text-sm leading-relaxed text-gray-700">{testimonials[ti].text}</p>
+              <h3 className="mb-2 text-lg font-bold uppercase tracking-wide text-gray-800">{testimonials[ti].name}</h3>
+              {(() => {
+                const country = testimonials[ti].country;
+                const code = COUNTRY_CODE_BY_NAME[country];
+                if (!code) {
+                  return (
+                    <p className="text-sm font-medium text-brand-light">{country}</p>
+                  );
+                }
+                return (
+                  <div className="relative mx-auto flex h-11 w-fit min-w-[160px] items-center justify-center overflow-hidden rounded-full px-6 shadow-md ring-1 ring-black/20">
+                    {/* Country flag image (the "background") */}
+                    <img
+                      src={`/flags/${code}.png`}
+                      alt=""
+                      aria-hidden
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                    {/* Dark overlay for text contrast */}
+                    <span
+                      className="absolute inset-0 bg-black/40"
+                      aria-hidden
+                    />
+                    {/* Country label */}
+                    <span
+                      className="relative z-10 text-sm font-bold uppercase tracking-wide text-white"
+                      style={{ textShadow: "0 1px 2px rgba(0,0,0,0.75)" }}
+                    >
+                      {country}
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
-            <div className="anim-init from-right text-center lg:text-end" data-delay="200">
-              <WorldMap />
+            <div className="mt-4 flex justify-center gap-4 lg:hidden">
+              <button type="button" className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange text-brand-dark" onClick={() => setTi((i) => (i - 1 + testimonials.length) % testimonials.length)} aria-label={m.aria.prevTestimonial}>‹</button>
+              <button type="button" className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange text-brand-dark" onClick={() => setTi((i) => (i + 1) % testimonials.length)} aria-label={m.aria.nextTestimonial}>›</button>
             </div>
           </div>
         </div>

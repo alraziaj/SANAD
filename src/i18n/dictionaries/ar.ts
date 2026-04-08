@@ -107,6 +107,21 @@ export const ar = {
     heroCardShipmentsLabel: "شحنة شهرياً",
     heroCardGlobalCount: "+50 مدينة",
     heroCardGlobalLabel: "انتشار عالمي",
+    coverageKicker: "تغطيتنا الإقليمية",
+    coverageTitle: "حضور قوي في الخليج العربي ومصر",
+    coverageDesc:
+      "نخدم عملاءنا عبر دول الخليج العربي ومصر بفضل شبكة متكاملة من المستودعات والشركاء المحليين، ومقرنا الرئيسي في مملكة البحرين.",
+    coverageContact: "تواصل معنا",
+    countryEgypt: "مصر",
+    countryKsa: "المملكة العربية السعودية",
+    countryUae: "الإمارات العربية المتحدة",
+    countryBahrain: "البحرين",
+    countryQatar: "قطر",
+    countryKuwait: "الكويت",
+    countryOman: "عُمان",
+    countryYemen: "اليمن",
+    coverageHq: "المقر الرئيسي",
+    coverageLocations: "مواقع",
   },
   testimonials: [
     {

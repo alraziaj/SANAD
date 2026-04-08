@@ -37,3 +37,7 @@ Thumbs.db
 
 # TypeScript
 tsconfig.tsbuildinfo
+
+# Raw GeoJSON used by scripts/build-map-paths.cjs to regenerate region-map
+# country outlines. Heavy and not needed at runtime — paths are inlined.
+/scripts/geo-tmp

@@ -109,6 +109,21 @@ export const en: Messages = {
     heroCardShipmentsLabel: "Shipments Monthly",
     heroCardGlobalCount: "50+ Cities",
     heroCardGlobalLabel: "Global Reach",
+    coverageKicker: "Our regional coverage",
+    coverageTitle: "Strong presence across the GCC & Egypt",
+    coverageDesc:
+      "We serve our clients across the Gulf Cooperation Council countries and Egypt through an integrated network of warehouses and local partners, headquartered in the Kingdom of Bahrain.",
+    coverageContact: "Contact us",
+    countryEgypt: "Egypt",
+    countryKsa: "Saudi Arabia",
+    countryUae: "United Arab Emirates",
+    countryBahrain: "Bahrain",
+    countryQatar: "Qatar",
+    countryKuwait: "Kuwait",
+    countryOman: "Oman",
+    countryYemen: "Yemen",
+    coverageHq: "Headquarters",
+    coverageLocations: "locations",
   },
   testimonials: [
     {
