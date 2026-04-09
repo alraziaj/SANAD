@@ -52,6 +52,17 @@ export function LandingPage() {
   const [showTop, setShowTop] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
   const [heroIdx, setHeroIdx] = useState(0);
+  const [flippedCards, setFlippedCards] = useState<Set<number>>(new Set());
+
+  const toggleFlip = (index: number) => {
+    if (window.innerWidth >= 640) return; // only on mobile
+    setFlippedCards((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  };
   const fabRef = useRef<HTMLDivElement>(null);
   const chatBodyRef = useRef<HTMLDivElement>(null);
 
@@ -170,7 +181,7 @@ export function LandingPage() {
   }, [faqs.length]);
 
   return (
-    <div className="bg-gray-100 text-gray-900">
+    <div className="overflow-x-hidden bg-gray-100 text-gray-900">
 
       {/* ── HERO ── */}
       <section className="relative min-h-svh overflow-hidden text-white">
@@ -242,54 +253,31 @@ export function LandingPage() {
         <div className="pointer-events-none absolute start-[40%] top-[16%] h-1.5 w-1.5 animate-pulse rounded-full bg-white/60" aria-hidden />
 
         {/* Hero content */}
-        <div className="relative z-10 mx-auto flex min-h-svh max-w-7xl flex-col items-center gap-10 px-6 pb-16 pt-28 lg:flex-row lg:gap-12 lg:pt-32">
+        <div className="relative z-10 mx-auto flex min-h-svh max-w-7xl flex-col items-center gap-6 px-4 pb-10 pt-24 sm:gap-8 sm:px-6 sm:pb-16 sm:pt-28 lg:flex-row lg:gap-12 lg:pt-32">
           {/* Left: text */}
           <div className="flex-1 text-center lg:text-start">
-            <div className="hero-item mb-6 inline-block" style={{ animationDelay: "0.1s" }}>
-              <span className="glass-btn glass-pill inline-flex px-5 py-2 text-sm font-medium text-white">
+            <div className="hero-item mb-4 inline-block sm:mb-6" style={{ animationDelay: "0.1s" }}>
+              <span className="glass-btn glass-pill inline-flex px-4 py-1.5 text-xs font-medium text-white sm:px-5 sm:py-2 sm:text-sm">
                 {m.landing.heroBadge}
               </span>
             </div>
             <h1
-              className="hero-item mb-6 text-4xl font-extrabold leading-tight text-white drop-shadow-sm sm:text-5xl lg:text-6xl"
+              className="hero-item mb-4 text-2xl font-extrabold leading-tight text-white drop-shadow-sm sm:mb-6 sm:text-4xl md:text-5xl lg:text-6xl"
               style={{ animationDelay: "0.32s" }}
             >
               {m.landing.heroSubtitle}
             </h1>
             <p
-              className="hero-item mx-auto mb-8 max-w-xl text-base leading-relaxed text-white/85 sm:text-lg lg:mx-0"
+              className="hero-item mx-auto mb-6 max-w-xl text-sm leading-relaxed text-white/85 sm:mb-8 sm:text-base md:text-lg lg:mx-0"
               style={{ animationDelay: "0.5s" }}
             >
               {m.landing.heroDesc}
             </p>
 
-            {/* Stats */}
-            <div
-              className="hero-item mb-10 flex flex-wrap items-center justify-center gap-6 lg:justify-start"
-              style={{ animationDelay: "0.62s" }}
-            >
-              <div className="text-center lg:text-start">
-                <div className="text-3xl font-bold text-brand-orange sm:text-4xl">
-                  {m.landing.heroCardShipmentsCount}
-                </div>
-                <div className="text-xs text-white/70 sm:text-sm">
-                  {m.landing.heroCardShipmentsLabel}
-                </div>
-              </div>
-              <div className="h-10 w-px bg-white/20" aria-hidden />
-              <div className="text-center lg:text-start">
-                <div className="text-3xl font-bold text-brand-orange sm:text-4xl">
-                  {m.landing.heroCardGlobalCount}
-                </div>
-                <div className="text-xs text-white/70 sm:text-sm">
-                  {m.landing.heroCardGlobalLabel}
-                </div>
-              </div>
-            </div>
 
             {/* Track / CTA bar */}
             <form
-              className="hero-item mx-auto flex w-full max-w-md items-center gap-2 rounded-full bg-white/10 p-2 ps-5 ring-1 ring-white/20 backdrop-blur lg:mx-0"
+              className="hero-item mx-auto flex w-full max-w-sm items-center gap-2 rounded-full bg-white/10 p-1.5 ps-4 ring-1 ring-white/20 backdrop-blur sm:max-w-md sm:p-2 sm:ps-5 lg:mx-0"
               style={{ animationDelay: "0.78s" }}
               onSubmit={(e) => e.preventDefault()}
             >
@@ -301,7 +289,7 @@ export function LandingPage() {
               />
               <Link
                 href="/login"
-                className="cta-pulse shrink-0 rounded-full bg-brand-orange px-5 py-2 text-sm font-semibold text-brand-dark transition-colors hover:bg-brand-orange-hover"
+                className="cta-pulse shrink-0 rounded-full bg-brand-orange px-4 py-1.5 text-xs font-semibold text-brand-dark transition-colors hover:bg-brand-orange-hover sm:px-5 sm:py-2 sm:text-sm"
               >
                 {m.landing.heroCta}
               </Link>
@@ -313,7 +301,7 @@ export function LandingPage() {
             className="hero-item relative flex-1"
             style={{ animationDelay: "0.4s" }}
           >
-            <div className="relative mx-auto aspect-[4/3] w-full max-w-xl">
+            <div className="relative mx-auto aspect-[4/3] w-full max-w-xs sm:max-w-md lg:max-w-xl">
               <Image
                 src="/Full%20Truck.png"
                 alt=""
@@ -328,22 +316,22 @@ export function LandingPage() {
       </section>
 
       {/* ── SERVICES ── */}
-      <section id="services" className="scroll-mt-24 bg-white py-12 sm:py-16">
-        <div className="mx-auto max-w-7xl px-3 sm:px-4">
-          <div className="anim-init mb-6 text-center sm:mb-8">
-            <h2 className="mb-3 px-4 text-2xl font-bold text-gray-800 sm:mb-4 sm:text-3xl md:text-4xl">
+      <section id="services" className="scroll-mt-24 bg-white py-10 sm:py-12 md:py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="anim-init mb-5 text-center sm:mb-8">
+            <h2 className="mb-2 px-2 text-xl font-bold text-gray-800 sm:mb-4 sm:px-4 sm:text-2xl md:text-3xl lg:text-4xl">
               {m.landing.servicesTitleBefore}{" "}
               {m.landing.servicesTitleHighlight}{" "}
               {m.landing.servicesTitleAfter}
             </h2>
           </div>
-          <div className="anim-init mx-auto mb-8 max-w-4xl px-4 text-center sm:mb-12" data-delay="80">
-            <p className="text-sm leading-relaxed text-gray-700 sm:text-base md:text-lg">
+          <div className="anim-init mx-auto mb-6 max-w-4xl px-2 text-center sm:mb-10 sm:px-4" data-delay="80">
+            <p className="text-xs leading-relaxed text-gray-700 sm:text-sm md:text-base lg:text-lg">
               {m.landing.servicesIntro}
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-2 md:gap-8 lg:grid-cols-4">
-            <div id="shipping" className="anim-init flip-card scroll-mt-24 h-56 sm:h-60 md:h-72" data-delay="0" tabIndex={0}>
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 md:gap-6 lg:grid-cols-4 lg:gap-8">
+            <div id="shipping" className={`anim-init flip-card scroll-mt-24 h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(0) ? " flipped" : ""}`} data-delay="0" tabIndex={0} onClick={() => toggleFlip(0)}>
               <div className="flip-card-inner">
                 <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
                   <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
@@ -359,7 +347,7 @@ export function LandingPage() {
                 </div>
               </div>
             </div>
-            <div id="warehousing" className="anim-init flip-card scroll-mt-24 h-56 sm:h-60 md:h-72" data-delay="120" tabIndex={0}>
+            <div id="warehousing" className={`anim-init flip-card scroll-mt-24 h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(1) ? " flipped" : ""}`} data-delay="120" tabIndex={0} onClick={() => toggleFlip(1)}>
               <div className="flip-card-inner">
                 <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
                   <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
@@ -375,7 +363,7 @@ export function LandingPage() {
                 </div>
               </div>
             </div>
-            <div id="tracking" className="anim-init flip-card scroll-mt-24 h-56 sm:h-60 md:h-72" data-delay="240" tabIndex={0}>
+            <div id="tracking" className={`anim-init flip-card scroll-mt-24 h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(2) ? " flipped" : ""}`} data-delay="240" tabIndex={0} onClick={() => toggleFlip(2)}>
               <div className="flip-card-inner">
                 <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
                   <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
@@ -391,7 +379,7 @@ export function LandingPage() {
                 </div>
               </div>
             </div>
-            <div className="anim-init flip-card h-56 sm:h-60 md:h-72" data-delay="360" tabIndex={0}>
+            <div className={`anim-init flip-card h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(3) ? " flipped" : ""}`} data-delay="360" tabIndex={0} onClick={() => toggleFlip(3)}>
               <div className="flip-card-inner">
                 <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
                   <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
@@ -412,10 +400,10 @@ export function LandingPage() {
       </section>
 
       {/* ── FEATURES ── */}
-      <section id="about" className="scroll-mt-24 bg-gray-100 py-16">
-        <div className="mx-auto max-w-7xl px-4">
-          <div className="anim-init mb-12 text-center">
-            <h2 className="mb-4 text-4xl font-bold text-gray-800">
+      <section id="about" className="scroll-mt-24 bg-gray-100 py-10 sm:py-12 md:py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="anim-init mb-8 text-center sm:mb-12">
+            <h2 className="mb-4 text-2xl font-bold text-gray-800 sm:text-3xl md:text-4xl">
               {m.landing.featuresTitleBefore}{" "}
               <span className="inline-flex translate-y-[0.1em] items-center justify-center align-middle">
                 <Image
@@ -424,17 +412,17 @@ export function LandingPage() {
                   width={2481}
                   height={3508}
                   priority
-                  className="h-[220px] w-auto object-contain"
+                  className="h-[100px] w-auto object-contain sm:h-[140px] md:h-[180px] lg:h-[220px]"
                 />
               </span>
               {m.landing.featuresTitleAfter ? ` ${m.landing.featuresTitleAfter}` : ""}
             </h2>
           </div>
-          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-center gap-8 sm:gap-10 lg:grid-cols-2 lg:gap-12">
             <div className="anim-init from-left text-center lg:text-start" data-delay="100">
               {/* Half-truck artwork: slides in from the right and sticks to page edge */}
-              <div className="relative mx-auto h-80 w-full max-w-full lg:h-96">
-                <div className="anim-init from-right pointer-events-none absolute -end-10 top-1/2 w-[520px] max-w-none -translate-y-1/2 lg:-end-28 lg:w-[720px]">
+              <div className="relative mx-auto h-48 w-full max-w-full overflow-hidden sm:h-64 md:h-80 lg:h-96 lg:overflow-visible">
+                <div className="anim-init from-right pointer-events-none absolute -end-4 top-1/2 w-[320px] max-w-none -translate-y-1/2 sm:-end-8 sm:w-[420px] md:w-[520px] lg:-end-28 lg:w-[720px]">
                   <Image
                     src="/Truck.png"
                     alt=""
@@ -446,18 +434,18 @@ export function LandingPage() {
                 </div>
               </div>
             </div>
-            <div className="space-y-6">
+            <div className="space-y-3 sm:space-y-4 md:space-y-6">
               {m.landing.featureBullets.map((title, idx) => (
                 <div
                   key={idx}
-                  className="anim-init from-right flex items-start gap-4 rounded-xl bg-white p-4 shadow-md transition-all duration-300 hover:shadow-lg"
+                  className="anim-init from-right flex items-start gap-3 rounded-xl bg-white p-3 shadow-md transition-all duration-300 hover:shadow-lg sm:gap-4 sm:p-4"
                   data-delay={String(idx * 100)}
                 >
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-orange">
-                    <span className="text-lg font-bold text-white">{idx + 1}</span>
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-orange sm:h-10 sm:w-10 md:h-12 md:w-12">
+                    <span className="text-sm font-bold text-white sm:text-base md:text-lg">{idx + 1}</span>
                   </div>
                   <div>
-                    <h3 className="text-lg font-semibold text-gray-800">{title}</h3>
+                    <h3 className="text-sm font-semibold text-gray-800 sm:text-base md:text-lg">{title}</h3>
                   </div>
                 </div>
               ))}
@@ -467,86 +455,86 @@ export function LandingPage() {
       </section>
 
       {/* ── PARTNERS ── */}
-      <section id="partners" className="scroll-mt-24 bg-brand-dark py-16">
-        <div className="mx-auto max-w-7xl px-4">
-          <div className="anim-init mb-4 text-center">
-            <p className="text-lg font-medium text-brand-orange">{m.landing.partnersKicker}</p>
+      <section id="partners" className="scroll-mt-24 bg-brand-dark py-10 sm:py-12 md:py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="anim-init mb-3 text-center sm:mb-4">
+            <p className="text-sm font-medium text-brand-orange sm:text-base md:text-lg">{m.landing.partnersKicker}</p>
           </div>
-          <div className="anim-init mb-16 text-center" data-delay="80">
-            <h2 className="mb-4 text-4xl font-bold text-white">
+          <div className="anim-init mb-8 text-center sm:mb-12 md:mb-16" data-delay="80">
+            <h2 className="mb-4 text-2xl font-bold text-white sm:text-3xl md:text-4xl">
               {m.landing.partnersTitleBefore}{" "}
               {m.landing.partnersHighlight}{" "}
               {m.landing.partnersTitleAfter}
             </h2>
           </div>
-          <div className="grid grid-cols-2 gap-6 md:grid-cols-3 lg:grid-cols-6">
-            <div className="anim-init cursor-pointer rounded-3xl bg-brand-orange/80 p-4 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl" data-delay="0">
-              <div className="mb-3 flex h-32 w-full items-center justify-center">
-                <div className="crystal-yellow flex h-20 w-20 items-center justify-center rounded-3xl">
-                  <svg className="h-12 w-12 text-brand-light" fill="currentColor" viewBox="0 0 24 24">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:gap-6 lg:grid-cols-6">
+            <div className="anim-init cursor-pointer rounded-2xl bg-brand-orange/80 p-3 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl sm:rounded-3xl sm:p-4" data-delay="0">
+              <div className="mb-2 flex h-20 w-full items-center justify-center sm:mb-3 sm:h-24 md:h-32">
+                <div className="crystal-yellow flex h-14 w-14 items-center justify-center rounded-2xl sm:h-16 sm:w-16 sm:rounded-3xl md:h-20 md:w-20">
+                  <svg className="h-8 w-8 text-brand-light sm:h-10 sm:w-10 md:h-12 md:w-12" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm13.5-9l1.96 2.5H17V9.5h2.5zm-1.5 9c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z" />
                   </svg>
                 </div>
               </div>
-              <h3 className="text-center text-sm font-semibold text-brand-dark">{m.landing.partnerRoad}</h3>
+              <h3 className="text-center text-xs font-semibold text-brand-dark sm:text-sm">{m.landing.partnerRoad}</h3>
             </div>
-            <div className="anim-init cursor-pointer rounded-3xl bg-brand-orange/80 p-4 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl" data-delay="80">
-              <div className="mb-3 flex h-32 w-full items-center justify-center">
-                <div className="crystal-yellow flex h-20 w-20 items-center justify-center rounded-3xl">
-                  <svg className="h-12 w-12 text-brand-light" fill="currentColor" viewBox="0 0 24 24">
+            <div className="anim-init cursor-pointer rounded-2xl bg-brand-orange/80 p-3 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl sm:rounded-3xl sm:p-4" data-delay="80">
+              <div className="mb-2 flex h-20 w-full items-center justify-center sm:mb-3 sm:h-24 md:h-32">
+                <div className="crystal-yellow flex h-14 w-14 items-center justify-center rounded-2xl sm:h-16 sm:w-16 sm:rounded-3xl md:h-20 md:w-20">
+                  <svg className="h-8 w-8 text-brand-light sm:h-10 sm:w-10 md:h-12 md:w-12" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V21l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" />
                   </svg>
                 </div>
               </div>
-              <h3 className="text-center text-sm font-semibold text-brand-dark">{m.landing.partnerAir}</h3>
+              <h3 className="text-center text-xs font-semibold text-brand-dark sm:text-sm">{m.landing.partnerAir}</h3>
             </div>
-            <div className="anim-init cursor-pointer rounded-3xl bg-brand-orange/80 p-4 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl" data-delay="160">
-              <div className="mb-3 flex h-32 w-full items-center justify-center">
-                <div className="crystal-yellow flex h-20 w-20 items-center justify-center rounded-3xl">
-                  <svg className="h-12 w-12 text-brand-light" fill="currentColor" viewBox="0 0 24 24">
+            <div className="anim-init cursor-pointer rounded-2xl bg-brand-orange/80 p-3 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl sm:rounded-3xl sm:p-4" data-delay="160">
+              <div className="mb-2 flex h-20 w-full items-center justify-center sm:mb-3 sm:h-24 md:h-32">
+                <div className="crystal-yellow flex h-14 w-14 items-center justify-center rounded-2xl sm:h-16 sm:w-16 sm:rounded-3xl md:h-20 md:w-20">
+                  <svg className="h-8 w-8 text-brand-light sm:h-10 sm:w-10 md:h-12 md:w-12" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M2.5 19h19l2-9H4.5l-2 9zm16.5-9h2L21 4H3l1.5 6h14.5z" />
                   </svg>
                 </div>
               </div>
-              <h3 className="text-center text-sm font-semibold text-brand-dark">{m.landing.partnerSea}</h3>
+              <h3 className="text-center text-xs font-semibold text-brand-dark sm:text-sm">{m.landing.partnerSea}</h3>
             </div>
-            <div className="anim-init cursor-pointer rounded-3xl bg-brand-orange/80 p-4 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl" data-delay="240">
-              <div className="mb-3 flex h-32 w-full items-center justify-center">
-                <div className="crystal-yellow flex h-20 w-20 items-center justify-center rounded-3xl">
-                  <svg className="h-12 w-12 text-brand-light" fill="currentColor" viewBox="0 0 24 24">
+            <div className="anim-init cursor-pointer rounded-2xl bg-brand-orange/80 p-3 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl sm:rounded-3xl sm:p-4" data-delay="240">
+              <div className="mb-2 flex h-20 w-full items-center justify-center sm:mb-3 sm:h-24 md:h-32">
+                <div className="crystal-yellow flex h-14 w-14 items-center justify-center rounded-2xl sm:h-16 sm:w-16 sm:rounded-3xl md:h-20 md:w-20">
+                  <svg className="h-8 w-8 text-brand-light sm:h-10 sm:w-10 md:h-12 md:w-12" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
                   </svg>
                 </div>
               </div>
-              <h3 className="text-center text-sm font-semibold text-brand-dark">{m.landing.partnerSmart}</h3>
+              <h3 className="text-center text-xs font-semibold text-brand-dark sm:text-sm">{m.landing.partnerSmart}</h3>
             </div>
-            <div className="anim-init cursor-pointer rounded-3xl bg-brand-orange/80 p-4 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl" data-delay="320">
-              <div className="mb-3 flex h-32 w-full items-center justify-center">
-                <div className="crystal-yellow flex h-20 w-20 items-center justify-center rounded-3xl">
-                  <svg className="h-12 w-12 text-brand-light" fill="currentColor" viewBox="0 0 24 24">
+            <div className="anim-init cursor-pointer rounded-2xl bg-brand-orange/80 p-3 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl sm:rounded-3xl sm:p-4" data-delay="320">
+              <div className="mb-2 flex h-20 w-full items-center justify-center sm:mb-3 sm:h-24 md:h-32">
+                <div className="crystal-yellow flex h-14 w-14 items-center justify-center rounded-2xl sm:h-16 sm:w-16 sm:rounded-3xl md:h-20 md:w-20">
+                  <svg className="h-8 w-8 text-brand-light sm:h-10 sm:w-10 md:h-12 md:w-12" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3zm5 15h-2v-6H9v6H7v-7.81l5-4.5 5 4.5V18z" />
                   </svg>
                 </div>
               </div>
-              <h3 className="text-center text-sm font-semibold text-brand-dark">{m.landing.partnerWarehouses}</h3>
+              <h3 className="text-center text-xs font-semibold text-brand-dark sm:text-sm">{m.landing.partnerWarehouses}</h3>
             </div>
-            <div className="anim-init cursor-pointer rounded-3xl bg-brand-orange/80 p-4 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl" data-delay="400">
-              <div className="mb-3 flex h-32 w-full items-center justify-center">
-                <div className="crystal-yellow flex h-20 w-20 items-center justify-center rounded-3xl">
-                  <svg className="h-12 w-12 text-brand-light" fill="currentColor" viewBox="0 0 24 24">
+            <div className="anim-init cursor-pointer rounded-2xl bg-brand-orange/80 p-3 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl sm:rounded-3xl sm:p-4" data-delay="400">
+              <div className="mb-2 flex h-20 w-full items-center justify-center sm:mb-3 sm:h-24 md:h-32">
+                <div className="crystal-yellow flex h-14 w-14 items-center justify-center rounded-2xl sm:h-16 sm:w-16 sm:rounded-3xl md:h-20 md:w-20">
+                  <svg className="h-8 w-8 text-brand-light sm:h-10 sm:w-10 md:h-12 md:w-12" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" />
                   </svg>
                 </div>
               </div>
-              <h3 className="text-center text-sm font-semibold text-brand-dark">{m.landing.partnerCustoms}</h3>
+              <h3 className="text-center text-xs font-semibold text-brand-dark sm:text-sm">{m.landing.partnerCustoms}</h3>
             </div>
           </div>
         </div>
       </section>
 
       {/* Divider */}
-      <div className="py-8">
-        <div className="mx-auto max-w-7xl px-4">
+      <div className="py-5 sm:py-6 md:py-8">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="relative">
             <div className="h-1 rounded-full bg-gradient-to-r from-transparent via-brand-orange to-transparent shadow-lg" />
             <div className="absolute start-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2">
@@ -563,23 +551,23 @@ export function LandingPage() {
       </div>
 
       {/* ── REGIONAL COVERAGE (GCC + Egypt) ── */}
-      <section id="coverage" className="scroll-mt-24 bg-gray-100 py-16">
-        <div className="mx-auto max-w-7xl px-4">
-          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-2">
-            <div className="anim-init from-left" data-delay="0">
+      <section id="coverage" className="scroll-mt-24 bg-gray-100 py-10 sm:py-12 md:py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="grid grid-cols-1 items-center gap-8 sm:gap-10 lg:grid-cols-2 lg:gap-12">
+            <div className="anim-init" data-delay="0">
               <RegionMap />
             </div>
             <div className="anim-init from-right text-center lg:text-start" data-delay="120">
-              <p className="mb-3 text-lg font-medium text-brand-orange">{m.landing.coverageKicker}</p>
-              <h2 className="mb-6 text-3xl font-bold text-brand-dark sm:text-4xl">
+              <p className="mb-2 text-sm font-medium text-brand-orange sm:mb-3 sm:text-base md:text-lg">{m.landing.coverageKicker}</p>
+              <h2 className="mb-4 text-2xl font-bold text-brand-dark sm:mb-6 sm:text-3xl md:text-4xl">
                 {m.landing.coverageTitle}
               </h2>
-              <p className="mb-8 text-base leading-relaxed text-gray-700 sm:text-lg">
+              <p className="mb-6 text-sm leading-relaxed text-gray-700 sm:mb-8 sm:text-base md:text-lg">
                 {m.landing.coverageDesc}
               </p>
               <Link
                 href="/contact"
-                className="inline-block rounded-xl bg-brand-orange px-10 py-4 text-base font-semibold text-brand-dark shadow-lg transition-all duration-300 hover:scale-105 hover:bg-brand-orange-hover hover:shadow-xl sm:text-lg"
+                className="inline-block rounded-xl bg-brand-orange px-6 py-3 text-sm font-semibold text-brand-dark shadow-lg transition-all duration-300 hover:scale-105 hover:bg-brand-orange-hover hover:shadow-xl sm:px-8 sm:py-3.5 sm:text-base md:px-10 md:py-4 md:text-lg"
               >
                 {m.landing.coverageContact}
               </Link>
@@ -589,14 +577,14 @@ export function LandingPage() {
       </section>
 
       {/* ── FAQ (phone chat style) ── */}
-      <section className="bg-gray-100 py-16">
-        <div className="mx-auto max-w-7xl px-4">
-          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-2">
-            <div className="anim-init order-2 flex justify-center lg:order-1" data-delay="0">
+      <section className="bg-gray-100 py-10 sm:py-12 md:py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="flex flex-col items-center gap-8 sm:gap-10 lg:gap-12">
+            <div className="anim-init flex w-full justify-center" data-delay="0">
               {/* Phone frame — locked to LTR so the chat layout (notch, status bar,
                   bubble sides) stays identical in Arabic and English. Each bubble's
                   text uses dir="auto" so Arabic content still renders RTL inside. */}
-              <div dir="ltr" className="relative w-full max-w-[306px]">
+              <div dir="ltr" className="relative mx-auto w-full max-w-[260px] sm:max-w-[280px] md:max-w-[306px]">
                 {/* Device frame image */}
                 <div className="relative aspect-[9/19.5] w-full drop-shadow-2xl">
                   <Image
@@ -681,17 +669,17 @@ export function LandingPage() {
                 </div>
               </div>
             </div>
-            <div className="anim-init from-right order-1 text-center lg:order-2 lg:text-start" data-delay="0">
-              <p className="mb-6 text-xl font-medium text-brand-orange">{m.landing.faqKicker}</p>
-              <h2 className="mb-6 text-4xl font-bold text-brand-dark lg:text-5xl">
+            <div className="anim-init from-right text-center" data-delay="0">
+              <p className="mb-3 text-base font-medium text-brand-orange sm:mb-4 sm:text-lg md:mb-6 md:text-xl">{m.landing.faqKicker}</p>
+              <h2 className="mb-4 text-2xl font-bold text-brand-dark sm:mb-5 sm:text-3xl md:mb-6 md:text-4xl lg:text-5xl">
                 {m.landing.faqTitleLine1}{" "}
                 {m.landing.faqTitleHighlight}
               </h2>
-              <h3 className="mb-8 text-2xl font-bold text-brand-dark lg:text-3xl">{m.landing.faqSubtitle}</h3>
-              <p className="mb-10 text-lg leading-relaxed text-gray-700 lg:text-xl">{m.landing.faqHelp}</p>
+              <h3 className="mb-5 text-xl font-bold text-brand-dark sm:mb-6 sm:text-2xl md:mb-8 lg:text-3xl">{m.landing.faqSubtitle}</h3>
+              <p className="mb-6 text-sm leading-relaxed text-gray-700 sm:mb-8 sm:text-base md:mb-10 md:text-lg lg:text-xl">{m.landing.faqHelp}</p>
               <Link
                 href="/contact"
-                className="inline-block rounded-xl bg-brand-orange px-10 py-4 text-lg font-semibold text-brand-dark shadow-lg transition-all duration-300 hover:scale-105 hover:bg-brand-orange-hover hover:shadow-xl"
+                className="inline-block rounded-xl bg-brand-orange px-6 py-3 text-sm font-semibold text-brand-dark shadow-lg transition-all duration-300 hover:scale-105 hover:bg-brand-orange-hover hover:shadow-xl sm:px-8 sm:py-3.5 sm:text-base md:px-10 md:py-4 md:text-lg"
               >
                 {m.landing.faqContact}
               </Link>
@@ -701,11 +689,11 @@ export function LandingPage() {
       </section>
 
       {/* ── TESTIMONIALS ── */}
-      <section className="bg-gray-100 py-16">
-        <div className="mx-auto max-w-7xl px-4">
-          <div className="anim-init mb-12 text-center">
-            <h2 className="mb-4 text-4xl font-bold text-brand-dark">{m.landing.testimonialsTitle}</h2>
-            <p className="text-lg leading-relaxed text-gray-700">{m.landing.testimonialsSub}</p>
+      <section className="bg-gray-100 py-10 sm:py-12 md:py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="anim-init mb-8 text-center sm:mb-10 md:mb-12">
+            <h2 className="mb-3 text-2xl font-bold text-brand-dark sm:mb-4 sm:text-3xl md:text-4xl">{m.landing.testimonialsTitle}</h2>
+            <p className="text-sm leading-relaxed text-gray-700 sm:text-base md:text-lg">{m.landing.testimonialsSub}</p>
           </div>
           <div className="anim-init from-left relative mx-auto max-w-2xl text-center" data-delay="100">
             <button
@@ -728,14 +716,14 @@ export function LandingPage() {
                 <path fillRule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clipRule="evenodd" />
               </svg>
             </button>
-            <div className="mx-auto max-w-md rounded-xl bg-white p-8 shadow-lg">
-              <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-brand-light">
-                <svg className="h-10 w-10 text-white" fill="currentColor" viewBox="0 0 20 20">
+            <div className="mx-auto max-w-sm rounded-xl bg-white p-5 shadow-lg sm:max-w-md sm:p-6 md:p-8">
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-light sm:mb-5 sm:h-14 sm:w-14 md:mb-6 md:h-16 md:w-16">
+                <svg className="h-7 w-7 text-white sm:h-8 sm:w-8 md:h-10 md:w-10" fill="currentColor" viewBox="0 0 20 20">
                   <path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" />
                 </svg>
               </div>
-              <p className="mb-6 text-sm leading-relaxed text-gray-700">{testimonials[ti].text}</p>
-              <h3 className="mb-2 text-lg font-bold uppercase tracking-wide text-gray-800">{testimonials[ti].name}</h3>
+              <p className="mb-4 text-xs leading-relaxed text-gray-700 sm:mb-5 sm:text-sm md:mb-6">{testimonials[ti].text}</p>
+              <h3 className="mb-2 text-base font-bold uppercase tracking-wide text-gray-800 sm:text-lg">{testimonials[ti].name}</h3>
               {(() => {
                 const country = testimonials[ti].country;
                 const code = COUNTRY_CODE_BY_NAME[country];
@@ -769,23 +757,23 @@ export function LandingPage() {
                 );
               })()}
             </div>
-            <div className="mt-4 flex justify-center gap-4 lg:hidden">
-              <button type="button" className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange text-brand-dark" onClick={() => setTi((i) => (i - 1 + testimonials.length) % testimonials.length)} aria-label={m.aria.prevTestimonial}>‹</button>
-              <button type="button" className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange text-brand-dark" onClick={() => setTi((i) => (i + 1) % testimonials.length)} aria-label={m.aria.nextTestimonial}>›</button>
+            <div className="mt-4 flex justify-center gap-3 lg:hidden">
+              <button type="button" className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-orange text-lg font-bold text-brand-dark transition-colors hover:bg-brand-orange-hover sm:h-12 sm:w-12" onClick={() => setTi((i) => (i - 1 + testimonials.length) % testimonials.length)} aria-label={m.aria.prevTestimonial}>‹</button>
+              <button type="button" className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-orange text-lg font-bold text-brand-dark transition-colors hover:bg-brand-orange-hover sm:h-12 sm:w-12" onClick={() => setTi((i) => (i + 1) % testimonials.length)} aria-label={m.aria.nextTestimonial}>›</button>
             </div>
           </div>
         </div>
       </section>
 
       {/* ── CTA ── */}
-      <section id="contact" className="scroll-mt-24 bg-brand-dark py-16 text-white">
-        <div className="anim-init from-scale mx-auto max-w-7xl px-4 text-center">
-          <h2 className="mb-4 text-4xl font-bold">{m.landing.ctaTitle}</h2>
-          <p className="mb-8 text-lg text-white/90">{m.landing.ctaSub}</p>
+      <section id="contact" className="scroll-mt-24 bg-brand-dark py-10 text-white sm:py-12 md:py-16">
+        <div className="anim-init from-scale mx-auto max-w-7xl px-4 text-center sm:px-6">
+          <h2 className="mb-3 text-2xl font-bold sm:mb-4 sm:text-3xl md:text-4xl">{m.landing.ctaTitle}</h2>
+          <p className="mb-6 text-sm text-white/90 sm:mb-8 sm:text-base md:text-lg">{m.landing.ctaSub}</p>
           <div className="mx-auto max-w-2xl">
             <Link
               href="/contact"
-              className="cta-pulse inline-block rounded-lg bg-brand-orange px-12 py-4 text-lg font-semibold text-brand-dark transition-colors hover:bg-brand-orange-hover"
+              className="cta-pulse inline-block rounded-lg bg-brand-orange px-8 py-3 text-sm font-semibold text-brand-dark transition-colors hover:bg-brand-orange-hover sm:px-10 sm:py-3.5 sm:text-base md:px-12 md:py-4 md:text-lg"
             >
               {m.landing.ctaButton}
             </Link>
@@ -797,7 +785,7 @@ export function LandingPage() {
       {showTop ? (
         <button
           type="button"
-          className="fixed bottom-6 end-24 z-40 flex h-12 w-12 items-center justify-center text-white glass-btn glass-btn-primary"
+          className="fixed bottom-6 end-20 z-40 flex h-10 w-10 items-center justify-center text-white glass-btn glass-btn-primary sm:end-24 sm:h-12 sm:w-12"
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
           aria-label={m.aria.backToTop}
         >
@@ -806,18 +794,18 @@ export function LandingPage() {
       ) : null}
 
       {/* FAB */}
-      <div className="fixed bottom-6 end-6 z-50 flex flex-col gap-3" ref={fabRef}>
+      <div className="fixed bottom-4 end-4 z-50 flex flex-col gap-2 sm:bottom-6 sm:end-6 sm:gap-3" ref={fabRef}>
         <Link
           href="/order-request"
-          className="crystal-yellow flex h-14 w-14 items-center justify-center text-white"
+          className="crystal-yellow flex h-11 w-11 items-center justify-center text-white sm:h-14 sm:w-14"
           aria-label={m.pages.orderRequest.heading}
         >
-          <MessageCircle className="h-6 w-6" strokeWidth={2.25} aria-hidden />
+          <MessageCircle className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={2.25} aria-hidden />
         </Link>
         <button
           type="button"
           id="fab-toggle"
-          className="crystal-yellow flex h-14 w-14 items-center justify-center text-white"
+          className="crystal-yellow flex h-11 w-11 items-center justify-center text-white sm:h-14 sm:w-14"
           aria-expanded={fabOpen}
           aria-label={m.aria.quickActions}
           onClick={(e) => { e.stopPropagation(); setFabOpen((v) => !v); }}

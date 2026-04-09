@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Home as HomeIcon, Star } from "lucide-react";
 
 import { useLocale } from "@/i18n/locale-context";
@@ -212,11 +212,6 @@ export function RegionMap() {
   const { messages: m } = useLocale();
   const [hoverId, setHoverId] = useState<CountryId | null>(null);
 
-  const totalLocations = useMemo(
-    () => REGION_COUNTRIES.reduce((sum, c) => sum + c.count, 0),
-    []
-  );
-
   const hovered = hoverId
     ? REGION_COUNTRIES.find((c) => c.id === hoverId) ?? null
     : null;
@@ -254,20 +249,26 @@ export function RegionMap() {
             y="-10%"
             width="120%"
             height="120%"
+            colorInterpolationFilters="sRGB"
           >
             {/* Lightly soften the flag details — just enough that hard edges
                 between flag stripes don't look harsh against the country
                 outlines, but the flag colours stay readable. */}
-            <feGaussianBlur stdDeviation="1.2" />
+            <feGaussianBlur stdDeviation="1.2" result="blurred" />
             {/* Desaturate to grayscale, then bias the result toward blue.
                 Output channel = matrix row · (R, G, B, A, 1). */}
             <feColorMatrix
               type="matrix"
+              in="blurred"
               values="0.18 0.18 0.18 0 0.05
                       0.22 0.22 0.22 0 0.18
                       0.45 0.45 0.45 0 0.40
                       0    0    0    1 0"
+              result="tinted"
             />
+            {/* Clip the filtered result back to the original country shapes
+                so no rectangular fringe leaks outside the clip paths. */}
+            <feComposite in="tinted" in2="SourceGraphic" operator="in" />
           </filter>
         </defs>
 
@@ -280,17 +281,16 @@ export function RegionMap() {
           {REGION_COUNTRIES.map((c) => {
             const bbox = pathBoundingBox(c.path, ...(c.extraPaths ?? []));
             return (
-              <image
-                key={`flag-${c.id}`}
-                href={`/flags/${c.id}.png`}
-                xlinkHref={`/flags/${c.id}.png`}
-                x={bbox.x}
-                y={bbox.y}
-                width={bbox.width}
-                height={bbox.height}
-                preserveAspectRatio="xMidYMid slice"
-                clipPath={`url(#clip-${c.id})`}
-              />
+              <g key={`flag-${c.id}`} clipPath={`url(#clip-${c.id})`}>
+                <image
+                  href={`/flags/${c.id}.png`}
+                  x={bbox.x}
+                  y={bbox.y}
+                  width={bbox.width}
+                  height={bbox.height}
+                  preserveAspectRatio="xMidYMid slice"
+                />
+              </g>
             );
           })}
         </g>
@@ -350,10 +350,10 @@ export function RegionMap() {
           <span className="font-semibold">
             {hovered
               ? m.landing[hovered.nameKey]
-              : `${totalLocations}+ ${m.landing.coverageLocations}`}
+              : m.landing.coverageKicker}
           </span>
         </div>
-        {hovered ? (
+        {hovered && (
           <span className="rounded-full bg-brand-dark/10 px-3 py-1 text-xs font-medium">
             {hovered.isHq ? (
               <span className="inline-flex items-center gap-1">
@@ -361,12 +361,8 @@ export function RegionMap() {
                 {m.landing.coverageHq}
               </span>
             ) : (
-              `${hovered.count} ${m.landing.coverageLocations}`
+              m.landing[hovered.nameKey]
             )}
-          </span>
-        ) : (
-          <span className="text-xs text-brand-dark/70">
-            {m.landing.coverageKicker}
           </span>
         )}
       </div>

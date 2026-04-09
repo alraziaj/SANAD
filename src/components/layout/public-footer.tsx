@@ -10,12 +10,12 @@ export function PublicFooter() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="bg-brand-dark py-12 text-white">
-      <div className="mx-auto max-w-7xl px-4">
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-6">
+    <footer className="bg-brand-dark py-8 text-white sm:py-10 md:py-12">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="grid grid-cols-2 gap-6 text-center lg:text-start sm:gap-8 md:grid-cols-2 lg:grid-cols-6">
           <div className="lg:col-span-1">
-            <h4 className="mb-4 text-lg font-semibold text-brand-orange">{f.shipping}</h4>
-            <ul className="space-y-2 text-sm">
+            <h4 className="mb-2 text-sm font-semibold text-brand-orange sm:mb-3 sm:text-base md:mb-4 md:text-lg">{f.shipping}</h4>
+            <ul className="space-y-1.5 text-xs sm:space-y-2 sm:text-sm">
               <li>
                 <Link href="/services" className="transition-colors hover:text-brand-light">
                   {f.road}
@@ -45,8 +45,8 @@ export function PublicFooter() {
           </div>
 
           <div className="lg:col-span-1">
-            <h4 className="mb-4 text-lg font-semibold text-brand-orange">{f.logistics}</h4>
-            <ul className="space-y-2 text-sm">
+            <h4 className="mb-2 text-sm font-semibold text-brand-orange sm:mb-3 sm:text-base md:mb-4 md:text-lg">{f.logistics}</h4>
+            <ul className="space-y-1.5 text-xs sm:space-y-2 sm:text-sm">
               <li>
                 <Link href="/services" className="transition-colors hover:text-brand-light">
                   {f.customs}
@@ -76,8 +76,8 @@ export function PublicFooter() {
           </div>
 
           <div className="lg:col-span-1">
-            <h4 className="mb-4 text-lg font-semibold text-brand-orange">{f.featuredLinks}</h4>
-            <ul className="space-y-2 text-sm">
+            <h4 className="mb-2 text-sm font-semibold text-brand-orange sm:mb-3 sm:text-base md:mb-4 md:text-lg">{f.featuredLinks}</h4>
+            <ul className="space-y-1.5 text-xs sm:space-y-2 sm:text-sm">
               <li>
                 <Link href="/about" className="transition-colors hover:text-brand-light">
                   {m.nav.about}
@@ -107,24 +107,24 @@ export function PublicFooter() {
           </div>
 
           <div className="lg:col-span-1">
-            <h4 className="mb-4 text-lg font-semibold text-brand-orange">{f.stayInTouch}</h4>
-            <div className="space-y-3 text-sm">
-              <div className="flex items-center gap-2">
+            <h4 className="mb-2 text-sm font-semibold text-brand-orange sm:mb-3 sm:text-base md:mb-4 md:text-lg">{f.stayInTouch}</h4>
+            <div className="space-y-2 text-xs sm:space-y-3 sm:text-sm">
+              <div className="flex items-center justify-center lg:justify-start gap-2">
                 <span className="text-brand-orange">◎</span>
                 <span>{f.region}</span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-center lg:justify-start gap-2">
                 <span className="text-brand-orange">☎</span>
                 <span dir="ltr">0090XXXXXXXXXX</span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-center lg:justify-start gap-2">
                 <span className="text-brand-orange">✉</span>
-                <a href="mailto:info@tamayoz.com" className="hover:text-brand-light">
-                  info@tamayoz.com
+                <a href="mailto:info@tamayozline.com" className="hover:text-brand-light">
+                  info@tamayozline.com
                 </a>
               </div>
             </div>
-            <div className="mt-4 flex gap-3">
+            <div className="mt-4 flex justify-center lg:justify-start gap-3">
               <a
                 href="#"
                 className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-orange text-brand-dark transition-colors hover:bg-brand-orange-hover"
@@ -155,21 +155,21 @@ export function PublicFooter() {
             </div>
           </div>
 
-          <div className="text-center lg:col-span-2 lg:text-start">
-            <div className="mb-4">
+          <div className="col-span-2 lg:col-span-2">
+            <div className="mb-3 sm:mb-4">
               <Image
                 src="/al-tamayoz-logo.png"
                 alt="Al Tamayoz | التميز"
-                width={320}
-                height={120}
-                className="h-16 w-auto object-contain brightness-0 invert sm:h-20"
+                width={600}
+                height={225}
+                className="mx-auto w-auto object-contain brightness-0 invert h-[80px] sm:h-[110px] md:h-[150px]"
               />
             </div>
-            <p className="text-sm leading-relaxed text-white/90">{f.blurb}</p>
+            <p className="text-xs leading-relaxed text-white/90 sm:text-sm text-center">{f.blurb}</p>
           </div>
         </div>
 
-        <div className="mt-8 pt-8 text-center text-sm">
+        <div className="mt-6 pt-6 text-center text-xs sm:mt-8 sm:pt-8 sm:text-sm">
           <p>
             © {year} Tamayoz. {f.copyright}
           </p>

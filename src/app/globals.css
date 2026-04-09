@@ -38,6 +38,11 @@
   --font-english: var(--font-noto-latin), var(--font-noto-arabic), ui-sans-serif, system-ui, sans-serif;
 }
 
+html,
+body {
+  overflow-x: hidden;
+}
+
 body {
   background:
     radial-gradient(900px 520px at 14% 12%, rgba(0, 124, 192, 0.20), transparent 55%),
@@ -367,8 +372,9 @@ html[dir="ltr"] .font-english {
 .anim-init.is-visible {
   opacity: 1;
   transform: none;
-  filter: blur(0);
+  filter: none;
 }
+
 
 /* Floating decoration */
 @keyframes floatGlow {
@@ -453,14 +459,17 @@ html[dir="ltr"] .font-english {
   transform-style: preserve-3d;
 }
 
-.flip-card:hover .flip-card-inner,
-.flip-card:focus-within .flip-card-inner {
-  transform: rotateY(180deg);
-}
+/* Desktop only: hover / focus flip */
+@media (min-width: 640px) {
+  .flip-card:hover .flip-card-inner,
+  .flip-card:focus-within .flip-card-inner {
+    transform: rotateY(180deg);
+  }
 
-html[dir="rtl"] .flip-card:hover .flip-card-inner,
-html[dir="rtl"] .flip-card:focus-within .flip-card-inner {
-  transform: rotateY(-180deg);
+  html[dir="rtl"] .flip-card:hover .flip-card-inner,
+  html[dir="rtl"] .flip-card:focus-within .flip-card-inner {
+    transform: rotateY(-180deg);
+  }
 }
 
 .flip-card-face {
@@ -491,8 +500,79 @@ html[dir="rtl"] .flip-card:focus-within .flip-card-inner {
   transform: rotateY(180deg);
   background: linear-gradient(135deg, var(--ikea-blue) 0%, var(--ikea-blue-bright) 100%);
   color: #ffffff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 html[dir="rtl"] .flip-card-back {
   transform: rotateY(-180deg);
+}
+
+/* ── Mobile refinements ── */
+
+/* Smoother, shorter scroll-triggered animations on small screens */
+@media (max-width: 639px) {
+  .anim-init {
+    transform: translateY(20px);
+    filter: blur(1px);
+    transition-duration: 0.55s;
+  }
+
+  .anim-init.from-left {
+    transform: translateX(-24px);
+  }
+
+  .anim-init.from-right {
+    transform: translateX(24px);
+  }
+
+  .anim-init.from-scale {
+    transform: scale(0.92);
+  }
+
+  .hero-item {
+    animation-duration: 0.7s;
+  }
+
+  /* Tighten body background gradients for small screens */
+  body {
+    background:
+      radial-gradient(500px 300px at 14% 12%, rgba(0, 124, 192, 0.14), transparent 55%),
+      radial-gradient(500px 300px at 78% 16%, rgba(251, 217, 20, 0.14), transparent 55%),
+      linear-gradient(180deg, var(--ikea-gray-bg) 0%, #ffffff 45%);
+  }
+
+  /* Mobile flip: use opacity crossfade instead of 3D rotation
+     (filter / backdrop-filter break preserve-3d on mobile WebKit) */
+  .flip-card .flip-card-back {
+    transform: none;
+    -webkit-backface-visibility: visible;
+    backface-visibility: visible;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+  }
+
+  html[dir="rtl"] .flip-card .flip-card-back {
+    transform: none;
+  }
+
+  .flip-card .flip-card-front {
+    transition: opacity 0.4s ease;
+  }
+
+  .flip-card.flipped .flip-card-inner {
+    transform: none;
+  }
+
+  .flip-card.flipped .flip-card-front {
+    opacity: 0;
+  }
+
+  .flip-card.flipped .flip-card-back {
+    opacity: 1;
+  }
+
+  .flip-card-face {
+    border-radius: 1.25rem;
+  }
 }

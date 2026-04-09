@@ -81,8 +81,7 @@ export function PublicNavbar() {
               alt="Al Tamayoz | التميز"
               width={300}
               height={300}
-              style={{ height: 160, width: "auto" }}
-              className={`object-contain ${barSolid ? "" : "brightness-0 invert"}`}
+              className={`h-20 w-auto object-contain sm:h-24 md:h-28 lg:h-32 ${barSolid ? "" : "brightness-0 invert"}`}
               priority
             />
           </Link>
