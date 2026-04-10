@@ -15,7 +15,7 @@ import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES } from "@/frontend/constants/quote-currencies";
 import { formatDate, formatDecimal, formatNumber } from "@/frontend/format";
 import { Archive, FileDown, Loader2, Mail, Pencil, Plus, Receipt, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 export type InvoiceListRow = Invoice & {
@@ -167,6 +167,7 @@ export function InvoicesPageClient({
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [invoices, setInvoices] = useState(initialInvoices);
   const [listScope, setListScope] = useState<ListScope>(initialListScope);
+  const [countryFilter, setCountryFilter] = useState<string>("");
   const [clients, setClients] = useState(() => [...initialClients]);
   const scopeEffectSkip = useRef(true);
   const scopeFetchGen = useRef(0);
@@ -234,7 +235,7 @@ export function InvoicesPageClient({
     };
   }, [anyModalOpen, setFullscreenModalOpen]);
 
-  async function refreshList(scope: ListScope = listScope) {
+  const refreshList = useCallback(async (scope: ListScope) => {
     const params: {
       limit: number;
       quoteConversionOnly?: boolean;
@@ -244,7 +245,17 @@ export function InvoicesPageClient({
     else if (scope === "manual") params.standaloneOnly = true;
     const r = await getInvoices(params);
     if (r.success) setInvoices(r.data.data as InvoiceListRow[]);
-  }
+  }, []);
+
+  const filteredInvoices = useMemo(() => {
+    const c = countryFilter.trim();
+    if (!c) return invoices;
+    return invoices.filter((inv) => {
+      const from = (inv.fromCountry ?? "").trim();
+      const to = (inv.toCountry ?? "").trim();
+      return from === c || to === c;
+    });
+  }, [countryFilter, invoices]);
 
   useEffect(() => {
     if (scopeEffectSkip.current) {
@@ -262,7 +273,7 @@ export function InvoicesPageClient({
         }
       }
     })();
-  }, [listScope]);
+  }, [listScope, refreshList]);
 
   function openAddModal() {
     setAddError("");
@@ -439,7 +450,7 @@ export function InvoicesPageClient({
         alert(invoiceUiErrorMessage(r.error));
         return;
       }
-      await refreshList();
+      await refreshList(listScope);
       await downloadInvoicePdf(inv.id, inv.invoiceNumber);
       const email = inv.client.email?.trim();
       if (email) {
@@ -554,7 +565,7 @@ export function InvoicesPageClient({
         return;
       }
       setEditTarget(null);
-      await refreshList();
+      await refreshList(listScope);
     } finally {
       setEditSaving(false);
     }
@@ -570,7 +581,7 @@ export function InvoicesPageClient({
         alert(invoiceUiErrorMessage(r.error));
         return;
       }
-      await refreshList();
+      await refreshList(listScope);
     } finally {
       setRowBusy(null);
     }
@@ -592,7 +603,7 @@ export function InvoicesPageClient({
         alert(invoiceUiErrorMessage(r.error));
         return;
       }
-      await refreshList();
+      await refreshList(listScope);
     } finally {
       setRowBusy(null);
     }
@@ -679,27 +690,43 @@ export function InvoicesPageClient({
         ))}
       </div>
 
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <label className="text-sm font-medium text-gray-700">الدولة</label>
+        <select
+          value={countryFilter}
+          onChange={(e) => setCountryFilter(e.target.value)}
+          className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+        >
+          <option value="">الكل</option>
+          {operatingCountries.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {/* Mobile: cards (each invoice = 1 card). Desktop: table. */}
       <div className="mt-6 md:hidden" aria-busy={scopeListLoading}>
-        {invoices.length === 0 ? (
+        {filteredInvoices.length === 0 ? (
           <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
             لا توجد فواتير في هذا العرض. استخدم «تحويل إلى فاتورة» من عروض الأسعار، أو «إضافة فاتورة»، أو غيّر التصفية.
           </div>
         ) : (
           <div className="-mx-3 overflow-x-auto overscroll-x-contain touch-pan-x px-3">
-            <div className="flex snap-x snap-mandatory gap-3 pb-2">
-              {invoices.map((inv) => {
-                const busySend = rowBusy?.id === inv.id && rowBusy.kind === "send";
-                const busyDl = rowBusy?.id === inv.id && rowBusy.kind === "download";
-                const busyArch = rowBusy?.id === inv.id && rowBusy.kind === "archive";
-                const busyDel = rowBusy?.id === inv.id && rowBusy.kind === "delete";
+            <div className="flex snap-x snap-mandatory gap-3 pb-2 touch-pan-x">
+              {filteredInvoices.map((inv) => {
+                const busySend = rowBusy?.id === inv.id && rowBusy?.kind === "send";
+                const busyDl = rowBusy?.id === inv.id && rowBusy?.kind === "download";
+                const busyArch = rowBusy?.id === inv.id && rowBusy?.kind === "archive";
+                const busyDel = rowBusy?.id === inv.id && rowBusy?.kind === "delete";
                 const rowDisabled = busySend || busyDl || busyArch || busyDel;
                 const archived = inv.status === InvoiceStatus.CANCELLED;
                 const paid = inv.status === InvoiceStatus.PAID;
                 return (
                   <article
                     key={inv.id}
-                    className="w-[min(92vw,26rem)] shrink-0 snap-start rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
+                    className="w-[min(92vw,26rem)] shrink-0 snap-start select-none rounded-2xl border border-gray-200 bg-white p-4 shadow-sm touch-pan-x"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -853,18 +880,18 @@ export function InvoicesPageClient({
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {invoices.length === 0 ? (
+            {filteredInvoices.length === 0 ? (
               <tr>
                 <td colSpan={10} className="px-4 py-10 text-center text-gray-500">
                   لا توجد فواتير في هذا العرض. استخدم «تحويل إلى فاتورة» من عروض الأسعار، أو «إضافة فاتورة»، أو غيّر التصفية.
                 </td>
               </tr>
             ) : (
-              invoices.map((inv) => {
-                const busySend = rowBusy?.id === inv.id && rowBusy.kind === "send";
-                const busyDl = rowBusy?.id === inv.id && rowBusy.kind === "download";
-                const busyArch = rowBusy?.id === inv.id && rowBusy.kind === "archive";
-                const busyDel = rowBusy?.id === inv.id && rowBusy.kind === "delete";
+              filteredInvoices.map((inv) => {
+                const busySend = rowBusy?.id === inv.id && rowBusy?.kind === "send";
+                const busyDl = rowBusy?.id === inv.id && rowBusy?.kind === "download";
+                const busyArch = rowBusy?.id === inv.id && rowBusy?.kind === "archive";
+                const busyDel = rowBusy?.id === inv.id && rowBusy?.kind === "delete";
                 const rowDisabled = busySend || busyDl || busyArch || busyDel;
                 const archived = inv.status === InvoiceStatus.CANCELLED;
                 const paid = inv.status === InvoiceStatus.PAID;

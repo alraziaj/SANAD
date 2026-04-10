@@ -25,12 +25,37 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
   const router = useRouter();
   const allowed = useMemo(() => new Set(operatingCountries), [operatingCountries]);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [countryFilter, setCountryFilter] = useState<string>("");
 
-  if (initial.length === 0) {
+  const filtered = useMemo(() => {
+    const c = countryFilter.trim();
+    if (!c) return initial;
+    return initial.filter((row) => row.fromCountry.trim() === c || row.toCountry.trim() === c);
+  }, [countryFilter, initial]);
+
+  if (filtered.length === 0) {
     return (
-      <p className="mt-6 rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
-        لا توجد طلبات جديدة في الانتظار.
-      </p>
+      <>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <label className="text-sm font-medium text-gray-700">الدولة</label>
+          <select
+            value={countryFilter}
+            onChange={(e) => setCountryFilter(e.target.value)}
+            className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+          >
+            <option value="">الكل</option>
+            {operatingCountries.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <p className="mt-6 rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
+          لا توجد طلبات جديدة في الانتظار.
+        </p>
+      </>
     );
   }
 
@@ -51,11 +76,27 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
 
   return (
     <>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <label className="text-sm font-medium text-gray-700">الدولة</label>
+        <select
+          value={countryFilter}
+          onChange={(e) => setCountryFilter(e.target.value)}
+          className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+        >
+          <option value="">الكل</option>
+          {operatingCountries.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {/* Mobile: cards. Desktop: table. */}
       <div className="mt-6 md:hidden">
         <div className="-mx-3 overflow-x-auto overscroll-x-contain touch-pan-x px-3">
-          <div className="flex snap-x snap-mandatory gap-3 pb-2">
-            {initial.map((row) => {
+          <div className="flex snap-x snap-mandatory gap-3 pb-2 touch-pan-x">
+            {filtered.map((row) => {
               const countriesOk =
                 allowed.size > 0 &&
                 allowed.has(row.fromCountry.trim()) &&
@@ -70,7 +111,7 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
               return (
                 <article
                   key={row.id}
-                  className="w-[min(92vw,26rem)] shrink-0 snap-start rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
+                  className="w-[min(92vw,26rem)] shrink-0 snap-start select-none rounded-2xl border border-gray-200 bg-white p-4 shadow-sm touch-pan-x"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -165,7 +206,7 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-100">
-          {initial.map((row) => {
+          {filtered.map((row) => {
             const countriesOk =
               allowed.size > 0 &&
               allowed.has(row.fromCountry.trim()) &&

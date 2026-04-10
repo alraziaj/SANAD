@@ -9,7 +9,7 @@ import {
 import type { Store } from "@/generated/prisma/browser";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { Loader2, MapPin, Pencil, Plus, Trash2, Warehouse, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
 type FormDraft = {
@@ -41,6 +41,7 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [stores, setStores] = useState(initialStores);
+  const [countryFilter, setCountryFilter] = useState<string>("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<FormDraft>(emptyDraft);
@@ -71,6 +72,12 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
     const r = await getStores();
     if (r.success) setStores(r.data);
   }
+
+  const filteredStores = useMemo(() => {
+    const c = countryFilter.trim();
+    if (!c) return stores;
+    return stores.filter((s) => s.country.trim() === c);
+  }, [countryFilter, stores]);
 
   function openCreate() {
     setEditingId(null);
@@ -196,7 +203,7 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
       ) : null}
 
       <div className="mt-6 overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm">
-        <table className="w-max min-w-[52rem] divide-y divide-gray-200 text-sm">
+        <table className="hidden w-max min-w-[52rem] divide-y divide-gray-200 text-sm md:table">
           <thead className="bg-gray-50">
             <tr>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">الدولة</th>
@@ -207,14 +214,14 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {stores.length === 0 ? (
+            {filteredStores.length === 0 ? (
               <tr>
                 <td colSpan={5} className="px-4 py-10 text-center text-gray-500">
                   لا توجد مستودعات بعد. اضغط «إضافة مستودع» للبدء.
                 </td>
               </tr>
             ) : (
-              stores.map((s) => {
+              filteredStores.map((s) => {
                 const busy = rowBusy === s.id;
                 return (
                   <tr key={s.id} className="hover:bg-gray-50/80">
@@ -276,6 +283,97 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
             )}
           </tbody>
         </table>
+
+        {/* Mobile: cards */}
+        <div className="md:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-3">
+            <label className="text-sm font-medium text-gray-700">الدولة</label>
+            <select
+              value={countryFilter}
+              onChange={(e) => setCountryFilter(e.target.value)}
+              className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+              disabled={operatingCountries.length === 0}
+            >
+              <option value="">الكل</option>
+              {operatingCountries.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {filteredStores.length === 0 ? (
+            <div className="px-4 py-10 text-center text-sm text-gray-600">
+              لا توجد مستودعات بعد. اضغط «إضافة مستودع» للبدء.
+            </div>
+          ) : (
+            <div className="-mx-3 overflow-x-auto overscroll-x-contain touch-pan-x px-3">
+              <div className="flex snap-x snap-mandatory gap-3 pb-4 pt-3 touch-pan-x">
+                {filteredStores.map((s) => {
+                  const busy = rowBusy === s.id;
+                  return (
+                    <article
+                      key={s.id}
+                      className="w-[min(92vw,26rem)] shrink-0 snap-start select-none rounded-2xl border border-gray-200 bg-white p-4 shadow-sm touch-pan-x"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs text-gray-500">الدولة</p>
+                          <p className="truncate text-base font-bold text-brand-dark">{s.country}</p>
+                          <p className="mt-1 text-xs text-gray-500">المدينة</p>
+                          <p className="truncate text-sm font-semibold text-gray-900">{s.city}</p>
+                        </div>
+                        <a
+                          href={s.googleMapsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-800 shadow-sm ring-1 ring-sky-200/90"
+                          title="فتح الخريطة"
+                          aria-label="فتح الخريطة"
+                        >
+                          <MapPin className="h-5 w-5" aria-hidden />
+                        </a>
+                      </div>
+
+                      <div className="mt-3 rounded-xl bg-gray-50 px-3 py-2">
+                        <p className="text-[11px] text-gray-500">ملاحظات</p>
+                        <p className="mt-0.5 line-clamp-3 text-sm text-gray-900">{s.notes?.trim() ? s.notes : "—"}</p>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap items-center justify-start gap-2.5">
+                        <button
+                          type="button"
+                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 shadow-sm ring-1 ring-emerald-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400"
+                          title="تعديل"
+                          aria-label="تعديل"
+                          disabled={busy}
+                          onClick={() => openEdit(s)}
+                        >
+                          <Pencil className={actionIcon} strokeWidth={2.25} aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-800 shadow-sm ring-1 ring-red-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400"
+                          title="حذف"
+                          aria-label="حذف"
+                          disabled={busy}
+                          onClick={() => void handleDelete(s)}
+                        >
+                          {busy ? (
+                            <Loader2 className={`${actionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                          ) : (
+                            <Trash2 className={actionIcon} strokeWidth={2.25} aria-hidden />
+                          )}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {modalOpen && portalTarget

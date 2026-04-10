@@ -95,6 +95,7 @@ export function ShipmentsPageClient({
   const router = useRouter();
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [assigningInvoiceId, setAssigningInvoiceId] = useState<string | null>(null);
+  const [countryFilter, setCountryFilter] = useState<string>("");
 
   const [tripModalOpen, setTripModalOpen] = useState(false);
   const [fromCountry, setFromCountry] = useState("");
@@ -113,6 +114,20 @@ export function ShipmentsPageClient({
       return c.includes(fromCountry) && c.includes(toCountry);
     });
   }, [initialVehicles, fromCountry, toCountry]);
+
+  const filteredInvoices = useMemo(() => {
+    const c = countryFilter.trim();
+    if (!c) return initialInvoices;
+    return initialInvoices.filter(
+      (inv) => (inv.fromCountry ?? "").trim() === c || (inv.toCountry ?? "").trim() === c,
+    );
+  }, [countryFilter, initialInvoices]);
+
+  const filteredTrips = useMemo(() => {
+    const c = countryFilter.trim();
+    if (!c) return initialTrips;
+    return initialTrips.filter((t) => t.fromCountry.trim() === c || t.toCountry.trim() === c);
+  }, [countryFilter, initialTrips]);
 
   function openTripModal() {
     setMsg(null);
@@ -185,25 +200,41 @@ export function ShipmentsPageClient({
         </div>
       </div>
 
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <label className="text-sm font-medium text-gray-700">الدولة</label>
+        <select
+          value={countryFilter}
+          onChange={(e) => setCountryFilter(e.target.value)}
+          className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+        >
+          <option value="">الكل</option>
+          {operatingCountries.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {/* فواتير + تعيين رحلة */}
       <section className="mt-6 flex min-h-0 flex-1 flex-col border-b border-gray-200 pb-6">
         <h2 className="text-base font-semibold text-brand-dark">الفواتير وتعيين الرحلة</h2>
         {/* Mobile: cards. Desktop: table. */}
         <div className="mt-3 md:hidden">
-          {initialInvoices.length === 0 ? (
+          {filteredInvoices.length === 0 ? (
             <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
               لا توجد فواتير.
             </div>
           ) : (
             <div className="-mx-3 overflow-x-auto overscroll-x-contain touch-pan-x px-3">
-              <div className="flex snap-x snap-mandatory gap-3 pb-2">
-                {initialInvoices.map((inv) => {
-                  const options = tripOptionsForInvoice(initialTrips, inv);
+              <div className="flex snap-x snap-mandatory gap-3 pb-2 touch-pan-x">
+                {filteredInvoices.map((inv) => {
+                  const options = tripOptionsForInvoice(filteredTrips, inv);
                   const routeReady = Boolean(inv.fromCountry?.trim() && inv.toCountry?.trim());
                   const assignedTrip: TripListRow | undefined =
                     inv.trip
                       ? { ...inv.trip, _count: { shipments: 0, invoices: 0 } }
-                      : (inv.tripId ? initialTrips.find((x) => x.id === inv.tripId) : undefined);
+                      : (inv.tripId ? filteredTrips.find((x) => x.id === inv.tripId) : undefined);
                   const selectTitle =
                     assignedTrip != null
                       ? formatTripSelectLabel(assignedTrip)
@@ -213,7 +244,7 @@ export function ShipmentsPageClient({
                   return (
                     <article
                       key={inv.id}
-                      className="w-[min(92vw,26rem)] shrink-0 snap-start rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
+                      className="w-[min(92vw,26rem)] shrink-0 snap-start select-none rounded-2xl border border-gray-200 bg-white p-4 shadow-sm touch-pan-x"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -292,20 +323,20 @@ export function ShipmentsPageClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {initialInvoices.length === 0 ? (
+              {filteredInvoices.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-3 py-8 text-center text-gray-500">
                     لا توجد فواتير.
                   </td>
                 </tr>
               ) : (
-                initialInvoices.map((inv) => {
-                  const options = tripOptionsForInvoice(initialTrips, inv);
+                filteredInvoices.map((inv) => {
+                  const options = tripOptionsForInvoice(filteredTrips, inv);
                   const routeReady = Boolean(inv.fromCountry?.trim() && inv.toCountry?.trim());
                   const assignedTrip: TripListRow | undefined =
                     inv.trip
                       ? { ...inv.trip, _count: { shipments: 0, invoices: 0 } }
-                      : (inv.tripId ? initialTrips.find((x) => x.id === inv.tripId) : undefined);
+                      : (inv.tripId ? filteredTrips.find((x) => x.id === inv.tripId) : undefined);
                   const selectTitle =
                     assignedTrip != null
                       ? formatTripSelectLabel(assignedTrip)
@@ -400,17 +431,17 @@ export function ShipmentsPageClient({
       <section className="mt-6 flex flex-1 flex-col gap-4 pb-10">
         <h2 className="text-base font-semibold text-brand-dark">رحلات الشحن</h2>
         <div className="md:hidden">
-          {initialTrips.length === 0 ? (
+          {filteredTrips.length === 0 ? (
             <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
               لا توجد رحلات بعد. استخدم «إضافة رحلة شحن».
             </div>
           ) : (
             <div className="-mx-3 overflow-x-auto overscroll-x-contain touch-pan-x px-3">
-              <div className="flex snap-x snap-mandatory gap-3 pb-2">
-                {initialTrips.map((t) => (
+              <div className="flex snap-x snap-mandatory gap-3 pb-2 touch-pan-x">
+                {filteredTrips.map((t) => (
                   <article
                     key={t.id}
-                    className="w-[min(92vw,26rem)] shrink-0 snap-start rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
+                    className="w-[min(92vw,26rem)] shrink-0 snap-start select-none rounded-2xl border border-gray-200 bg-white p-4 shadow-sm touch-pan-x"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -464,14 +495,14 @@ export function ShipmentsPageClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {initialTrips.length === 0 ? (
+              {filteredTrips.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-3 py-8 text-center text-gray-500">
                     لا توجد رحلات بعد. استخدم «إضافة رحلة شحن».
                   </td>
                 </tr>
               ) : (
-                initialTrips.map((t) => (
+                filteredTrips.map((t) => (
                   <tr key={t.id} className="align-top hover:bg-gray-50/80">
                     <td className="px-3 py-2 font-medium text-brand-dark" dir="ltr">
                       {t.tripNumber}

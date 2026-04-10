@@ -11,7 +11,7 @@ import { ClientType } from "@/generated/prisma/enums";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { formatNumber } from "@/frontend/format";
 import { Loader2, Pencil, Plus, Trash2, Users, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
 export type ClientListRow = Client & {
@@ -126,6 +126,7 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [clients, setClients] = useState(initialClients);
+  const [countryFilter, setCountryFilter] = useState<string>("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<FormDraft>(emptyDraft);
@@ -157,6 +158,12 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
     const r = await getClients({ limit: 500 });
     if (r.success) setClients(r.data.data as ClientListRow[]);
   }
+
+  const filteredClients = useMemo(() => {
+    const c = countryFilter.trim();
+    if (!c) return clients;
+    return clients.filter((x) => (x.country ?? "").trim() === c);
+  }, [clients, countryFilter]);
 
   function openCreate() {
     setEditingId(null);
@@ -265,7 +272,7 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
       </div>
 
       <div className="mt-6 overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm">
-        <table className="w-max min-w-[60rem] divide-y divide-gray-200 text-sm">
+        <table className="hidden w-max min-w-[60rem] divide-y divide-gray-200 text-sm md:table">
           <thead className="bg-gray-50">
             <tr>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">الاسم</th>
@@ -283,14 +290,14 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {clients.length === 0 ? (
+            {filteredClients.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-10 text-center text-gray-500">
                   لا يوجد عملاء بعد. اضغط «إضافة عميل» للبدء.
                 </td>
               </tr>
             ) : (
-              clients.map((c) => {
+              filteredClients.map((c) => {
                 const busy = rowBusy === c.id;
                 const isGeneralClient = c.name.trim() === "عميل عام";
                 return (
@@ -356,6 +363,114 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
             )}
           </tbody>
         </table>
+
+        {/* Mobile: cards */}
+        <div className="md:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-3">
+            <label className="text-sm font-medium text-gray-700">الدولة</label>
+            <select
+              value={countryFilter}
+              onChange={(e) => setCountryFilter(e.target.value)}
+              className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+            >
+              <option value="">الكل</option>
+              {approvedCountries.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {filteredClients.length === 0 ? (
+            <div className="px-4 py-10 text-center text-sm text-gray-600">
+              لا يوجد عملاء بعد. اضغط «إضافة عميل» للبدء.
+            </div>
+          ) : (
+            <div className="-mx-3 overflow-x-auto overscroll-x-contain touch-pan-x px-3">
+              <div className="flex snap-x snap-mandatory gap-3 pb-4 pt-3 touch-pan-x">
+                {filteredClients.map((c) => {
+                  const busy = rowBusy === c.id;
+                  const isGeneralClient = c.name.trim() === "عميل عام";
+                  return (
+                    <article
+                      key={c.id}
+                      className="w-[min(92vw,26rem)] shrink-0 snap-start select-none rounded-2xl border border-gray-200 bg-white p-4 shadow-sm touch-pan-x"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-base font-bold text-brand-dark">{c.name}</p>
+                          {c.company ? (
+                            <p className="mt-0.5 truncate text-xs text-gray-500">{c.company}</p>
+                          ) : null}
+                        </div>
+                        {isGeneralClient ? (
+                          <span className="text-xs text-gray-400">—</span>
+                        ) : (
+                          <span
+                            className={`inline-flex shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${clientTypeBadgeClass(c.clientType)}`}
+                          >
+                            {clientTypeLabelAr(c.clientType)}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                        <div className="rounded-xl bg-gray-50 px-3 py-2" dir="ltr" lang="en">
+                          <p className="text-[11px] text-gray-500" dir="rtl" lang="ar">
+                            واتساب
+                          </p>
+                          <p className="font-semibold text-gray-900">{c.whatsapp?.trim() ? c.whatsapp : "—"}</p>
+                        </div>
+                        <div className="rounded-xl bg-gray-50 px-3 py-2" dir="ltr" lang="en">
+                          <p className="text-[11px] text-gray-500" dir="rtl" lang="ar">
+                            البريد
+                          </p>
+                          <p className="truncate font-semibold text-gray-900">{c.email?.trim() ? c.email : "—"}</p>
+                        </div>
+                        <div className="rounded-xl bg-gray-50 px-3 py-2">
+                          <p className="text-[11px] text-gray-500">إجمالي المعاملات</p>
+                          <p className="font-semibold tabular-nums text-gray-900">{formatNumber(totalDealings(c))}</p>
+                        </div>
+                        <div className="rounded-xl bg-gray-50 px-3 py-2">
+                          <p className="text-[11px] text-gray-500">الدولة</p>
+                          <p className="font-semibold text-gray-900">{c.country?.trim() ? c.country : "—"}</p>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap items-center justify-start gap-2.5">
+                        <button
+                          type="button"
+                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 shadow-sm ring-1 ring-emerald-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400"
+                          title="تعديل"
+                          aria-label="تعديل"
+                          disabled={busy}
+                          onClick={() => openEdit(c)}
+                        >
+                          <Pencil className={actionIcon} strokeWidth={2.25} aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-800 shadow-sm ring-1 ring-red-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400"
+                          title="حذف"
+                          aria-label="حذف"
+                          disabled={busy}
+                          onClick={() => void handleDelete(c)}
+                        >
+                          {busy ? (
+                            <Loader2 className={`${actionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                          ) : (
+                            <Trash2 className={actionIcon} strokeWidth={2.25} aria-hidden />
+                          )}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {modalOpen && portalTarget

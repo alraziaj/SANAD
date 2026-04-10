@@ -162,6 +162,7 @@ export function QuotationsPageClient({
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [quotes, setQuotes] = useState(initialQuotes);
+  const [countryFilter, setCountryFilter] = useState<string>("");
   const [clients, setClients] = useState(() => [...initialClients]);
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -210,6 +211,16 @@ export function QuotationsPageClient({
   useEffect(() => {
     setPortalTarget(document.getElementById("dashboard-modal-root") ?? document.body);
   }, []);
+
+  const filteredQuotes = useMemo(() => {
+    const c = countryFilter.trim();
+    if (!c) return quotes;
+    return quotes.filter((q) => {
+      const from = (q.fromCountry ?? "").trim();
+      const to = (q.toCountry ?? "").trim();
+      return from === c || to === c;
+    });
+  }, [countryFilter, quotes]);
 
   useEffect(() => {
     if (!quotePrefillFromOrder) return;
@@ -618,16 +629,32 @@ export function QuotationsPageClient({
         </button>
       </div>
 
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <label className="text-sm font-medium text-gray-700">الدولة</label>
+        <select
+          value={countryFilter}
+          onChange={(e) => setCountryFilter(e.target.value)}
+          className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+        >
+          <option value="">الكل</option>
+          {operatingCountries.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {/* Mobile: cards (each quote = 1 card). Desktop: table. */}
       <div className="mt-6 md:hidden">
-        {quotes.length === 0 ? (
+        {filteredQuotes.length === 0 ? (
           <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
             لا توجد عروض أسعار بعد. اضغط «إضافة عرض سعر» للبدء.
           </div>
         ) : (
           <div className="-mx-3 overflow-x-auto overscroll-x-contain touch-pan-x px-3">
-            <div className="flex snap-x snap-mandatory gap-3 pb-2">
-              {quotes.map((q) => {
+            <div className="flex snap-x snap-mandatory gap-3 pb-2 touch-pan-x">
+              {filteredQuotes.map((q) => {
                 const busySend = rowBusy?.id === q.id && rowBusy.kind === "send";
                 const busyDl = rowBusy?.id === q.id && rowBusy.kind === "download";
                 const busyDel = rowBusy?.id === q.id && rowBusy.kind === "delete";
@@ -637,7 +664,7 @@ export function QuotationsPageClient({
                 return (
                   <article
                     key={q.id}
-                    className="w-[min(92vw,26rem)] shrink-0 snap-start rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
+                    className="w-[min(92vw,26rem)] shrink-0 snap-start select-none rounded-2xl border border-gray-200 bg-white p-4 shadow-sm touch-pan-x"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -765,14 +792,14 @@ export function QuotationsPageClient({
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {quotes.length === 0 ? (
+            {filteredQuotes.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-10 text-center text-gray-500">
                   لا توجد عروض أسعار بعد. اضغط «إضافة عرض سعر» للبدء.
                 </td>
               </tr>
             ) : (
-              quotes.map((q) => {
+              filteredQuotes.map((q) => {
                 const busySend = rowBusy?.id === q.id && rowBusy.kind === "send";
                 const busyDl = rowBusy?.id === q.id && rowBusy.kind === "download";
                 const busyDel = rowBusy?.id === q.id && rowBusy.kind === "delete";
