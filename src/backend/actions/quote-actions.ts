@@ -115,7 +115,7 @@ export async function createQuote(data: unknown) {
   const total = subtotal + taxAmount;
   const totalItemQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
 
-  const quoteNumber = await generateNumber("quote");
+  const quoteNumber = await generateNumber("quote", { currency: quoteData.currency });
 
   const quote = await prisma.quote.create({
     data: {
@@ -169,7 +169,7 @@ export async function updateQuote(id: string, data: unknown) {
     return { success: false as const, error: countryCheck.error };
   }
 
-  const { items, websiteOrderRequestId: _ignoreOrderId, ...rest } = parsed.data;
+  const { items, ...rest } = parsed.data;
   const quoteData = {
     ...rest,
     fromCountry: rest.fromCountry.trim(),
@@ -288,14 +288,14 @@ export async function convertToInvoice(quoteId: string) {
     return { success: false as const, error: "Quote has already been converted" };
   }
 
-  const invoiceNumber = await generateNumber("invoice");
+  const invoiceNumber = await generateNumber("invoice", { currency: quote.currency });
   const dueDate = new Date();
   dueDate.setDate(dueDate.getDate() + 30);
 
   const isSar = isSarCurrency(quote.currency);
-  let taxRate = quote.taxRate;
-  let taxAmount = quote.taxAmount;
-  let total = quote.total;
+  const taxRate = quote.taxRate;
+  const taxAmount = quote.taxAmount;
+  const total = quote.total;
   let notes = quote.notes;
   const routeTax = resolvedSarVatPercentForRoute(
     (quote.fromCountry ?? "").trim(),

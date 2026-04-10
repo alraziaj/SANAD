@@ -224,15 +224,15 @@ export async function createInvoice(data: unknown) {
 
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   const isSar = isSarCurrency(invoiceRest.currency);
-  let taxRateToUse = parsedTaxRate;
-  let notesToUse = parsedNotes ?? null;
+  const taxRateToUse = parsedTaxRate;
+  const notesToUse = parsedNotes ?? null;
   // ZATCA note is rendered in the PDF (inline under totals) for SAR international route.
   const taxAmount = subtotal * (taxRateToUse / 100);
   const total = subtotal + taxAmount;
   const totalItemQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const totalWeight = isSar || invoiceRest.isInternational ? Math.max(0, invoiceRest.totalWeight ?? 0) : 0;
 
-  const invoiceNumber = await generateNumber("invoice");
+  const invoiceNumber = await generateNumber("invoice", { currency: invoiceRest.currency });
 
   const invoice = await prisma.invoice.create({
     data: {
@@ -308,8 +308,8 @@ export async function updateInvoice(id: string, data: unknown) {
 
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   const isSar = isSarCurrency(invoiceRest.currency);
-  let taxRateToUse = parsedTaxRate;
-  let notesToUse = parsedNotes ?? null;
+  const taxRateToUse = parsedTaxRate;
+  const notesToUse = parsedNotes ?? null;
   // ZATCA note is rendered in the PDF (inline under totals) for SAR international route.
   const taxAmount = subtotal * (taxRateToUse / 100);
   const total = subtotal + taxAmount;

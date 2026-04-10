@@ -422,6 +422,10 @@ model CompanySettings {
   tripPrefix         String   @default("TRP")
   nextInvoiceNumber  Int      @default(1)
   nextQuoteNumber    Int      @default(1)
+  /** Per-tag numbering for invoices, e.g. { "SA": 12, "BH": 3 }. Tag defaults to first 2 letters of currency code. */
+  nextInvoiceNumberByTag Json @default("{}")
+  /** Per-tag numbering for quotations, e.g. { "SA": 12, "BH": 3 }. Tag defaults to first 2 letters of currency code. */
+  nextQuoteNumberByTag   Json @default("{}")
   nextShipmentNumber Int      @default(1)
   nextTripNumber     Int      @default(1)
   defaultCurrency    String   @default("USD")
