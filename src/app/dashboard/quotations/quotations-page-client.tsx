@@ -598,13 +598,14 @@ export function QuotationsPageClient({
 
   return (
     <div dir="rtl" lang="ar">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-brand-dark">عروض الأسعار</h1>
-        <button
-          type="button"
-          onClick={openModal}
-          className="group relative inline-flex items-center gap-3 overflow-hidden rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
-        >
+      <div className="sticky top-16 z-20 -mx-3 bg-gray-50/95 px-3 pb-3 pt-1 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0 md:pb-0 md:pt-0 md:backdrop-blur-0">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold text-brand-dark">عروض الأسعار</h1>
+          <button
+            type="button"
+            onClick={openModal}
+            className="group relative inline-flex items-center gap-3 overflow-hidden rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
+          >
           <span className="pointer-events-none absolute inset-y-0 start-0 w-12 bg-gray-50" aria-hidden />
           <span
             className="pointer-events-none absolute inset-y-2 start-11 border-e border-dashed border-gray-300"
@@ -626,10 +627,10 @@ export function QuotationsPageClient({
             <Plus className="h-4 w-4 text-brand-light" strokeWidth={2.75} aria-hidden />
             إضافة عرض سعر
           </span>
-        </button>
-      </div>
+          </button>
+        </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="mt-3 flex flex-wrap items-center gap-2">
         <label className="text-sm font-medium text-gray-700">الدولة</label>
         <select
           value={countryFilter}
@@ -643,6 +644,7 @@ export function QuotationsPageClient({
             </option>
           ))}
         </select>
+        </div>
       </div>
 
       {/* Mobile: cards (each quote = 1 card). Desktop: table. */}
@@ -652,8 +654,9 @@ export function QuotationsPageClient({
             لا توجد عروض أسعار بعد. اضغط «إضافة عرض سعر» للبدء.
           </div>
         ) : (
-          <div className="-mx-3 overflow-x-auto overscroll-x-contain touch-pan-x px-3">
-            <div className="flex snap-x snap-mandatory gap-3 pb-2 touch-pan-x">
+          <div className="-mx-3 px-3">
+            <div className="overflow-x-auto overscroll-x-contain touch-pan-x snap-x snap-mandatory">
+              <div className="flex gap-3 pb-2">
               {filteredQuotes.map((q) => {
                 const busySend = rowBusy?.id === q.id && rowBusy.kind === "send";
                 const busyDl = rowBusy?.id === q.id && rowBusy.kind === "download";
@@ -773,6 +776,7 @@ export function QuotationsPageClient({
                   </article>
                 );
               })}
+              </div>
             </div>
           </div>
         )}

@@ -94,8 +94,9 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
 
       {/* Mobile: cards. Desktop: table. */}
       <div className="mt-6 md:hidden">
-        <div className="-mx-3 overflow-x-auto overscroll-x-contain touch-pan-x px-3">
-          <div className="flex snap-x snap-mandatory gap-3 pb-2 touch-pan-x">
+        <div className="-mx-3 px-3">
+          <div className="overflow-x-auto overscroll-x-contain touch-pan-x snap-x snap-mandatory">
+            <div className="flex gap-3 pb-2">
             {filtered.map((row) => {
               const countriesOk =
                 allowed.size > 0 &&
@@ -185,6 +186,7 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
                 </article>
               );
             })}
+            </div>
           </div>
         </div>
       </div>

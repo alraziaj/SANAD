@@ -184,36 +184,38 @@ export function ShipmentsPageClient({
 
   return (
     <div dir="rtl" lang="ar" className="flex min-h-[70vh] flex-col gap-0">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-brand-dark">الشحنات</h1>
+      <div className="sticky top-16 z-20 -mx-3 bg-gray-50/95 px-3 pb-3 pt-1 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0 md:pb-0 md:pt-0 md:backdrop-blur-0">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-brand-dark">الشحنات</h1>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={openTripModal}
+              className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent"
+            >
+              <Plus className="h-4 w-4" aria-hidden />
+              إضافة رحلة شحن
+            </button>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={openTripModal}
-            className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent"
-          >
-            <Plus className="h-4 w-4" aria-hidden />
-            إضافة رحلة شحن
-          </button>
-        </div>
-      </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <label className="text-sm font-medium text-gray-700">الدولة</label>
-        <select
-          value={countryFilter}
-          onChange={(e) => setCountryFilter(e.target.value)}
-          className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-        >
-          <option value="">الكل</option>
-          {operatingCountries.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <label className="text-sm font-medium text-gray-700">الدولة</label>
+          <select
+            value={countryFilter}
+            onChange={(e) => setCountryFilter(e.target.value)}
+            className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+          >
+            <option value="">الكل</option>
+            {operatingCountries.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {/* فواتير + تعيين رحلة */}
@@ -226,8 +228,9 @@ export function ShipmentsPageClient({
               لا توجد فواتير.
             </div>
           ) : (
-            <div className="-mx-3 overflow-x-auto overscroll-x-contain touch-pan-x px-3">
-              <div className="flex snap-x snap-mandatory gap-3 pb-2 touch-pan-x">
+            <div className="-mx-3 px-3">
+              <div className="overflow-x-auto overscroll-x-contain touch-pan-x snap-x snap-mandatory">
+                <div className="flex gap-3 pb-2">
                 {filteredInvoices.map((inv) => {
                   const options = tripOptionsForInvoice(filteredTrips, inv);
                   const routeReady = Boolean(inv.fromCountry?.trim() && inv.toCountry?.trim());
@@ -305,6 +308,7 @@ export function ShipmentsPageClient({
                     </article>
                   );
                 })}
+                </div>
               </div>
             </div>
           )}
@@ -436,8 +440,9 @@ export function ShipmentsPageClient({
               لا توجد رحلات بعد. استخدم «إضافة رحلة شحن».
             </div>
           ) : (
-            <div className="-mx-3 overflow-x-auto overscroll-x-contain touch-pan-x px-3">
-              <div className="flex snap-x snap-mandatory gap-3 pb-2 touch-pan-x">
+            <div className="-mx-3 px-3">
+              <div className="overflow-x-auto overscroll-x-contain touch-pan-x snap-x snap-mandatory">
+                <div className="flex gap-3 pb-2">
                 {filteredTrips.map((t) => (
                   <article
                     key={t.id}
@@ -475,6 +480,7 @@ export function ShipmentsPageClient({
                     </div>
                   </article>
                 ))}
+                </div>
               </div>
             </div>
           )}
