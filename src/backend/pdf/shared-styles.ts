@@ -9,20 +9,6 @@ import path from "node:path";
  * can fail in some environments and manifest as "Unknown font format".
  */
 function registerArabicFont(): boolean {
-  // Prefer a bundled font file (works on Vercel/serverless).
-  const bundledRegular = path.join(process.cwd(), "public", "fonts", "NotoSansArabic-Regular.otf");
-  const bundledBold = path.join(process.cwd(), "public", "fonts", "NotoSansArabic-Bold.otf");
-  if (fs.existsSync(bundledRegular)) {
-    Font.register({
-      family: "PdfArabic",
-      fonts: [
-        { src: bundledRegular, fontWeight: "normal" },
-        ...(fs.existsSync(bundledBold) ? [{ src: bundledBold, fontWeight: "bold" as const }] : []),
-      ],
-    });
-    return true;
-  }
-
   // Windows machines (your environment) usually have Arial/Tahoma available and they support Arabic.
   if (process.platform === "win32") {
     const winDir = process.env.WINDIR ?? "C:\\Windows";
