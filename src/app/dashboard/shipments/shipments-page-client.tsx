@@ -228,10 +228,8 @@ export function ShipmentsPageClient({
               لا توجد فواتير.
             </div>
           ) : (
-            <div className="-mx-3 px-3">
-              <div className="overflow-x-auto overscroll-x-contain touch-pan-x snap-x snap-mandatory">
-                <div className="flex gap-3 pb-2">
-                {filteredInvoices.map((inv) => {
+            <div className="space-y-3">
+              {filteredInvoices.map((inv) => {
                   const options = tripOptionsForInvoice(filteredTrips, inv);
                   const routeReady = Boolean(inv.fromCountry?.trim() && inv.toCountry?.trim());
                   const assignedTrip: TripListRow | undefined =
@@ -247,7 +245,7 @@ export function ShipmentsPageClient({
                   return (
                     <article
                       key={inv.id}
-                      className="w-[min(92vw,26rem)] shrink-0 snap-start select-none rounded-2xl border border-gray-200 bg-white p-4 shadow-sm touch-pan-x"
+                      className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -308,8 +306,6 @@ export function ShipmentsPageClient({
                     </article>
                   );
                 })}
-                </div>
-              </div>
             </div>
           )}
         </div>
@@ -440,13 +436,11 @@ export function ShipmentsPageClient({
               لا توجد رحلات بعد. استخدم «إضافة رحلة شحن».
             </div>
           ) : (
-            <div className="-mx-3 px-3">
-              <div className="overflow-x-auto overscroll-x-contain touch-pan-x snap-x snap-mandatory">
-                <div className="flex gap-3 pb-2">
-                {filteredTrips.map((t) => (
+            <div className="space-y-3">
+              {filteredTrips.map((t) => (
                   <article
                     key={t.id}
-                    className="w-[min(92vw,26rem)] shrink-0 snap-start select-none rounded-2xl border border-gray-200 bg-white p-4 shadow-sm touch-pan-x"
+                    className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -480,8 +474,6 @@ export function ShipmentsPageClient({
                     </div>
                   </article>
                 ))}
-                </div>
-              </div>
             </div>
           )}
         </div>

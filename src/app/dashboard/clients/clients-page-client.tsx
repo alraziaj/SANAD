@@ -389,16 +389,14 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
               لا يوجد عملاء بعد. اضغط «إضافة عميل» للبدء.
             </div>
           ) : (
-            <div className="-mx-3 px-3">
-              <div className="overflow-x-auto overscroll-x-contain touch-pan-x snap-x snap-mandatory">
-                <div className="flex gap-3 pb-4 pt-3">
-                {filteredClients.map((c) => {
+            <div className="space-y-3 px-4 py-3">
+              {filteredClients.map((c) => {
                   const busy = rowBusy === c.id;
                   const isGeneralClient = c.name.trim() === "عميل عام";
                   return (
                     <article
                       key={c.id}
-                      className="w-[min(92vw,26rem)] shrink-0 snap-start select-none rounded-2xl border border-gray-200 bg-white p-4 shadow-sm touch-pan-x"
+                      className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -470,8 +468,6 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
                     </article>
                   );
                 })}
-                </div>
-              </div>
             </div>
           )}
         </div>
