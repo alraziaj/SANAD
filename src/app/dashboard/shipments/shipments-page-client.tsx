@@ -188,8 +188,8 @@ export function ShipmentsPageClient({
       {/* فواتير + تعيين رحلة */}
       <section className="mt-6 flex min-h-0 flex-1 flex-col border-b border-gray-200 pb-6">
         <h2 className="text-base font-semibold text-brand-dark">الفواتير وتعيين الرحلة</h2>
-        <div className="mt-3 max-h-[min(28rem,55vh)] overflow-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-          <table className="min-w-full divide-y divide-gray-200 text-sm">
+        <div className="mt-3 max-h-[min(28rem,55vh)] overflow-x-auto overflow-y-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm">
+          <table className="w-max min-w-[70rem] divide-y divide-gray-200 text-sm">
             <thead className="sticky top-0 z-[1] bg-gray-50 shadow-sm">
               <tr>
                 <th className="px-3 py-2 text-start font-semibold text-gray-700">رقم الفاتورة</th>
@@ -308,8 +308,8 @@ export function ShipmentsPageClient({
       {/* رحلات الشحن */}
       <section className="mt-6 flex flex-1 flex-col gap-4 pb-10">
         <h2 className="text-base font-semibold text-brand-dark">رحلات الشحن</h2>
-        <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-          <table className="min-w-full divide-y divide-gray-200 text-sm">
+        <div className="overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm">
+          <table className="w-max min-w-[52rem] divide-y divide-gray-200 text-sm">
             <thead className="bg-gray-50">
               <tr>
                 <th className="px-3 py-2 text-start font-semibold text-gray-700">رقم الرحلة</th>

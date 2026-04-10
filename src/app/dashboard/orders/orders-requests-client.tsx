@@ -50,8 +50,8 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
   }
 
   return (
-    <div className="mt-6 overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-      <table className="min-w-full divide-y divide-gray-200 text-sm">
+    <div className="mt-6 overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm">
+      <table className="w-max min-w-[80rem] divide-y divide-gray-200 text-sm">
         <thead className="bg-gray-50">
           <tr>
             <th className="px-3 py-3 text-start font-semibold text-gray-700">التاريخ</th>
