@@ -29,6 +29,10 @@ export const metadata: Metadata = {
   },
   description:
     "Integrated logistics: freight, warehousing, shipment tracking, and customs clearance.",
+  other: {
+    "theme-color": "#0058ab",
+    "apple-mobile-web-app-status-bar-style": "black-translucent",
+  },
 };
 
 export default async function RootLayout({
