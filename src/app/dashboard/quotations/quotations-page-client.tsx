@@ -162,7 +162,7 @@ export function QuotationsPageClient({
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [quotes, setQuotes] = useState(initialQuotes);
-  const [countryFilter, setCountryFilter] = useState<string>("");
+  const [currencyFilter, setCurrencyFilter] = useState<string>("");
   const [clients, setClients] = useState(() => [...initialClients]);
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -212,15 +212,20 @@ export function QuotationsPageClient({
     setPortalTarget(document.getElementById("dashboard-modal-root") ?? document.body);
   }, []);
 
+  const availableCurrencies = useMemo(() => {
+    const set = new Set<string>();
+    for (const q of quotes) {
+      const cur = String(q.currency ?? "").trim().toUpperCase();
+      if (cur) set.add(cur);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [quotes]);
+
   const filteredQuotes = useMemo(() => {
-    const c = countryFilter.trim();
+    const c = currencyFilter.trim().toUpperCase();
     if (!c) return quotes;
-    return quotes.filter((q) => {
-      const from = (q.fromCountry ?? "").trim();
-      const to = (q.toCountry ?? "").trim();
-      return from === c || to === c;
-    });
-  }, [countryFilter, quotes]);
+    return quotes.filter((q) => String(q.currency ?? "").trim().toUpperCase() === c);
+  }, [currencyFilter, quotes]);
 
   useEffect(() => {
     if (!quotePrefillFromOrder) return;
@@ -631,16 +636,16 @@ export function QuotationsPageClient({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-        <label className="text-sm font-medium text-gray-700">الدولة</label>
+        <label className="text-sm font-medium text-gray-700">العملة</label>
         <select
-          value={countryFilter}
-          onChange={(e) => setCountryFilter(e.target.value)}
+          value={currencyFilter}
+          onChange={(e) => setCurrencyFilter(e.target.value)}
           className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
         >
           <option value="">الكل</option>
-          {operatingCountries.map((c) => (
-            <option key={c} value={c}>
-              {c}
+          {availableCurrencies.map((cur) => (
+            <option key={cur} value={cur}>
+              {cur}
             </option>
           ))}
         </select>

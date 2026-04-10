@@ -167,7 +167,7 @@ export function InvoicesPageClient({
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [invoices, setInvoices] = useState(initialInvoices);
   const [listScope, setListScope] = useState<ListScope>(initialListScope);
-  const [countryFilter, setCountryFilter] = useState<string>("");
+  const [currencyFilter, setCurrencyFilter] = useState<string>("");
   const [clients, setClients] = useState(() => [...initialClients]);
   const scopeEffectSkip = useRef(true);
   const scopeFetchGen = useRef(0);
@@ -247,15 +247,20 @@ export function InvoicesPageClient({
     if (r.success) setInvoices(r.data.data as InvoiceListRow[]);
   }, []);
 
+  const availableCurrencies = useMemo(() => {
+    const set = new Set<string>();
+    for (const inv of invoices) {
+      const cur = String(inv.currency ?? "").trim().toUpperCase();
+      if (cur) set.add(cur);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [invoices]);
+
   const filteredInvoices = useMemo(() => {
-    const c = countryFilter.trim();
+    const c = currencyFilter.trim().toUpperCase();
     if (!c) return invoices;
-    return invoices.filter((inv) => {
-      const from = (inv.fromCountry ?? "").trim();
-      const to = (inv.toCountry ?? "").trim();
-      return from === c || to === c;
-    });
-  }, [countryFilter, invoices]);
+    return invoices.filter((inv) => String(inv.currency ?? "").trim().toUpperCase() === c);
+  }, [currencyFilter, invoices]);
 
   useEffect(() => {
     if (scopeEffectSkip.current) {
@@ -692,16 +697,16 @@ export function InvoicesPageClient({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-        <label className="text-sm font-medium text-gray-700">الدولة</label>
+        <label className="text-sm font-medium text-gray-700">العملة</label>
         <select
-          value={countryFilter}
-          onChange={(e) => setCountryFilter(e.target.value)}
+          value={currencyFilter}
+          onChange={(e) => setCurrencyFilter(e.target.value)}
           className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
         >
           <option value="">الكل</option>
-          {operatingCountries.map((c) => (
-            <option key={c} value={c}>
-              {c}
+          {availableCurrencies.map((cur) => (
+            <option key={cur} value={cur}>
+              {cur}
             </option>
           ))}
         </select>

@@ -79,6 +79,15 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
     return stores.filter((s) => s.country.trim() === c);
   }, [countryFilter, stores]);
 
+  const availableCountries = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of stores) {
+      const co = (s.country ?? "").trim();
+      if (co) set.add(co);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "ar"));
+  }, [stores]);
+
   function openCreate() {
     setEditingId(null);
     setDraft(emptyDraft());
@@ -204,8 +213,9 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
         </p>
       ) : null}
 
-      <div className="mt-6 overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm">
-        <table className="hidden w-max min-w-[52rem] divide-y divide-gray-200 text-sm md:table">
+      {/* Desktop: table */}
+      <div className="mt-6 hidden overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm md:block">
+        <table className="w-max min-w-[52rem] divide-y divide-gray-200 text-sm">
           <thead className="bg-gray-50">
             <tr>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">الدولة</th>
@@ -286,38 +296,37 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
           </tbody>
         </table>
 
-        {/* Mobile: cards */}
-        <div className="md:hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-3">
-            <label className="text-sm font-medium text-gray-700">الدولة</label>
-            <select
-              value={countryFilter}
-              onChange={(e) => setCountryFilter(e.target.value)}
-              className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-              disabled={operatingCountries.length === 0}
-            >
-              <option value="">الكل</option>
-              {operatingCountries.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
+      </div>
 
-          {filteredStores.length === 0 ? (
-            <div className="px-4 py-10 text-center text-sm text-gray-600">
-              لا توجد مستودعات بعد. اضغط «إضافة مستودع» للبدء.
-            </div>
-          ) : (
-            <div className="space-y-3 px-4 py-3">
-              {filteredStores.map((s) => {
-                  const busy = rowBusy === s.id;
-                  return (
-                    <article
-                      key={s.id}
-                      className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
-                    >
+      {/* Mobile: cards (directly in main view) */}
+      <div className="mt-6 md:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+          <label className="text-sm font-medium text-gray-700">الدولة</label>
+          <select
+            value={countryFilter}
+            onChange={(e) => setCountryFilter(e.target.value)}
+            className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+            disabled={operatingCountries.length === 0}
+          >
+            <option value="">الكل</option>
+            {availableCountries.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {filteredStores.length === 0 ? (
+          <div className="mt-3 rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
+            لا توجد مستودعات بعد. اضغط «إضافة مستودع» للبدء.
+          </div>
+        ) : (
+          <div className="mt-3 space-y-3">
+            {filteredStores.map((s) => {
+              const busy = rowBusy === s.id;
+              return (
+                <article key={s.id} className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="text-xs text-gray-500">الدولة</p>
@@ -368,12 +377,11 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
                           )}
                         </button>
                       </div>
-                    </article>
-                  );
-                })}
-            </div>
-          )}
-        </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {modalOpen && portalTarget
@@ -432,7 +440,7 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
                             disabled={operatingCountries.length === 0}
                           >
                             <option value="">— اختر الدولة —</option>
-                            {operatingCountries.map((c) => (
+            {availableCountries.map((c) => (
                               <option key={c} value={c}>
                                 {c}
                               </option>
