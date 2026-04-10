@@ -100,10 +100,10 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen bg-gray-50" dir="rtl" lang="ar">
+    <div className="relative flex min-h-screen bg-gray-50" dir="rtl" lang="ar">
       <aside
         aria-hidden={fullscreenModalOpen}
-        className={`sticky top-0 hidden h-screen shrink-0 flex-col border-gray-200 bg-brand-dark text-white transition-all duration-200 ease-out md:flex ${
+        className={`hidden h-screen flex-col border-gray-200 bg-brand-dark text-white transition-[opacity,width] duration-200 ease-out md:fixed md:inset-y-0 md:start-0 md:flex ${
           fullscreenModalOpen
             ? "pointer-events-none w-0 min-w-0 overflow-hidden border-0 opacity-0"
             : "w-60 border-s opacity-100"
@@ -172,8 +172,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
       <main
-        className={`min-h-screen flex-1 transition-[padding] duration-200 ${
-          fullscreenModalOpen ? "p-0" : "p-3 sm:p-6 md:p-8"
+        className={`min-h-screen flex-1 transition-[padding] duration-200 md:ps-60 ${
+          fullscreenModalOpen ? "p-0 md:ps-0" : "p-3 sm:p-6 md:p-8"
         }`}
       >
         {!fullscreenModalOpen ? (
