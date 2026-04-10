@@ -14,6 +14,10 @@ export const settingsSchema = z.object({
   shipmentPrefix: z.string().optional(),
   defaultCurrency: z.string().optional(),
   defaultTaxRate: z.number().min(0).max(100).optional(),
+  /** Default VAT percent per currency (e.g. { "SAR": 15, "BHD": 0 }). */
+  taxRatesByCurrency: z.record(z.string(), z.number().min(0).max(100)).optional(),
+  internationalWeightRequired: z.boolean().optional(),
+  internationalWeightUnit: z.string().trim().min(1).max(20).optional(),
   /** العملة الأساسية لعرض الإحصائيات. */
   statsBaseCurrency: z.string().optional(),
   /**

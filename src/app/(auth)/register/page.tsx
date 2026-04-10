@@ -2,6 +2,7 @@
 
 import { signUp } from "@/frontend/auth-client";
 import { useLocale } from "@/i18n/locale-context";
+import { LoadingOverlay } from "@/components/ui/loading-overlay";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -37,6 +38,7 @@ export default function RegisterPage() {
 
   return (
     <div>
+      {loading ? <LoadingOverlay message={a.loading} /> : null}
       <h1 className="mb-6 text-center text-2xl font-bold text-brand-dark">{a.title}</h1>
       <form onSubmit={onSubmit} className="space-y-4">
         <div>

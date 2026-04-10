@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "InvoiceItem" ADD COLUMN "hsCode" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "InvoiceItem" ADD COLUMN "origin" TEXT NOT NULL DEFAULT '';

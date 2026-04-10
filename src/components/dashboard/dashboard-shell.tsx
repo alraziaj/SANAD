@@ -11,6 +11,7 @@ import {
   FileText,
   Home,
   LogOut,
+  Menu,
   Settings,
   Truck,
   Users,
@@ -18,7 +19,7 @@ import {
 } from "lucide-react";
 import { DashboardModalProvider, useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { DASHBOARD_ROUTE_TRANSITION_START } from "@/components/dashboard/dashboard-route-transition";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 const NAV = [
   { href: "/dashboard", label: "الرئيسية", icon: Home },
@@ -68,9 +69,16 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const { data: session, isPending } = useSession();
   const { fullscreenModalOpen } = useDashboardModalOverlay();
   const navPending = useSyncExternalStore(subscribeNavPending, getNavPendingSnapshot, getNavPendingServerSnapshot);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   useEffect(() => {
     setDashboardNavPending(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMobileNavOpen(false);
   }, [pathname]);
 
   useEffect(() => {
@@ -95,7 +103,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen bg-gray-50" dir="rtl" lang="ar">
       <aside
         aria-hidden={fullscreenModalOpen}
-        className={`sticky top-0 flex h-screen shrink-0 flex-col border-gray-200 bg-brand-dark text-white transition-all duration-200 ease-out ${
+        className={`sticky top-0 hidden h-screen shrink-0 flex-col border-gray-200 bg-brand-dark text-white transition-all duration-200 ease-out md:flex ${
           fullscreenModalOpen
             ? "pointer-events-none w-0 min-w-0 overflow-hidden border-0 opacity-0"
             : "w-60 border-s opacity-100"
@@ -108,11 +116,11 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             onClick={(e) => onDashboardNavClick(e, "/dashboard")}
           >
             <Image
-              src="/al-tamayoz-logo.png"
+              src="/Logo-Ar&En-White.png"
               alt="Al Tamayoz | التميز"
               width={520}
               height={200}
-              className="h-32 w-auto object-contain brightness-0 invert md:h-40"
+              className="h-20 w-auto object-contain brightness-0 invert md:h-24"
               priority
             />
           </Link>
@@ -163,13 +171,122 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           </Link>
         </div>
       </aside>
-      <main className={`min-h-screen flex-1 transition-[padding] duration-200 ${fullscreenModalOpen ? "p-0" : "p-6 md:p-8"}`}>
+      <main
+        className={`min-h-screen flex-1 transition-[padding] duration-200 ${
+          fullscreenModalOpen ? "p-0" : "p-3 sm:p-6 md:p-8"
+        }`}
+      >
+        {!fullscreenModalOpen ? (
+          <div className="sticky top-0 z-30 -mx-3 mb-4 border-b border-gray-200 bg-gray-50/90 px-3 py-3 backdrop-blur md:hidden">
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                className="inline-flex size-11 items-center justify-center rounded-xl bg-white text-brand-dark shadow-sm ring-1 ring-gray-200 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35"
+                onClick={() => setMobileNavOpen(true)}
+                aria-label="فتح القائمة"
+              >
+                <Menu className="h-5 w-5" aria-hidden />
+              </button>
+              <Link href="/dashboard" className="flex items-center justify-center" onClick={(e) => onDashboardNavClick(e, "/dashboard")}>
+                <Image
+                  src="/Logo-Ar&En-White.png"
+                  alt="Al Tamayoz | التميز"
+                  width={360}
+                  height={140}
+                  className="h-10 w-auto object-contain"
+                  priority
+                />
+              </Link>
+              <span className="size-11" aria-hidden />
+            </div>
+          </div>
+        ) : null}
         <div
           className={`mx-auto text-gray-900 transition-[max-width] duration-200 ${fullscreenModalOpen ? "max-w-none" : "max-w-6xl"}`}
         >
           {children}
         </div>
       </main>
+
+      {!fullscreenModalOpen && mobileNavOpen ? (
+        <div className="fixed inset-0 z-[2147483630] md:hidden" role="dialog" aria-modal="true" aria-label="القائمة">
+          <div
+            className="absolute inset-0 bg-slate-950/50"
+            style={{
+              backdropFilter: "blur(10px)",
+              WebkitBackdropFilter: "blur(10px)",
+            }}
+            onClick={() => setMobileNavOpen(false)}
+            aria-hidden
+          />
+          <div className="absolute inset-y-0 end-0 w-[min(86vw,20rem)] overflow-y-auto bg-brand-dark text-white shadow-2xl">
+            <div className="border-b border-white/10 px-4 py-4">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm font-semibold text-white/90">القائمة</p>
+                <button
+                  type="button"
+                  className="inline-flex size-10 items-center justify-center rounded-lg text-white/80 hover:bg-white/10 hover:text-white"
+                  onClick={() => setMobileNavOpen(false)}
+                  aria-label="إغلاق"
+                >
+                  ×
+                </button>
+              </div>
+              <p
+                className="mt-2 truncate text-xs text-white/60"
+                title={!isPending && session?.user?.email ? session.user.email : undefined}
+                suppressHydrationWarning
+              >
+                {!isPending && session?.user?.email ? session.user.email : ""}
+              </p>
+            </div>
+            <nav className="flex flex-col gap-0.5 p-3">
+              {NAV.map(({ href, label, icon: Icon }) => {
+                const active =
+                  href === "/dashboard"
+                    ? pathname === "/dashboard"
+                    : pathname === href || pathname.startsWith(`${href}/`);
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={(e) => {
+                      onDashboardNavClick(e, href);
+                      setMobileNavOpen(false);
+                    }}
+                    className={`flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors ${
+                      active ? "bg-brand-light text-white" : "text-white/85 hover:bg-white/10 hover:text-white"
+                    }`}
+                  >
+                    <Icon className="h-5 w-5 shrink-0 opacity-90" aria-hidden />
+                    {label}
+                  </Link>
+                );
+              })}
+            </nav>
+            <div className="border-t border-white/10 p-3">
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium text-white/90 transition-colors hover:bg-white/10"
+              >
+                <LogOut className="h-5 w-5 shrink-0" aria-hidden />
+                تسجيل الخروج
+              </button>
+              <Link
+                href="/"
+                onClick={(e) => {
+                  onDashboardNavClick(e, "/");
+                  setMobileNavOpen(false);
+                }}
+                className="mt-1 block rounded-lg px-3 py-2 text-center text-xs text-white/60 hover:text-white"
+              >
+                ← الموقع العام
+              </Link>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {navPending && !fullscreenModalOpen ? (
         <div

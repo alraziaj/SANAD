@@ -1,8 +1,9 @@
 "use client";
 
 import { getDashboardStats, type DashboardStatsPayload } from "@/backend/actions/stats-actions";
-import { formatCurrency, formatDate, formatDecimal, formatNumber } from "@/frontend/format";
+import { formatDate, formatDecimal, formatNumber } from "@/frontend/format";
 import type { StatsPeriodPreset } from "@/frontend/stats/dashboard-stats-range";
+import { CurrencyAmount } from "@/components/ui/currency-amount";
 import {
   Bar,
   BarChart,
@@ -337,13 +338,13 @@ export function StatsPageClient({ initial }: Props) {
             <div>
               <p className="text-[11px] font-medium text-gray-500">إجمالي الفواتير</p>
               <p className="mt-0.5 text-lg font-bold tabular-nums text-gray-900">
-                {formatCurrency(data.invoiceTotal, data.displayCurrency)}
+                <CurrencyAmount amount={data.invoiceTotal} currency={data.displayCurrency} />
               </p>
             </div>
             <div>
               <p className="text-[11px] font-medium text-gray-500">المحصّل</p>
               <p className="mt-0.5 text-lg font-bold tabular-nums text-emerald-700">
-                {formatCurrency(data.invoicePaid, data.displayCurrency)}
+                <CurrencyAmount amount={data.invoicePaid} currency={data.displayCurrency} />
               </p>
             </div>
           </div>
@@ -517,7 +518,8 @@ export function StatsPageClient({ initial }: Props) {
                           <p className="font-semibold text-gray-800">{label}</p>
                           {payload.map((p, i) => (
                             <p key={i} className="tabular-nums text-gray-600">
-                              {p.name}: {formatCurrency(Number(p.value ?? 0), data.displayCurrency)}
+                              {p.name}:{" "}
+                              <CurrencyAmount amount={Number(p.value ?? 0)} currency={data.displayCurrency} />
                             </p>
                           ))}
                         </div>

@@ -15,6 +15,9 @@ type Props = {
   initialVehicles: Vehicle[];
   initialDefaultCurrency: string;
   initialVatPercent: number;
+  initialTaxRatesByCurrency: Record<string, unknown>;
+  initialInternationalWeightRequired: boolean;
+  initialInternationalWeightUnit: string;
   initialStatsBaseCurrency: string;
   initialCurrencyRates: Record<string, unknown>;
 };
@@ -42,6 +45,9 @@ export function SettingsPageClient({
   initialVehicles,
   initialDefaultCurrency,
   initialVatPercent,
+  initialTaxRatesByCurrency,
+  initialInternationalWeightRequired,
+  initialInternationalWeightUnit,
   initialStatsBaseCurrency,
   initialCurrencyRates,
 }: Props) {
@@ -52,6 +58,19 @@ export function SettingsPageClient({
   const [message, setMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [defaultCurrency, setDefaultCurrency] = useState(() => normalizeQuoteCurrencyCode(initialDefaultCurrency));
   const [vatPercent, setVatPercent] = useState(() => String(toFiniteNumber(initialVatPercent, 0)));
+  const [vatRows, setVatRows] = useState<Array<{ code: string; rate: string }>>(() => {
+    const entries = Object.entries(initialTaxRatesByCurrency ?? {});
+    const rows = entries
+      .map(([code, value]) => ({
+        code: normalizeQuoteCurrencyCode(code),
+        rate: String(toFiniteNumber(value, NaN)),
+      }))
+      .filter((r) => r.code && Number.isFinite(parseFloat(r.rate)) && parseFloat(r.rate) >= 0);
+    rows.sort((a, b) => a.code.localeCompare(b.code));
+    return rows;
+  });
+  const [intlWeightRequired, setIntlWeightRequired] = useState(() => Boolean(initialInternationalWeightRequired));
+  const [intlWeightUnit, setIntlWeightUnit] = useState(() => String(initialInternationalWeightUnit || "kg"));
   const [statsBaseCurrency, setStatsBaseCurrency] = useState(() =>
     normalizeQuoteCurrencyCode(initialStatsBaseCurrency || initialDefaultCurrency),
   );
@@ -74,6 +93,17 @@ export function SettingsPageClient({
   useEffect(() => {
     setDefaultCurrency(normalizeQuoteCurrencyCode(initialDefaultCurrency));
     setVatPercent(String(toFiniteNumber(initialVatPercent, 0)));
+    const vatEntries = Object.entries(initialTaxRatesByCurrency ?? {});
+    const vatRowsNext = vatEntries
+      .map(([code, value]) => ({
+        code: normalizeQuoteCurrencyCode(code),
+        rate: String(toFiniteNumber(value, NaN)),
+      }))
+      .filter((r) => r.code && Number.isFinite(parseFloat(r.rate)) && parseFloat(r.rate) >= 0);
+    vatRowsNext.sort((a, b) => a.code.localeCompare(b.code));
+    setVatRows(vatRowsNext);
+    setIntlWeightRequired(Boolean(initialInternationalWeightRequired));
+    setIntlWeightUnit(String(initialInternationalWeightUnit || "kg"));
     setStatsBaseCurrency(normalizeQuoteCurrencyCode(initialStatsBaseCurrency || initialDefaultCurrency));
     const entries = Object.entries(initialCurrencyRates ?? {});
     const rows = entries
@@ -118,23 +148,72 @@ export function SettingsPageClient({
     }
   }
 
+  function addVatRow() {
+    setVatRows((prev) => [...prev, { code: "", rate: "" }]);
+    setMessage(null);
+  }
+
+  function removeVatRow(index: number) {
+    setVatRows((prev) => prev.filter((_, i) => i !== index));
+    setMessage(null);
+  }
+
   async function handleSaveVatSettings() {
     setSaving(true);
     setMessage(null);
     try {
+      const cur = normalizeQuoteCurrencyCode(defaultCurrency);
       const tr = parseFloat(vatPercent);
       if (!Number.isFinite(tr) || tr < 0 || tr > 100) {
         setMessage({ kind: "err", text: "نسبة الضريبة غير صالحة (0 إلى 100)." });
         return;
       }
-      const cur = normalizeQuoteCurrencyCode(defaultCurrency);
-      const r = await updateSettings({ defaultCurrency: cur, defaultTaxRate: tr });
+      const taxRatesByCurrency: Record<string, number> = {};
+      for (const row of vatRows) {
+        const code = normalizeQuoteCurrencyCode(row.code);
+        if (!code) continue;
+        const r = parseFloat(row.rate);
+        if (!Number.isFinite(r) || r < 0 || r > 100) {
+          setMessage({ kind: "err", text: `نسبة ضريبة غير صالحة للعملة ${code} (0 إلى 100).` });
+          return;
+        }
+        taxRatesByCurrency[code] = r;
+      }
+      // Keep legacy fields (defaultCurrency/defaultTaxRate) in sync for older code paths.
+      taxRatesByCurrency[cur] = tr;
+
+      const unit = intlWeightUnit.trim() || "kg";
+      const r = await updateSettings({
+        defaultCurrency: cur,
+        defaultTaxRate: tr,
+        taxRatesByCurrency,
+        internationalWeightRequired: intlWeightRequired,
+        internationalWeightUnit: unit,
+      });
       if (!r.success) {
         setMessage({ kind: "err", text: r.error });
         return;
       }
       setDefaultCurrency(normalizeQuoteCurrencyCode(r.data.defaultCurrency));
       setVatPercent(String(toFiniteNumber(r.data.defaultTaxRate, 0)));
+      const savedVat =
+        ((r.data as unknown as { taxRatesByCurrency?: unknown }).taxRatesByCurrency as Record<string, unknown> | undefined) ??
+        taxRatesByCurrency;
+      const savedRows = Object.entries(savedVat)
+        .map(([code, value]) => ({
+          code: normalizeQuoteCurrencyCode(code),
+          rate: String(toFiniteNumber(value, NaN)),
+        }))
+        .filter((row) => row.code && Number.isFinite(parseFloat(row.rate)) && parseFloat(row.rate) >= 0);
+      savedRows.sort((a, b) => a.code.localeCompare(b.code));
+      setVatRows(savedRows);
+      setIntlWeightRequired(
+        Boolean((r.data as unknown as { internationalWeightRequired?: unknown }).internationalWeightRequired ?? intlWeightRequired),
+      );
+      const savedUnitRaw = (r.data as unknown as { internationalWeightUnit?: unknown }).internationalWeightUnit;
+      setIntlWeightUnit(
+        typeof savedUnitRaw === "string" && savedUnitRaw.trim() ? savedUnitRaw.trim() : unit,
+      );
       setMessage({ kind: "ok", text: "تم حفظ إعدادات العملة والضريبة." });
     } finally {
       setSaving(false);
@@ -322,6 +401,103 @@ export function SettingsPageClient({
                 />
                 <p className="mt-1 text-xs text-gray-500">من 0 إلى 100</p>
               </div>
+            </div>
+
+            <div className="mt-5 rounded-xl border border-gray-200 bg-gray-50/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-gray-800">ضريبة لكل عملة</p>
+                <button
+                  type="button"
+                  onClick={addVatRow}
+                  className="inline-flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-gray-800 ring-1 ring-gray-200 hover:bg-gray-50"
+                >
+                  <Plus className="h-4 w-4" aria-hidden />
+                  إضافة عملة
+                </button>
+              </div>
+
+              <div className="mt-3 space-y-2">
+                {vatRows.length === 0 ? (
+                  <p className="text-sm text-gray-600">لا توجد عملات إضافية بعد.</p>
+                ) : (
+                  vatRows.map((row, idx) => (
+                    <div
+                      key={`${idx}-${row.code}`}
+                      className="grid gap-2 rounded-lg border border-gray-200 bg-white p-3 sm:grid-cols-[160px_1fr_auto]"
+                    >
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-gray-600">العملة</label>
+                        <select
+                          value={row.code}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setVatRows((prev) => prev.map((x, i) => (i === idx ? { ...x, code: v } : x)));
+                          }}
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                        >
+                          <option value="">— اختر —</option>
+                          {CURRENCIES.map((c) => (
+                            <option key={`${idx}-${c.code}`} value={c.code}>
+                              {c.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-gray-600">نسبة الضريبة %</label>
+                        <input
+                          inputMode="decimal"
+                          value={row.rate}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setVatRows((prev) => prev.map((x, i) => (i === idx ? { ...x, rate: v } : x)));
+                          }}
+                          placeholder="0 - 100"
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                        />
+                      </div>
+                      <div className="flex items-end justify-end">
+                        <button
+                          type="button"
+                          onClick={() => removeVatRow(idx)}
+                          className="inline-flex items-center justify-center rounded-lg p-2 text-red-600 hover:bg-red-50"
+                          aria-label="حذف"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="mt-5 rounded-xl border border-gray-200 bg-gray-50/60 p-4">
+              <p className="text-sm font-semibold text-gray-800">إعدادات الوزن (للشحنات الدولية)</p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900">
+                  <input
+                    type="checkbox"
+                    checked={intlWeightRequired}
+                    onChange={(e) => setIntlWeightRequired(e.target.checked)}
+                  />
+                  <span>إلزام إدخال الوزن الإجمالي عند اختيار “دولي”</span>
+                </label>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-gray-600">وحدة الوزن</label>
+                  <input
+                    value={intlWeightUnit}
+                    onChange={(e) => setIntlWeightUnit(e.target.value)}
+                    placeholder="kg"
+                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                    dir="ltr"
+                    lang="en"
+                  />
+                </div>
+              </div>
+              <p className="mt-2 text-xs text-gray-500">
+                يتم استخدام الوحدة في المودال والـ PDF. مثال: kg / كجم.
+              </p>
             </div>
 
             <div className="mt-5 flex flex-wrap items-center gap-3">

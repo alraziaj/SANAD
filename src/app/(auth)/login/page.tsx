@@ -2,6 +2,7 @@
 
 import { signIn, useSession } from "@/frontend/auth-client";
 import { useLocale } from "@/i18n/locale-context";
+import { LoadingOverlay } from "@/components/ui/loading-overlay";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -54,31 +55,13 @@ export default function LoginPage() {
   }
 
   if (!sessionLoading && session) {
-    return (
-      <p className="text-center text-sm text-gray-600" dir="rtl">
-        جاري التوجيه إلى لوحة التحكم…
-      </p>
-    );
+    return <LoadingOverlay message="جاري التوجيه إلى لوحة التحكم…" />;
   }
 
   return (
     <div>
+      {loading ? <LoadingOverlay message={a.loading} /> : null}
       <h1 className="mb-6 text-center text-2xl font-bold text-brand-dark">{a.title}</h1>
-      <p
-        className="mb-4 rounded-lg border border-dashed border-gray-200 bg-gray-50 px-3 py-2 text-center text-xs text-gray-600"
-        dir="rtl"
-      >
-        للاختبار: البريد <span dir="ltr">test@gmail.com</span> — كلمة المرور:{" "}
-        <span dir="ltr">0000</span>
-      </p>
-      {process.env.NODE_ENV === "development" ? (
-        <p
-          className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-center text-xs text-amber-900"
-          dir="rtl"
-        >
-          {a.dbSeedHint}
-        </p>
-      ) : null}
       <form onSubmit={onSubmit} className="space-y-4">
         <div>
           <label htmlFor="email" className="mb-1 block text-sm font-medium text-gray-700">

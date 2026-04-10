@@ -13,7 +13,7 @@ import type { Client, Invoice, InvoiceInstallment, InvoiceItem } from "@/generat
 import { InvoiceStatus } from "@/generated/prisma/enums";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES } from "@/frontend/constants/quote-currencies";
-import { formatDate, formatDecimal } from "@/frontend/format";
+import { formatDate, formatDecimal, formatNumber } from "@/frontend/format";
 import { Archive, FileDown, Loader2, Mail, Pencil, Plus, Receipt, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -45,6 +45,7 @@ function outcomeBadgeClass(s: InvoiceStatus): string {
 function invoiceUiErrorMessage(msg: string): string {
   const known: Record<string, string> = {
     "Invoice not found": "الفاتورة غير موجودة",
+    Unauthorized: "انتهت الجلسة أو غير مصرّح. سجّل الدخول ثم أعد المحاولة.",
     "Failed to download PDF": "تعذر تنزيل ملف PDF",
     "Cannot edit archived invoice": "لا يمكن تعديل فاتورة مؤرشفة",
     "Invalid due date": "تاريخ الاستحقاق غير صالح",
@@ -89,14 +90,25 @@ function fmtMoney(n: number, cur: string) {
   return `${formatDecimal(n, 2)} ${cur}`;
 }
 
+function routeSegment(city: string | null | undefined, country: string | null | undefined): string {
+  const c = city?.trim();
+  const co = country?.trim();
+  if (!co && !c) return "";
+  if (!c) return co ?? "";
+  if (!co) return c;
+  return `${c}, ${co}`;
+}
+
 function formatInvoiceRoute(inv: InvoiceListRow): string {
   if (!inv.fromCountry?.trim() && !inv.toCountry?.trim()) return "—";
-  return `${inv.fromCity}, ${inv.fromCountry} ← ${inv.toCity}, ${inv.toCountry}`;
+  return `${routeSegment(inv.fromCity, inv.fromCountry)} ← ${routeSegment(inv.toCity, inv.toCountry)}`;
 }
 
 type LineDraft = {
   key: string;
   description: string;
+  hsCode: string;
+  origin: string;
   quantity: string;
   unitPrice: string;
 };
@@ -105,6 +117,8 @@ function newLine(): LineDraft {
   return {
     key: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     description: "",
+    hsCode: "",
+    origin: "",
     quantity: "1",
     unitPrice: "",
   };
@@ -132,6 +146,9 @@ type Props = {
   operatingCountries: string[];
   defaultCurrency: string;
   defaultTaxRate: number;
+  taxRatesByCurrency: Record<string, unknown>;
+  internationalWeightRequired: boolean;
+  internationalWeightUnit: string;
 };
 
 export function InvoicesPageClient({
@@ -142,6 +159,9 @@ export function InvoicesPageClient({
   operatingCountries,
   defaultCurrency,
   defaultTaxRate,
+  taxRatesByCurrency,
+  internationalWeightRequired,
+  internationalWeightUnit,
 }: Props) {
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
@@ -157,6 +177,8 @@ export function InvoicesPageClient({
   const [addError, setAddError] = useState("");
   const [clientId, setClientId] = useState(() => generalClientId || "");
   const [clientSearch, setClientSearch] = useState("");
+  const [isInternational, setIsInternational] = useState(false);
+  const [routeEnabled, setRouteEnabled] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddName, setQuickAddName] = useState("");
   const [quickAddContact, setQuickAddContact] = useState("");
@@ -164,13 +186,21 @@ export function InvoicesPageClient({
   const [quickAddError, setQuickAddError] = useState("");
   const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [currency, setCurrency] = useState<string>(defaultCurrency || CURRENCIES[0].code);
-  const [taxRate, setTaxRate] = useState(() => String(Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
+  const [taxRate, setTaxRate] = useState(() => {
+    const cur = (defaultCurrency ?? "").trim().toUpperCase();
+    const mapped = taxRatesByCurrency?.[cur];
+    const n = typeof mapped === "number" ? mapped : parseFloat(String(mapped ?? ""));
+    return String(Number.isFinite(n) ? n : Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0);
+  });
   const [notes, setNotes] = useState("");
   const [addFromCountry, setAddFromCountry] = useState("");
   const [addFromCity, setAddFromCity] = useState("");
   const [addToCountry, setAddToCountry] = useState("");
   const [addToCity, setAddToCity] = useState("");
   const [lines, setLines] = useState<LineDraft[]>(() => [newLine()]);
+  /** كجم — يظهر ويُحفَظ مع العملة SAR فقط */
+  const [addTotalWeightKg, setAddTotalWeightKg] = useState("");
+  const [addInternationalWeight, setAddInternationalWeight] = useState("");
 
   const [rowBusy, setRowBusy] = useState<{
     id: string;
@@ -238,15 +268,23 @@ export function InvoicesPageClient({
     setAddError("");
     setClientId(generalClientId || "");
     setClientSearch("");
+    setIsInternational(false);
+    setRouteEnabled(false);
     setDueDate(new Date().toISOString().slice(0, 10));
-    setCurrency(defaultCurrency || CURRENCIES[0].code);
-    setTaxRate(String(Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
+    const cur = defaultCurrency || CURRENCIES[0].code;
+    setCurrency(cur);
+    const code = (cur ?? "").trim().toUpperCase();
+    const mapped = taxRatesByCurrency?.[code];
+    const n = typeof mapped === "number" ? mapped : parseFloat(String(mapped ?? ""));
+    setTaxRate(String(Number.isFinite(n) ? n : Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
     setNotes("");
     setAddFromCountry("");
     setAddFromCity("");
     setAddToCountry("");
     setAddToCity("");
     setLines([newLine()]);
+    setAddTotalWeightKg("");
+    setAddInternationalWeight("");
     setAddOpen(true);
   }
 
@@ -307,6 +345,8 @@ export function InvoicesPageClient({
         const pp = Number.isFinite(p) ? p : 0;
         return {
           description: l.description.trim(),
+          hsCode: isInternational ? l.hsCode.trim() : "",
+          origin: isInternational ? l.origin.trim() : "",
           quantity: qq,
           unitPrice: pp,
           total: qq * pp,
@@ -318,28 +358,61 @@ export function InvoicesPageClient({
       setAddError("أضف بنداً واحداً على الأقل بكمية أكبر من صفر");
       return;
     }
-    if (operatingCountries.length > 0) {
+    if (isInternational && items.some((it) => !it.hsCode || !it.origin)) {
+      setAddError("اكمل HS Code وأصل البضاعة لكل بند في الفاتورة الدولية.");
+      return;
+    }
+    if (isInternational || routeEnabled) {
+      if (operatingCountries.length === 0) {
+        setAddError("أضف دولاً معتمدة من الإعدادات قبل إضافة مسار.");
+        return;
+      }
       if (!addFromCountry || !addToCountry) {
         setAddError("اختر الدولة لـ «من» و«إلى» من القائمة المعتمدة في الإعدادات.");
         return;
       }
-      if (!addFromCity.trim() || !addToCity.trim()) {
-        setAddError("أدخل المدينة لـ «من» و«إلى».");
+      if (isInternational && addFromCountry === addToCountry) {
+        setAddError("الفاتورة الدولية يجب أن تكون لمسار دولي (من ≠ إلى).");
         return;
       }
+    }
+    const isSar = currency.trim().toUpperCase() === "SAR";
+    let totalWeightPayload = 0;
+    if (isInternational) {
+      const rawW = addInternationalWeight.trim().replace(",", ".");
+      const w = rawW === "" ? 0 : Number.parseFloat(rawW);
+      if (internationalWeightRequired && rawW === "") {
+        setAddError("الوزن الإجمالي مطلوب للفواتير الدولية.");
+        return;
+      }
+      if (!Number.isFinite(w) || w < 0) {
+        setAddError(`أدخل وزناً إجمالياً صالحاً (${internationalWeightUnit}).`);
+        return;
+      }
+      totalWeightPayload = w;
+    } else if (isSar) {
+      const rawW = addTotalWeightKg.trim().replace(",", ".");
+      const w = rawW === "" ? 0 : Number.parseFloat(rawW);
+      if (!Number.isFinite(w) || w < 0) {
+        setAddError("أدخل وزناً إجمالياً صالحاً بالكيلوغرام (أو اتركه فارغاً للصفر).");
+        return;
+      }
+      totalWeightPayload = w;
     }
     setAddSaving(true);
     try {
       const r = await createInvoice({
+        isInternational,
         clientId,
         dueDate,
         currency,
         taxRate: tr,
         notes: notes.trim() || null,
-        fromCountry: operatingCountries.length > 0 ? addFromCountry : "",
-        fromCity: operatingCountries.length > 0 ? addFromCity.trim() : "",
-        toCountry: operatingCountries.length > 0 ? addToCountry : "",
-        toCity: operatingCountries.length > 0 ? addToCity.trim() : "",
+        totalWeight: totalWeightPayload,
+        fromCountry: isInternational || routeEnabled ? addFromCountry : "",
+        fromCity: isInternational || routeEnabled ? addFromCity.trim() : "",
+        toCountry: isInternational || routeEnabled ? addToCountry : "",
+        toCity: isInternational || routeEnabled ? addToCity.trim() : "",
         items,
       });
       if (!r.success) {
@@ -532,6 +605,17 @@ export function InvoicesPageClient({
     const pp = Number.isFinite(p) ? p : 0;
     return qq * pp;
   });
+
+  const sumQty = lines.reduce((sum, l) => {
+    const q = parseFloat(l.quantity);
+    return sum + (Number.isFinite(q) ? q : 0);
+  }, 0);
+  const grandLineTotal = lineTotals.reduce((a, b) => a + b, 0);
+  const taxRateNum = parseFloat(taxRate);
+  const addModalTaxAmount =
+    Number.isFinite(taxRateNum) && taxRateNum >= 0 ? grandLineTotal * (taxRateNum / 100) : 0;
+  const addModalGrandTotal = grandLineTotal + addModalTaxAmount;
+  const isSar = currency.trim().toUpperCase() === "SAR";
 
   return (
     <div dir="rtl" lang="ar">
@@ -740,7 +824,15 @@ export function InvoicesPageClient({
 
       {addOpen && portalTarget
         ? createPortal(
-            <div className="fixed inset-0" style={{ zIndex: 2147483647 }} role="dialog" aria-modal="true" aria-labelledby="add-invoice-title" dir="rtl" lang="ar">
+            <div
+              className="fixed inset-0"
+              style={{ zIndex: 2147483647 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="add-invoice-title"
+              dir="rtl"
+              lang="ar"
+            >
               <div
                 className="fixed inset-0 z-0"
                 style={{
@@ -751,120 +843,198 @@ export function InvoicesPageClient({
                 aria-hidden
               />
               <div className="fixed inset-0 z-10 overflow-y-auto overflow-x-hidden">
-                <div className="flex min-h-[100dvh] justify-center px-4 py-6 sm:items-center sm:px-8 sm:py-10">
+                <div className="flex min-h-[100dvh] justify-center p-3 sm:items-center sm:p-6">
                   <div
-                    className="relative my-auto w-full max-w-lg shrink-0 rounded-2xl border border-gray-200/80 bg-white shadow-2xl ring-1 ring-white/60 sm:my-4"
+                    className="relative my-auto flex w-full min-h-0 max-w-[min(1200px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-2xl shadow-slate-900/20 ring-1 ring-white/60 sm:my-4"
+                    style={{ height: "min(92dvh, calc(100dvh - 1.5rem))" }}
                     onMouseDown={(e) => e.stopPropagation()}
                   >
-                    <div className="flex items-center justify-between border-b border-gray-200 px-6 py-5">
+                    <div className="flex shrink-0 items-center justify-between border-b border-gray-200 bg-gradient-to-l from-white to-gray-50/90 px-5 py-4">
                       <h2 id="add-invoice-title" className="text-lg font-bold text-brand-dark">
                         إضافة فاتورة
                       </h2>
                       <button
                         type="button"
                         onClick={() => setAddOpen(false)}
-                        className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                        className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100"
                         aria-label="إغلاق"
                       >
                         <X className="h-5 w-5" />
                       </button>
                     </div>
-                    <form onSubmit={(e) => void handleAddSubmit(e)} className="flex max-h-[min(88dvh,calc(100dvh-2rem))] flex-col">
-                      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5 [scrollbar-gutter:stable]">
-                        <div>
-                          <label className="mb-1 block text-sm font-medium text-gray-700">العميل</label>
-                          <input
-                            value={clientSearch}
-                            onChange={(e) => setClientSearch(e.target.value)}
-                            placeholder="ابحث بالاسم أو الشركة…"
-                            className="mb-2 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                          />
-                          <select
-                            value={clientId}
-                            onChange={(e) => {
-                              const v = e.target.value;
-                              if (v === "__add__") {
-                                setQuickAddError("");
-                                setQuickAddName("");
-                                setQuickAddContact("");
-                                setQuickAddOpen(true);
-                                return;
-                              }
-                              setClientId(v);
-                            }}
-                            required
-                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                          >
-                            <option value={generalClientId}>عميل عام</option>
-                            <option value="__add__">+ إضافة عميل</option>
-                            <option value="" disabled>
-                              — اختر العميل —
-                            </option>
-                            {filteredClients.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.company ? `${c.name} (${c.company})` : c.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        {quickAddOpen ? (
-                          <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-4">
-                            <div className="flex items-center justify-between gap-3">
-                              <p className="text-sm font-semibold text-gray-800">إضافة سريعة</p>
-                              <button
-                                type="button"
-                                onClick={() => setQuickAddOpen(false)}
-                                className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100"
-                                aria-label="إغلاق"
-                              >
-                                <X className="h-4 w-4" />
-                              </button>
-                            </div>
-                            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                              <div>
-                                <label className="mb-1 block text-sm font-medium text-gray-700">اسم العميل</label>
-                                <input
-                                  value={quickAddName}
-                                  onChange={(e) => setQuickAddName(e.target.value)}
-                                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                                  placeholder="مثال: شركة TAMZ"
-                                  required
-                                />
-                              </div>
-                              <div>
-                                <label className="mb-1 block text-sm font-medium text-gray-700">رقم التواصل</label>
-                                <input
-                                  value={quickAddContact}
-                                  onChange={(e) => setQuickAddContact(e.target.value)}
-                                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                                  placeholder="+966…"
-                                  dir="ltr"
-                                  lang="en"
-                                  required
-                                />
-                              </div>
-                            </div>
-                            {quickAddError ? <p className="mt-2 text-sm text-red-600">{quickAddError}</p> : null}
-                            <div className="mt-3 flex flex-wrap items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => void handleQuickAddClient()}
-                                disabled={quickAddSaving}
-                                className="rounded-lg bg-brand-dark px-4 py-2 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
-                              >
-                                {quickAddSaving ? "جاري الإضافة…" : "إضافة"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setQuickAddOpen(false)}
-                                className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-                              >
-                                إلغاء
-                              </button>
-                            </div>
-                          </div>
-                        ) : null}
+
+                    <form onSubmit={(e) => void handleAddSubmit(e)} className="flex min-h-0 flex-1 flex-col">
+                      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 sm:py-5 [scrollbar-gutter:stable]">
                         <div className="grid gap-4 sm:grid-cols-2">
+                          <div className="sm:col-span-2">
+                            <p className="text-sm font-semibold text-brand-dark">نوع الفاتورة</p>
+                            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsInternational(false);
+                                  setRouteEnabled(false);
+                                  setAddInternationalWeight("");
+                                }}
+                                className={`rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
+                                  !isInternational
+                                    ? "border-brand-light bg-brand-light/10 text-brand-dark"
+                                    : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                                }`}
+                              >
+                                محلية
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsInternational(true);
+                                  setRouteEnabled(true);
+                                  setTaxRate("0");
+                                }}
+                                className={`rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
+                                  isInternational
+                                    ? "border-brand-light bg-brand-light/10 text-brand-dark"
+                                    : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                                }`}
+                              >
+                                دولية
+                              </button>
+                            </div>
+                            <p className="mt-2 text-xs text-gray-500">
+                              الدولية: تتطلب HS Code وأصل البضاعة لكل بند، وتُظهر مسار الشحن. المحلية: بدون HS/Origin، والمسار اختياري.
+                            </p>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-sm font-medium text-gray-700">العملة</label>
+                            <select
+                              value={currency}
+                              onChange={(e) => {
+                                const next = e.target.value;
+                                setCurrency(next);
+                                const code = (next ?? "").trim().toUpperCase();
+                                const mapped = taxRatesByCurrency?.[code];
+                                const n = typeof mapped === "number" ? mapped : parseFloat(String(mapped ?? ""));
+                                setTaxRate(String(Number.isFinite(n) ? n : 0));
+                              }}
+                              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            >
+                              {CURRENCIES.map((c) => (
+                                <option key={c.code} value={c.code}>
+                                  {c.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-sm font-medium text-gray-700">نسبة الضريبة (VAT) %</label>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min={0}
+                              max={100}
+                              step="any"
+                              value={taxRate}
+                              onChange={(e) => setTaxRate(e.target.value)}
+                              placeholder="مثال: 15"
+                              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                              dir="ltr"
+                              lang="en"
+                            />
+                            <p className="mt-1 text-xs text-gray-500">من 0 إلى 100</p>
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="mb-1 block text-sm font-medium text-gray-700">العميل</label>
+                            <input
+                              value={clientSearch}
+                              onChange={(e) => setClientSearch(e.target.value)}
+                              placeholder="ابحث بالاسم أو الشركة…"
+                              className="mb-2 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            />
+                            <select
+                              value={clientId}
+                              onChange={(e) => {
+                                const v = e.target.value;
+                                if (v === "__add__") {
+                                  setQuickAddError("");
+                                  setQuickAddName("");
+                                  setQuickAddContact("");
+                                  setQuickAddOpen(true);
+                                  return;
+                                }
+                                setClientId(v);
+                              }}
+                              required
+                              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            >
+                              <option value={generalClientId}>عميل عام</option>
+                              <option value="__add__">+ إضافة عميل</option>
+                              <option value="" disabled>
+                                — اختر العميل —
+                              </option>
+                              {filteredClients.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.company ? `${c.name} (${c.company})` : c.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          {quickAddOpen ? (
+                            <div className="sm:col-span-2 rounded-xl border border-gray-200 bg-gray-50/60 p-4">
+                              <div className="flex items-center justify-between gap-3">
+                                <p className="text-sm font-semibold text-gray-800">إضافة سريعة</p>
+                                <button
+                                  type="button"
+                                  onClick={() => setQuickAddOpen(false)}
+                                  className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100"
+                                  aria-label="إغلاق"
+                                >
+                                  <X className="h-4 w-4" />
+                                </button>
+                              </div>
+                              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                                <div>
+                                  <label className="mb-1 block text-sm font-medium text-gray-700">اسم العميل</label>
+                                  <input
+                                    value={quickAddName}
+                                    onChange={(e) => setQuickAddName(e.target.value)}
+                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                    placeholder="مثال: شركة TAMZ"
+                                    required
+                                  />
+                                </div>
+                                <div>
+                                  <label className="mb-1 block text-sm font-medium text-gray-700">رقم التواصل</label>
+                                  <input
+                                    value={quickAddContact}
+                                    onChange={(e) => setQuickAddContact(e.target.value)}
+                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                    placeholder="+966…"
+                                    dir="ltr"
+                                    lang="en"
+                                    required
+                                  />
+                                </div>
+                              </div>
+                              {quickAddError ? <p className="mt-2 text-sm text-red-600">{quickAddError}</p> : null}
+                              <div className="mt-3 flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleQuickAddClient()}
+                                  disabled={quickAddSaving}
+                                  className="rounded-lg bg-brand-dark px-4 py-2 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
+                                >
+                                  {quickAddSaving ? "جاري الإضافة…" : "إضافة"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setQuickAddOpen(false)}
+                                  className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                                >
+                                  إلغاء
+                                </button>
+                              </div>
+                            </div>
+                          ) : null}
                           <div>
                             <label className="mb-1 block text-sm font-medium text-gray-700">تاريخ الاستحقاق</label>
                             <input
@@ -875,169 +1045,428 @@ export function InvoicesPageClient({
                             />
                           </div>
                           <div>
-                            <label className="mb-1 block text-sm font-medium text-gray-700">العملة</label>
-                            <select
-                              value={currency}
-                              onChange={(e) => setCurrency(e.target.value)}
-                              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                            >
-                              {CURRENCIES.map((c) => (
-                                <option key={c.code} value={c.code}>
-                                  {c.label}
-                                </option>
-                              ))}
-                            </select>
+                            <label className="mb-1 block text-sm font-medium text-gray-700">ملاحظات (اختياري)</label>
+                            <textarea
+                              value={notes}
+                              onChange={(e) => setNotes(e.target.value)}
+                              rows={2}
+                              className="w-full resize-y rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            />
                           </div>
                         </div>
-                        <div>
-                          <label className="mb-1 block text-sm font-medium text-gray-700">نسبة الضريبة %</label>
-                          <input
-                            type="number"
-                            inputMode="decimal"
-                            min={0}
-                            max={100}
-                            step="any"
-                            value={taxRate}
-                            onChange={(e) => setTaxRate(e.target.value)}
-                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                            dir="ltr"
-                            lang="en"
-                          />
-                        </div>
-                        {operatingCountries.length > 0 ? (
-                          <div className="rounded-lg border border-sky-200/80 bg-sky-50/50 p-4">
+
+                        {isInternational ? (
+                          <div className="rounded-lg border border-gray-200 bg-sky-50/40 p-4">
                             <p className="text-sm font-semibold text-brand-dark">مسار الشحن (من / إلى)</p>
-                            <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                              <div className="space-y-2 rounded-md border border-white bg-white/90 p-3">
-                                <p className="text-xs font-bold text-gray-500">من</p>
-                                <select
-                                  value={addFromCountry}
-                                  onChange={(e) => setAddFromCountry(e.target.value)}
-                                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"
-                                >
-                                  <option value="">— الدولة —</option>
-                                  {operatingCountries.map((c) => (
-                                    <option key={c} value={c}>
-                                      {c}
-                                    </option>
-                                  ))}
-                                </select>
-                                <input
-                                  type="text"
-                                  value={addFromCity}
-                                  onChange={(e) => setAddFromCity(e.target.value)}
-                                  placeholder="المدينة"
-                                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"
-                                />
-                              </div>
-                              <div className="space-y-2 rounded-md border border-white bg-white/90 p-3">
-                                <p className="text-xs font-bold text-gray-500">إلى</p>
-                                <select
-                                  value={addToCountry}
-                                  onChange={(e) => setAddToCountry(e.target.value)}
-                                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"
-                                >
-                                  <option value="">— الدولة —</option>
-                                  {operatingCountries.map((c) => (
-                                    <option key={`to-${c}`} value={c}>
-                                      {c}
-                                    </option>
-                                  ))}
-                                </select>
-                                <input
-                                  type="text"
-                                  value={addToCity}
-                                  onChange={(e) => setAddToCity(e.target.value)}
-                                  placeholder="المدينة"
-                                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        ) : null}
-                        <div>
-                          <label className="mb-1 block text-sm font-medium text-gray-700">ملاحظات (اختياري)</label>
-                          <textarea
-                            value={notes}
-                            onChange={(e) => setNotes(e.target.value)}
-                            rows={2}
-                            className="w-full resize-y rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <p className="text-sm font-medium text-gray-800">البنود</p>
-                          {lines.map((line, idx) => (
-                            <div key={line.key} className="rounded-lg border border-gray-200 bg-gray-50/80 p-3 space-y-2">
-                              <input
-                                value={line.description}
-                                onChange={(e) =>
-                                  setLines((prev) =>
-                                    prev.map((x) => (x.key === line.key ? { ...x, description: e.target.value } : x)),
-                                  )
-                                }
-                                className="w-full rounded-md border border-gray-300 px-2 py-2 text-sm"
-                                placeholder="الوصف"
-                              />
-                              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                                <input
-                                  type="number"
-                                  inputMode="decimal"
-                                  min={0}
-                                  step="any"
-                                  value={line.quantity}
-                                  onChange={(e) =>
-                                    setLines((prev) =>
-                                      prev.map((x) => (x.key === line.key ? { ...x, quantity: e.target.value } : x)),
-                                    )
-                                  }
-                                  className="rounded-md border border-gray-300 px-2 py-2 text-sm tabular-nums"
-                                  placeholder="الكمية"
-                                  dir="ltr"
-                                />
-                                <input
-                                  type="number"
-                                  inputMode="decimal"
-                                  min={0}
-                                  step="any"
-                                  value={line.unitPrice}
-                                  onChange={(e) =>
-                                    setLines((prev) =>
-                                      prev.map((x) => (x.key === line.key ? { ...x, unitPrice: e.target.value } : x)),
-                                    )
-                                  }
-                                  className="rounded-md border border-gray-300 px-2 py-2 text-sm tabular-nums"
-                                  placeholder="سعر الوحدة"
-                                  dir="ltr"
-                                />
-                                <div className="col-span-2 flex items-center justify-between gap-2 sm:col-span-1">
-                                  <span className="text-xs text-gray-600">إجمالي البند</span>
-                                  <span className="text-sm font-medium tabular-nums" dir="ltr">
-                                    {formatDecimal(lineTotals[idx], 2)} {currency}
-                                  </span>
+                            {operatingCountries.length === 0 ? (
+                              <p className="mt-2 text-sm text-amber-800">
+                                لا توجد دول معتمدة. افتح{" "}
+                                <a href="/dashboard/settings" className="font-semibold underline hover:text-brand-dark">
+                                  الإعدادات
+                                </a>{" "}
+                                وأضف دولاً أولاً.
+                              </p>
+                            ) : (
+                              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                              <div className="space-y-3 rounded-md border border-white/80 bg-white/90 p-3 shadow-sm">
+                                <p className="text-xs font-bold uppercase tracking-wide text-gray-500">من</p>
+                                <div>
+                                  <label className="mb-1 block text-xs font-medium text-gray-700">الدولة</label>
+                                  <select
+                                    value={addFromCountry}
+                                    onChange={(e) => setAddFromCountry(e.target.value)}
+                                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                  >
+                                    <option value="">— اختر الدولة —</option>
+                                    {operatingCountries.map((c) => (
+                                      <option key={c} value={c}>
+                                        {c}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="mb-1 block text-xs font-medium text-gray-700">
+                                    المدينة <span className="font-normal text-gray-500">(اختياري)</span>
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={addFromCity}
+                                    onChange={(e) => setAddFromCity(e.target.value)}
+                                    placeholder="مثال: الرياض"
+                                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                  />
                                 </div>
                               </div>
-                              {lines.length > 1 ? (
-                                <button
-                                  type="button"
-                                  className="text-xs font-medium text-red-600 hover:underline"
-                                  onClick={() => setLines((prev) => prev.filter((x) => x.key !== line.key))}
-                                >
-                                  حذف البند
-                                </button>
-                              ) : null}
+                              <div className="space-y-3 rounded-md border border-white/80 bg-white/90 p-3 shadow-sm">
+                                <p className="text-xs font-bold uppercase tracking-wide text-gray-500">إلى</p>
+                                <div>
+                                  <label className="mb-1 block text-xs font-medium text-gray-700">الدولة</label>
+                                  <select
+                                    value={addToCountry}
+                                    onChange={(e) => setAddToCountry(e.target.value)}
+                                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                  >
+                                    <option value="">— اختر الدولة —</option>
+                                    {operatingCountries.map((c) => (
+                                      <option key={`to-${c}`} value={c}>
+                                        {c}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="mb-1 block text-xs font-medium text-gray-700">
+                                    المدينة <span className="font-normal text-gray-500">(اختياري)</span>
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={addToCity}
+                                    onChange={(e) => setAddToCity(e.target.value)}
+                                    placeholder="مثال: الخبر"
+                                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                  />
+                                </div>
+                              </div>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="rounded-lg border border-gray-200 bg-sky-50/40 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <p className="text-sm font-semibold text-brand-dark">مسار الشحن (اختياري)</p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRouteEnabled((v) => {
+                                    const next = !v;
+                                    if (!next) {
+                                      setAddFromCountry("");
+                                      setAddFromCity("");
+                                      setAddToCountry("");
+                                      setAddToCity("");
+                                    }
+                                    return next;
+                                  });
+                                }}
+                                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                              >
+                                {routeEnabled ? "إخفاء المسار" : "إضافة مسار"}
+                              </button>
                             </div>
-                          ))}
-                          <button
-                            type="button"
-                            onClick={() => setLines((prev) => [...prev, newLine()])}
-                            className="text-sm font-medium text-brand-light hover:underline"
-                          >
-                            + إضافة بند
-                          </button>
+                            {routeEnabled ? (
+                              operatingCountries.length === 0 ? (
+                                <p className="mt-2 text-sm text-amber-800">
+                                  لا توجد دول معتمدة. افتح{" "}
+                                  <a href="/dashboard/settings" className="font-semibold underline hover:text-brand-dark">
+                                    الإعدادات
+                                  </a>{" "}
+                                  وأضف دولاً أولاً.
+                                </p>
+                              ) : (
+                                <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                                  <div className="space-y-3 rounded-md border border-white/80 bg-white/90 p-3 shadow-sm">
+                                    <p className="text-xs font-bold uppercase tracking-wide text-gray-500">من</p>
+                                    <div>
+                                      <label className="mb-1 block text-xs font-medium text-gray-700">الدولة</label>
+                                      <select
+                                        value={addFromCountry}
+                                        onChange={(e) => setAddFromCountry(e.target.value)}
+                                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                      >
+                                        <option value="">— اختر الدولة —</option>
+                                        {operatingCountries.map((c) => (
+                                          <option key={c} value={c}>
+                                            {c}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                    <div>
+                                      <label className="mb-1 block text-xs font-medium text-gray-700">
+                                        المدينة <span className="font-normal text-gray-500">(اختياري)</span>
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={addFromCity}
+                                        onChange={(e) => setAddFromCity(e.target.value)}
+                                        placeholder="مثال: الرياض"
+                                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                      />
+                                    </div>
+                                  </div>
+                                  <div className="space-y-3 rounded-md border border-white/80 bg-white/90 p-3 shadow-sm">
+                                    <p className="text-xs font-bold uppercase tracking-wide text-gray-500">إلى</p>
+                                    <div>
+                                      <label className="mb-1 block text-xs font-medium text-gray-700">الدولة</label>
+                                      <select
+                                        value={addToCountry}
+                                        onChange={(e) => setAddToCountry(e.target.value)}
+                                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                      >
+                                        <option value="">— اختر الدولة —</option>
+                                        {operatingCountries.map((c) => (
+                                          <option key={`to-${c}`} value={c}>
+                                            {c}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                    <div>
+                                      <label className="mb-1 block text-xs font-medium text-gray-700">
+                                        المدينة <span className="font-normal text-gray-500">(اختياري)</span>
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={addToCity}
+                                        onChange={(e) => setAddToCity(e.target.value)}
+                                        placeholder="مثال: الخبر"
+                                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              )
+                            ) : (
+                              <p className="mt-2 text-sm text-gray-600">المسار غير مطلوب للفاتورة المحلية.</p>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50/80 p-3">
+                          <p className="text-sm font-medium text-gray-800">ملخص البنود</p>
+                          <p className="mt-1 text-xs text-gray-600">
+                            {!isSar ? (
+                              <>
+                                مجموع الكميات:{" "}
+                                <span className="font-semibold tabular-nums">{formatNumber(sumQty)}</span>
+                                {" — "}
+                              </>
+                            ) : null}
+                            الإجمالي قبل الضريبة:{" "}
+                            <span className="font-semibold tabular-nums">
+                              {formatDecimal(grandLineTotal, 2)} {currency}
+                            </span>
+                            {" — "}
+                            الضريبة:{" "}
+                            <span className="font-semibold tabular-nums">
+                              {formatDecimal(addModalTaxAmount, 2)} {currency}
+                            </span>
+                            {" — "}
+                            الإجمالي شامل الضريبة:{" "}
+                            <span className="font-semibold tabular-nums">
+                              {formatDecimal(addModalGrandTotal, 2)} {currency}
+                            </span>
+                          </p>
                         </div>
-                        {addError ? <p className="text-sm text-red-600">{addError}</p> : null}
+
+                        <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-inner">
+                          <table
+                            lang="en"
+                            className={`w-full border-collapse text-sm ${isInternational ? "min-w-[56rem]" : "min-w-[44rem]"}`}
+                          >
+                            <thead>
+                              <tr className="border-b border-gray-200 bg-gray-50 text-xs font-semibold text-gray-700">
+                                <th className="w-10 whitespace-nowrap px-2 py-2.5 text-center">#</th>
+                                <th className="min-w-[10rem] px-2 py-2.5 text-right">الوصف</th>
+                      {isInternational ? (
+                                  <>
+                          <th className="w-40 whitespace-nowrap px-2 py-2.5 text-center">HS Code</th>
+                          <th className="w-28 whitespace-nowrap px-2 py-2.5 text-right">أصل البضاعة</th>
+                                  </>
+                                ) : null}
+                                <th className="w-28 whitespace-nowrap px-2 py-2.5 text-center">سعر الوحدة</th>
+                                <th className="w-24 whitespace-nowrap px-2 py-2.5 text-center">الكمية</th>
+                                <th className="w-32 whitespace-nowrap px-2 py-2.5 text-center">إجمالي البند</th>
+                                <th className="w-14 px-1 py-2.5 text-center" aria-label="حذف" />
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {lines.map((line, idx) => (
+                                <tr
+                                  key={line.key}
+                                  className="border-b border-gray-100 align-middle transition-colors odd:bg-white even:bg-gray-50/40 hover:bg-brand-light/[0.04]"
+                                >
+                                  <td className="px-2 py-1.5 text-center text-xs font-medium text-gray-500">{idx + 1}</td>
+                                  <td className="px-2 py-1.5">
+                                    <input
+                                      value={line.description}
+                                      onChange={(e) => {
+                                        const v = e.target.value;
+                                        setLines((prev) =>
+                                          prev.map((x) => (x.key === line.key ? { ...x, description: v } : x)),
+                                        );
+                                      }}
+                                      className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                                      placeholder="وصف البند"
+                                    />
+                                  </td>
+                        {isInternational ? (
+                                    <>
+                                      <td className="px-2 py-1.5">
+                                        <input
+                                          value={line.hsCode}
+                                          onChange={(e) => {
+                                            const v = e.target.value;
+                                            setLines((prev) =>
+                                              prev.map((x) => (x.key === line.key ? { ...x, hsCode: v } : x)),
+                                            );
+                                          }}
+                                          className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                                          placeholder="8544.42"
+                                          dir="ltr"
+                                        />
+                                      </td>
+                                      <td className="px-2 py-1.5">
+                                        <input
+                                          value={line.origin}
+                                          onChange={(e) => {
+                                            const v = e.target.value;
+                                            setLines((prev) =>
+                                              prev.map((x) => (x.key === line.key ? { ...x, origin: v } : x)),
+                                            );
+                                          }}
+                                className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                                          placeholder="الصين…"
+                                        />
+                                      </td>
+                                    </>
+                                  ) : null}
+                                  <td className="px-2 py-1.5">
+                                    <input
+                                      type="number"
+                                      inputMode="decimal"
+                                      min={0}
+                                      step="any"
+                                      value={line.unitPrice}
+                                      onChange={(e) => {
+                                        const v = e.target.value;
+                                        setLines((prev) =>
+                                          prev.map((x) => (x.key === line.key ? { ...x, unitPrice: v } : x)),
+                                        );
+                                      }}
+                                      className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                                      dir="ltr"
+                                    />
+                                  </td>
+                                  <td className="px-2 py-1.5">
+                                    <input
+                                      type="number"
+                                      inputMode="decimal"
+                                      min={0}
+                                      step="any"
+                                      value={line.quantity}
+                                      onChange={(e) => {
+                                        const v = e.target.value;
+                                        setLines((prev) =>
+                                          prev.map((x) => (x.key === line.key ? { ...x, quantity: v } : x)),
+                                        );
+                                      }}
+                                      className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                                      dir="ltr"
+                                    />
+                                  </td>
+                                  <td className="px-2 py-1.5">
+                                    <div
+                                      className="rounded-md border border-gray-200 bg-gray-100/80 px-2 py-1.5 text-center text-sm tabular-nums text-gray-900"
+                                      dir="ltr"
+                                    >
+                                      {formatDecimal(lineTotals[idx], 2)}{" "}
+                                      <span className="text-xs text-gray-600">{currency}</span>
+                                    </div>
+                                  </td>
+                                  <td className="px-1 py-1.5 text-center">
+                                    {lines.length > 1 ? (
+                                      <button
+                                        type="button"
+                                        className="inline-flex rounded-md p-1.5 text-red-600 hover:bg-red-50"
+                                        title="حذف السطر"
+                                        aria-label="حذف السطر"
+                                        onClick={() => setLines((prev) => prev.filter((x) => x.key !== line.key))}
+                                      >
+                                        <Trash2 className="h-4 w-4" />
+                                      </button>
+                                    ) : (
+                                      <span className="inline-block w-8 text-center text-gray-300">—</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                            {isSar && !isInternational ? (
+                              <tfoot>
+                                <tr className="border-t-2 border-brand-light/40 bg-gray-100/95">
+                                  <td colSpan={8} className="px-3 py-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-4 text-sm text-gray-900">
+                                      <span className="font-semibold">
+                                        مجموع الكميات:{" "}
+                                        <span className="tabular-nums font-bold" dir="ltr" lang="en">
+                                          {formatNumber(sumQty)}
+                                        </span>
+                                      </span>
+                                      <span className="flex flex-wrap items-center gap-2">
+                                        <label
+                                          htmlFor="invoice-add-total-weight-kg"
+                                          className="font-semibold whitespace-nowrap"
+                                        >
+                                          الوزن الإجمالي (كجم)
+                                        </label>
+                                        <input
+                                          id="invoice-add-total-weight-kg"
+                                          type="number"
+                                          inputMode="decimal"
+                                          min={0}
+                                          step="any"
+                                          value={addTotalWeightKg}
+                                          onChange={(e) => setAddTotalWeightKg(e.target.value)}
+                                          placeholder="0"
+                                          className="w-32 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                                          dir="ltr"
+                                          lang="en"
+                                        />
+                                      </span>
+                                    </div>
+                                  </td>
+                                </tr>
+                              </tfoot>
+                            ) : null}
+                          </table>
+                        </div>
+
+                        {isInternational ? (
+                          <div className="rounded-lg border border-gray-200 bg-gray-50/60 p-4">
+                            <label className="mb-1 block text-sm font-medium text-gray-700">
+                              الوزن الإجمالي ({internationalWeightUnit})
+                              {internationalWeightRequired ? <span className="text-red-500"> *</span> : null}
+                            </label>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min={0}
+                              step="any"
+                              value={addInternationalWeight}
+                              onChange={(e) => setAddInternationalWeight(e.target.value)}
+                              placeholder="مثال: 1250.5"
+                              required={internationalWeightRequired}
+                              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                              dir="ltr"
+                              lang="en"
+                            />
+                          </div>
+                        ) : null}
+
+                        <button
+                          type="button"
+                          onClick={() => setLines((prev) => [...prev, newLine()])}
+                          className="text-sm font-medium text-brand-light hover:underline"
+                        >
+                          + إضافة بند
+                        </button>
+
+                        {addError ? <p className="text-center text-sm text-red-600">{addError}</p> : null}
                       </div>
-                      <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-gray-200 px-6 py-5">
+
+                      <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-gray-200 bg-white px-5 py-4">
                         <button
                           type="button"
                           onClick={() => setAddOpen(false)}

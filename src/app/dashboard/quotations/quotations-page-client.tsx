@@ -119,9 +119,18 @@ function fmtMoney(n: number, cur: string) {
   return `${formatDecimal(n, 2)} ${cur}`;
 }
 
+function routeSegment(city: string | null | undefined, country: string | null | undefined): string {
+  const c = city?.trim();
+  const co = country?.trim();
+  if (!co && !c) return "";
+  if (!c) return co ?? "";
+  if (!co) return c;
+  return `${c}, ${co}`;
+}
+
 function formatQuoteRoute(q: QuoteWithRelations): string {
   if (!q.fromCountry?.trim() && !q.toCountry?.trim()) return "—";
-  return `${q.fromCity}, ${q.fromCountry} ← ${q.toCity}, ${q.toCountry}`;
+  return `${routeSegment(q.fromCity, q.fromCountry)} ← ${routeSegment(q.toCity, q.toCountry)}`;
 }
 
 type Props = {
@@ -131,6 +140,9 @@ type Props = {
   operatingCountries: string[];
   defaultCurrency: string;
   defaultTaxRate: number;
+  taxRatesByCurrency: Record<string, unknown>;
+  internationalWeightRequired: boolean;
+  internationalWeightUnit: string;
   quotePrefillFromOrder?: QuotePrefillFromWebsiteOrder | null;
 };
 
@@ -141,6 +153,9 @@ export function QuotationsPageClient({
   operatingCountries,
   defaultCurrency,
   defaultTaxRate,
+  taxRatesByCurrency,
+  internationalWeightRequired,
+  internationalWeightUnit,
   quotePrefillFromOrder = null,
 }: Props) {
   const router = useRouter();
@@ -163,9 +178,16 @@ export function QuotationsPageClient({
   const [currency, setCurrency] = useState<string>(() =>
     normalizeQuoteCurrencyCode(defaultCurrency || CURRENCIES[0].code),
   );
-  const [taxRate, setTaxRate] = useState(() => String(Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
+  const [taxRate, setTaxRate] = useState(() => {
+    const cur = (defaultCurrency ?? "").trim().toUpperCase();
+    const mapped = taxRatesByCurrency?.[cur];
+    const n = typeof mapped === "number" ? mapped : parseFloat(String(mapped ?? ""));
+    return String(Number.isFinite(n) ? n : Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0);
+  });
   const [clientId, setClientId] = useState(() => generalClientId || "");
   const [clientSearch, setClientSearch] = useState("");
+  const [isInternational, setIsInternational] = useState(false);
+  const [routeEnabled, setRouteEnabled] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddName, setQuickAddName] = useState("");
   const [quickAddContact, setQuickAddContact] = useState("");
@@ -204,6 +226,8 @@ export function QuotationsPageClient({
     setFromCity(quotePrefillFromOrder.fromCity);
     setToCountry(quotePrefillFromOrder.toCountry);
     setToCity(quotePrefillFromOrder.toCity);
+    setIsInternational(true);
+    setRouteEnabled(true);
     setLines(
       quotePrefillFromOrder.lines.map((l) => ({
         ...newLine(),
@@ -268,10 +292,16 @@ export function QuotationsPageClient({
   }
 
   function resetForm() {
-    setCurrency(normalizeQuoteCurrencyCode(defaultCurrency || CURRENCIES[0].code));
-    setTaxRate(String(Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
+    const cur = normalizeQuoteCurrencyCode(defaultCurrency || CURRENCIES[0].code);
+    setCurrency(cur);
+    const code = (cur ?? "").trim().toUpperCase();
+    const mapped = taxRatesByCurrency?.[code];
+    const n = typeof mapped === "number" ? mapped : parseFloat(String(mapped ?? ""));
+    setTaxRate(String(Number.isFinite(n) ? n : Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
     setClientId(generalClientId || "");
     setClientSearch("");
+    setIsInternational(false);
+    setRouteEnabled(false);
     setTotalWeight("");
     const d = new Date();
     d.setDate(d.getDate() + 30);
@@ -334,22 +364,32 @@ export function QuotationsPageClient({
       setFormError("اختر العميل");
       return;
     }
-    if (operatingCountries.length === 0) {
-      setFormError("أضف دولاً معتمدة من الإعدادات قبل إنشاء عرض سعر.");
-      return;
+    if (isInternational || routeEnabled) {
+      if (operatingCountries.length === 0) {
+        setFormError("أضف دولاً معتمدة من الإعدادات قبل إنشاء عرض سعر.");
+        return;
+      }
+      if (!fromCountry || !toCountry) {
+        setFormError("اختر الدولة لـ «من» و«إلى» من القائمة المعتمدة.");
+        return;
+      }
+      if (isInternational && fromCountry === toCountry) {
+        setFormError("العرض الدولي يجب أن يكون لمسار دولي (من ≠ إلى).");
+        return;
+      }
     }
-    if (!fromCountry || !toCountry) {
-      setFormError("اختر الدولة لـ «من» و«إلى» من القائمة المعتمدة.");
-      return;
-    }
-    if (!fromCity.trim() || !toCity.trim()) {
-      setFormError("أدخل المدينة لـ «من» و«إلى».");
-      return;
-    }
-    const w = parseFloat(totalWeight);
-    if (!Number.isFinite(w) || w < 0) {
-      setFormError("أدخل الوزن الإجمالي (رقم صحيح أو عشري)");
-      return;
+    let w = 0;
+    if (isInternational) {
+      const parsedW = parseFloat(totalWeight);
+      if (!Number.isFinite(parsedW) || parsedW < 0) {
+        setFormError("أدخل الوزن الإجمالي (رقم صحيح أو عشري)");
+        return;
+      }
+      if (internationalWeightRequired && totalWeight.trim() === "") {
+        setFormError("الوزن الإجمالي مطلوب للعروض الدولية.");
+        return;
+      }
+      w = Number.isFinite(parsedW) ? parsedW : 0;
     }
     const tr = parseFloat(taxRate);
     if (!Number.isFinite(tr) || tr < 0 || tr > 100) {
@@ -358,14 +398,18 @@ export function QuotationsPageClient({
     }
     const items = lines.map((l, i) => ({
       description: l.description.trim(),
-      hsCode: l.hsCode.trim(),
-      origin: l.origin.trim(),
+      hsCode: isInternational ? l.hsCode.trim() : "",
+      origin: isInternational ? l.origin.trim() : "",
       quantity: parseFloat(l.quantity),
       unitPrice: parseFloat(l.unitPrice),
       sortOrder: i,
     }));
     for (const it of items) {
-      if (!it.description || !it.hsCode || !it.origin) {
+      if (!it.description) {
+        setFormError("اكمل الوصف لكل سطر");
+        return;
+      }
+      if (isInternational && (!it.hsCode || !it.origin)) {
         setFormError("اكمل الوصف ورمز HS وأصل البضاعة لكل سطر");
         return;
       }
@@ -381,15 +425,16 @@ export function QuotationsPageClient({
     setSaving(true);
     try {
       const res = await createQuote({
+        isInternational,
         clientId,
         currency: normalizeQuoteCurrencyCode(currency),
         validUntil: new Date(validUntil).toISOString(),
         taxRate: tr,
         totalWeight: w,
-        fromCountry,
-        fromCity: fromCity.trim(),
-        toCountry,
-        toCity: toCity.trim(),
+        fromCountry: isInternational || routeEnabled ? fromCountry : "",
+        fromCity: isInternational || routeEnabled ? fromCity.trim() : "",
+        toCountry: isInternational || routeEnabled ? toCountry : "",
+        toCity: isInternational || routeEnabled ? toCity.trim() : "",
         notes: null,
         terms: null,
         items,
@@ -857,11 +902,56 @@ export function QuotationsPageClient({
               >
                 <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 sm:py-5 [scrollbar-gutter:stable]">
               <div className="grid gap-4 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <p className="text-sm font-semibold text-brand-dark">نوع العرض</p>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsInternational(false);
+                        setRouteEnabled(false);
+                        setTotalWeight("");
+                      }}
+                      className={`rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
+                        !isInternational
+                          ? "border-brand-light bg-brand-light/10 text-brand-dark"
+                          : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                      }`}
+                    >
+                      محلي
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsInternational(true);
+                        setRouteEnabled(true);
+                        setTaxRate("0");
+                      }}
+                      className={`rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
+                        isInternational
+                          ? "border-brand-light bg-brand-light/10 text-brand-dark"
+                          : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                      }`}
+                    >
+                      دولي
+                    </button>
+                  </div>
+                  <p className="mt-2 text-xs text-gray-500">
+                    الدولي: يُظهر HS Code وأصل البضاعة ومسار الشحن. المحلي: البنود بدون HS/Origin، والمسار اختياري.
+                  </p>
+                </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium text-gray-700">العملة</label>
                   <select
                     value={currency}
-                    onChange={(e) => setCurrency(e.target.value)}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setCurrency(next);
+                      const code = (next ?? "").trim().toUpperCase();
+                      const mapped = taxRatesByCurrency?.[code];
+                      const n = typeof mapped === "number" ? mapped : parseFloat(String(mapped ?? ""));
+                      setTaxRate(String(Number.isFinite(n) ? n : 0));
+                    }}
                     className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                   >
                     {CURRENCIES.map((c) => (
@@ -984,93 +1074,205 @@ export function QuotationsPageClient({
                     className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">الوزن الإجمالي للعرض</label>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    step="any"
-                    value={totalWeight}
-                    onChange={(e) => setTotalWeight(e.target.value)}
-                    placeholder="مثال: 1250.5"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                  />
-                  <p className="mt-1 text-xs text-gray-500">نفس وحدة الوزن لجميع البنود (مثل كجم).</p>
-                </div>
+                {isInternational ? (
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-gray-700">
+                      الوزن الإجمالي ({internationalWeightUnit})
+                      {internationalWeightRequired ? <span className="text-red-500"> *</span> : null}
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      value={totalWeight}
+                      onChange={(e) => setTotalWeight(e.target.value)}
+                      placeholder="مثال: 1250.5"
+                      className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                      required={internationalWeightRequired}
+                    />
+                    <p className="mt-1 text-xs text-gray-500">يظهر فقط للعروض الدولية.</p>
+                  </div>
+                ) : null}
               </div>
 
-              <div className="rounded-lg border border-gray-200 bg-sky-50/40 p-4">
-                <p className="text-sm font-semibold text-brand-dark">مسار الشحن (من / إلى)</p>
-                {operatingCountries.length === 0 ? (
-                  <p className="mt-2 text-sm text-amber-800">
-                    لا توجد دول معتمدة. افتح{" "}
-                    <a href="/dashboard/settings" className="font-semibold underline hover:text-brand-dark">
-                      الإعدادات
-                    </a>{" "}
-                    وأضف دولاً أولاً.
-                  </p>
-                ) : (
-                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-3 rounded-md border border-white/80 bg-white/90 p-3 shadow-sm">
-                      <p className="text-xs font-bold uppercase tracking-wide text-gray-500">من</p>
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-gray-700">الدولة</label>
-                        <select
-                          value={fromCountry}
-                          onChange={(e) => setFromCountry(e.target.value)}
-                          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                        >
-                          <option value="">— اختر الدولة —</option>
-                          {operatingCountries.map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </select>
+              {isInternational ? (
+                <div className="rounded-lg border border-gray-200 bg-sky-50/40 p-4">
+                  <p className="text-sm font-semibold text-brand-dark">مسار الشحن (من / إلى)</p>
+                  {operatingCountries.length === 0 ? (
+                    <p className="mt-2 text-sm text-amber-800">
+                      لا توجد دول معتمدة. افتح{" "}
+                      <a href="/dashboard/settings" className="font-semibold underline hover:text-brand-dark">
+                        الإعدادات
+                      </a>{" "}
+                      وأضف دولاً أولاً.
+                    </p>
+                  ) : (
+                    <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-3 rounded-md border border-white/80 bg-white/90 p-3 shadow-sm">
+                        <p className="text-xs font-bold uppercase tracking-wide text-gray-500">من</p>
+                        <div>
+                          <label className="mb-1 block text-xs font-medium text-gray-700">الدولة</label>
+                          <select
+                            value={fromCountry}
+                            onChange={(e) => setFromCountry(e.target.value)}
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          >
+                            <option value="">— اختر الدولة —</option>
+                            {operatingCountries.map((c) => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-medium text-gray-700">
+                            المدينة <span className="font-normal text-gray-500">(اختياري)</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={fromCity}
+                            onChange={(e) => setFromCity(e.target.value)}
+                            placeholder="مثال: الرياض"
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          />
+                        </div>
                       </div>
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-gray-700">المدينة</label>
-                        <input
-                          type="text"
-                          value={fromCity}
-                          onChange={(e) => setFromCity(e.target.value)}
-                          placeholder="مثال: الرياض"
-                          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                        />
+                      <div className="space-y-3 rounded-md border border-white/80 bg-white/90 p-3 shadow-sm">
+                        <p className="text-xs font-bold uppercase tracking-wide text-gray-500">إلى</p>
+                        <div>
+                          <label className="mb-1 block text-xs font-medium text-gray-700">الدولة</label>
+                          <select
+                            value={toCountry}
+                            onChange={(e) => setToCountry(e.target.value)}
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          >
+                            <option value="">— اختر الدولة —</option>
+                            {operatingCountries.map((c) => (
+                              <option key={`to-${c}`} value={c}>
+                                {c}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-medium text-gray-700">
+                            المدينة <span className="font-normal text-gray-500">(اختياري)</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={toCity}
+                            onChange={(e) => setToCity(e.target.value)}
+                            placeholder="مثال: دبي"
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          />
+                        </div>
                       </div>
                     </div>
-                    <div className="space-y-3 rounded-md border border-white/80 bg-white/90 p-3 shadow-sm">
-                      <p className="text-xs font-bold uppercase tracking-wide text-gray-500">إلى</p>
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-gray-700">الدولة</label>
-                        <select
-                          value={toCountry}
-                          onChange={(e) => setToCountry(e.target.value)}
-                          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                        >
-                          <option value="">— اختر الدولة —</option>
-                          {operatingCountries.map((c) => (
-                            <option key={`to-${c}`} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-gray-700">المدينة</label>
-                        <input
-                          type="text"
-                          value={toCity}
-                          onChange={(e) => setToCity(e.target.value)}
-                          placeholder="مثال: دبي"
-                          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                        />
-                      </div>
-                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-lg border border-gray-200 bg-sky-50/40 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-sm font-semibold text-brand-dark">مسار الشحن (اختياري)</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRouteEnabled((v) => {
+                          const next = !v;
+                          if (!next) {
+                            setFromCountry("");
+                            setFromCity("");
+                            setToCountry("");
+                            setToCity("");
+                          }
+                          return next;
+                        });
+                      }}
+                      className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                    >
+                      {routeEnabled ? "إخفاء المسار" : "إضافة مسار"}
+                    </button>
                   </div>
-                )}
-              </div>
+                  {routeEnabled ? (
+                    operatingCountries.length === 0 ? (
+                      <p className="mt-2 text-sm text-amber-800">
+                        لا توجد دول معتمدة. افتح{" "}
+                        <a href="/dashboard/settings" className="font-semibold underline hover:text-brand-dark">
+                          الإعدادات
+                        </a>{" "}
+                        وأضف دولاً أولاً.
+                      </p>
+                    ) : (
+                      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-3 rounded-md border border-white/80 bg-white/90 p-3 shadow-sm">
+                          <p className="text-xs font-bold uppercase tracking-wide text-gray-500">من</p>
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-gray-700">الدولة</label>
+                            <select
+                              value={fromCountry}
+                              onChange={(e) => setFromCountry(e.target.value)}
+                              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            >
+                              <option value="">— اختر الدولة —</option>
+                              {operatingCountries.map((c) => (
+                                <option key={c} value={c}>
+                                  {c}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-gray-700">
+                              المدينة <span className="font-normal text-gray-500">(اختياري)</span>
+                            </label>
+                            <input
+                              type="text"
+                              value={fromCity}
+                              onChange={(e) => setFromCity(e.target.value)}
+                              placeholder="مثال: الرياض"
+                              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-3 rounded-md border border-white/80 bg-white/90 p-3 shadow-sm">
+                          <p className="text-xs font-bold uppercase tracking-wide text-gray-500">إلى</p>
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-gray-700">الدولة</label>
+                            <select
+                              value={toCountry}
+                              onChange={(e) => setToCountry(e.target.value)}
+                              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            >
+                              <option value="">— اختر الدولة —</option>
+                              {operatingCountries.map((c) => (
+                                <option key={`to-${c}`} value={c}>
+                                  {c}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-gray-700">
+                              المدينة <span className="font-normal text-gray-500">(اختياري)</span>
+                            </label>
+                            <input
+                              type="text"
+                              value={toCity}
+                              onChange={(e) => setToCity(e.target.value)}
+                              placeholder="مثال: دبي"
+                              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  ) : (
+                    <p className="mt-2 text-sm text-gray-600">المسار غير مطلوب للعرض المحلي.</p>
+                  )}
+                </div>
+              )}
 
               <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50/80 p-3">
                 <p className="text-sm font-medium text-gray-800">بنود العرض</p>
@@ -1096,13 +1298,20 @@ export function QuotationsPageClient({
               </div>
 
               <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-inner">
-                <table lang="en" className="w-full min-w-[56rem] border-collapse text-sm">
+                <table
+                  lang="en"
+                  className={`w-full border-collapse text-sm ${isInternational ? "min-w-[56rem]" : "min-w-[44rem]"}`}
+                >
                   <thead>
                     <tr className="border-b border-gray-200 bg-gray-50 text-xs font-semibold text-gray-700">
                       <th className="w-10 whitespace-nowrap px-2 py-2.5 text-center">#</th>
                       <th className="min-w-[10rem] px-2 py-2.5 text-right">الوصف</th>
-                      <th className="w-28 whitespace-nowrap px-2 py-2.5 text-center">HS Code</th>
-                      <th className="min-w-[7rem] px-2 py-2.5 text-right">أصل البضاعة</th>
+                      {isInternational ? (
+                        <>
+                          <th className="w-40 whitespace-nowrap px-2 py-2.5 text-center">HS Code</th>
+                          <th className="w-28 whitespace-nowrap px-2 py-2.5 text-right">أصل البضاعة</th>
+                        </>
+                      ) : null}
                       <th className="w-28 whitespace-nowrap px-2 py-2.5 text-center">سعر الوحدة</th>
                       <th className="w-24 whitespace-nowrap px-2 py-2.5 text-center">الكمية</th>
                       <th className="w-32 whitespace-nowrap px-2 py-2.5 text-center">إجمالي البند</th>
@@ -1131,29 +1340,37 @@ export function QuotationsPageClient({
                             placeholder="وصف البند"
                           />
                         </td>
-                        <td className="px-2 py-1.5">
-                          <input
-                            value={line.hsCode}
-                            onChange={(e) => {
-                              const v = e.target.value;
-                              setLines((prev) => prev.map((x) => (x.key === line.key ? { ...x, hsCode: v } : x)));
-                            }}
-                            className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
-                            placeholder="8544.42"
-                            dir="ltr"
-                          />
-                        </td>
-                        <td className="px-2 py-1.5">
-                          <input
-                            value={line.origin}
-                            onChange={(e) => {
-                              const v = e.target.value;
-                              setLines((prev) => prev.map((x) => (x.key === line.key ? { ...x, origin: v } : x)));
-                            }}
-                            className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
-                            placeholder="الصين…"
-                          />
-                        </td>
+                        {isInternational ? (
+                          <>
+                            <td className="px-2 py-1.5">
+                              <input
+                                value={line.hsCode}
+                                onChange={(e) => {
+                                  const v = e.target.value;
+                                  setLines((prev) =>
+                                    prev.map((x) => (x.key === line.key ? { ...x, hsCode: v } : x)),
+                                  );
+                                }}
+                                className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                                placeholder="8544.42"
+                                dir="ltr"
+                              />
+                            </td>
+                            <td className="px-2 py-1.5">
+                              <input
+                                value={line.origin}
+                                onChange={(e) => {
+                                  const v = e.target.value;
+                                  setLines((prev) =>
+                                    prev.map((x) => (x.key === line.key ? { ...x, origin: v } : x)),
+                                  );
+                                }}
+                                className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                                placeholder="الصين…"
+                              />
+                            </td>
+                          </>
+                        ) : null}
                         <td className="px-2 py-1.5">
                           <input
                             type="number"

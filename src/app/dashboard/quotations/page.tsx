@@ -45,6 +45,18 @@ export default async function DashboardQuotationsPage({ searchParams }: PageProp
   const operatingCountries = parseOperatingCountries(settingsRes.data.operatingCountries);
   const defaultCurrency = normalizeQuoteCurrencyCode(settingsRes.data.defaultCurrency);
   const defaultTaxRate = toFiniteNumber(settingsRes.data.defaultTaxRate, 0);
+  const taxRatesByCurrency =
+    ((settingsRes.data as unknown as { taxRatesByCurrency?: unknown }).taxRatesByCurrency as Record<string, unknown> | undefined) ??
+    {};
+  const internationalWeightRequired = Boolean(
+    (settingsRes.data as unknown as { internationalWeightRequired?: unknown }).internationalWeightRequired ?? true,
+  );
+  const internationalWeightUnitRaw =
+    (settingsRes.data as unknown as { internationalWeightUnit?: unknown }).internationalWeightUnit;
+  const internationalWeightUnit =
+    typeof internationalWeightUnitRaw === "string" && internationalWeightUnitRaw.trim()
+      ? internationalWeightUnitRaw.trim()
+      : "kg";
 
   let quotePrefillFromOrder: QuotePrefillFromWebsiteOrder | null = null;
   let prefillError: string | null = null;
@@ -72,6 +84,9 @@ export default async function DashboardQuotationsPage({ searchParams }: PageProp
         operatingCountries={operatingCountries}
         defaultCurrency={defaultCurrency}
         defaultTaxRate={defaultTaxRate}
+        taxRatesByCurrency={taxRatesByCurrency}
+        internationalWeightRequired={internationalWeightRequired}
+        internationalWeightUnit={internationalWeightUnit}
         quotePrefillFromOrder={quotePrefillFromOrder}
       />
     </div>

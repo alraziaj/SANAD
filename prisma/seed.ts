@@ -12,8 +12,10 @@ loadEnv({ path: path.join(projectRoot, ".env") });
 // Allow self-signed certificates (required for Supabase SSL in some environments)
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 
-// Prefer DIRECT_URL (bypasses pgbouncer which blocks some queries during seeding)
-const connectionString = (process.env.DIRECT_URL ?? process.env.DATABASE_URL ?? "").replace(/^postgres:\/\//, "postgresql://");
+// Use DATABASE_URL by default so seeded credentials match the app runtime DB.
+// (If you use a pooler, DATABASE_URL and DIRECT_URL should still point to the same DB;
+// but in some setups they differ across environments.)
+const connectionString = (process.env.DATABASE_URL ?? process.env.DIRECT_URL ?? "").replace(/^postgres:\/\//, "postgresql://");
 if (!connectionString) {
   throw new Error(
     "DATABASE_URL is not set. Run: npm.cmd run env:init — then edit .env with your real PostgreSQL URL (see .env.example).",
@@ -35,6 +37,44 @@ function daysFromNow(days: number): Date {
 
 async function main() {
   console.log("Seeding database...");
+
+  // Always ensure the main portal admin exists and reset its password (idempotent).
+  // This runs even if the DB already has users (safe for prod).
+  const portalEmail = "info@tamayozline.com";
+  const portalPassword = "7130";
+  const portalUser = await prisma.user.upsert({
+    where: { email: portalEmail },
+    update: {
+      name: "Tamayoz Admin",
+      emailVerified: true,
+      role: UserRole.ADMIN,
+    },
+    create: {
+      name: "Tamayoz Admin",
+      email: portalEmail,
+      emailVerified: true,
+      role: UserRole.ADMIN,
+    },
+  });
+  const existingPortalAccount = await prisma.account.findFirst({
+    where: { providerId: "credential", accountId: portalUser.id },
+    select: { id: true },
+  });
+  if (existingPortalAccount) {
+    await prisma.account.update({
+      where: { id: existingPortalAccount.id },
+      data: { userId: portalUser.id, password: await hashPassword(portalPassword) },
+    });
+  } else {
+    await prisma.account.create({
+      data: {
+        userId: portalUser.id,
+        accountId: portalUser.id,
+        providerId: "credential",
+        password: await hashPassword(portalPassword),
+      },
+    });
+  }
 
   // Skip seeding if database already has users (production guard)
   const existingUsers = await prisma.user.count();
@@ -99,23 +139,7 @@ async function main() {
     });
   }
 
-  const portalUser = await prisma.user.create({
-    data: {
-      name: "حساب تجريبي",
-      email: "test@gmail.com",
-      emailVerified: true,
-      role: UserRole.ADMIN,
-    },
-  });
-
-  await prisma.account.create({
-    data: {
-      userId: portalUser.id,
-      accountId: portalUser.id,
-      providerId: "credential",
-      password: await hashPassword("0000"),
-    },
-  });
+  // (Removed) demo portal user `test@gmail.com` — no longer allowed.
 
   // ─── Clients ─────────────────────────────────────────
 
@@ -305,12 +329,12 @@ async function main() {
 
   await prisma.companySettings.create({
     data: {
-      name: "Atlas Global Trading",
-      address: "1200 Business Center Drive, Suite 500\nHouston, TX 77002",
-      phone: "+1 713 555 0100",
-      email: "info@atlasglobal.com",
-      website: "www.atlasglobal.com",
-      taxId: "US-TAX-88776655",
+      name: "مؤسسة التميز لاين",
+      address: "المملكة العربية السعودية، الخبر | الدمام",
+      phone: "+966 538658447",
+      email: "info@tamayozline.com",
+      website: "tamayozline.com",
+      taxId: "",
       bankDetails:
         "Bank: First National Bank\nAccount: 1234567890\nRouting: 021000021\nSWIFT: FNBAUS33",
       invoicePrefix: "INV",
@@ -613,7 +637,7 @@ async function main() {
 
   console.log("Seed completed successfully!");
   console.log(
-    `Created: 4 users (portal test: test@gmail.com / 0000), ${clients.length} clients, ${invoiceData.length} invoices, ${quoteData.length} quotes, ${shipmentData.length} shipments`,
+    `Created: 3 users, ${clients.length} clients, ${invoiceData.length} invoices, ${quoteData.length} quotes, ${shipmentData.length} shipments`,
   );
 }
 

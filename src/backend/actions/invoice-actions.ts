@@ -7,6 +7,7 @@ import { parseOperatingCountries } from "@/frontend/settings/operating-countries
 import { requireSession } from "@/backend/auth-utils";
 import { generateNumber } from "./numbering";
 import { InvoiceStatus } from "@/generated/prisma";
+import { isSarCurrency } from "@/frontend/sar-zatca-route";
 
 export async function checkOverdueInvoices() {
   const now = new Date();
@@ -162,10 +163,10 @@ export async function assignInvoiceToTrip(data: unknown) {
 }
 
 export async function getInvoice(id: string) {
-  await requireSession();
+  const session = await requireSession();
 
-  const invoice = await prisma.invoice.findUnique({
-    where: { id },
+  const invoice = await prisma.invoice.findFirst({
+    where: { id, userId: session.user.id },
     include: {
       client: true,
       items: { orderBy: { sortOrder: "asc" } },
@@ -188,19 +189,22 @@ export async function createInvoice(data: unknown) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  const { items, ...invoiceData } = parsed.data;
+  const { items, taxRate: parsedTaxRate, notes: parsedNotes, ...invoiceRest } = parsed.data;
 
   const settings = await prisma.companySettings.findFirst();
   const allowed = new Set(parseOperatingCountries(settings?.operatingCountries));
-  if (allowed.size > 0) {
-    const fc = (invoiceData.fromCountry ?? "").trim();
-    const fcity = (invoiceData.fromCity ?? "").trim();
-    const tc = (invoiceData.toCountry ?? "").trim();
-    const tcity = (invoiceData.toCity ?? "").trim();
-    if (!fc || !fcity || !tc || !tcity) {
+  const anyRouteProvided =
+    (invoiceRest.fromCountry ?? "").trim().length > 0 ||
+    (invoiceRest.toCountry ?? "").trim().length > 0 ||
+    (invoiceRest.fromCity ?? "").trim().length > 0 ||
+    (invoiceRest.toCity ?? "").trim().length > 0;
+  if (allowed.size > 0 && (invoiceRest.isInternational || anyRouteProvided)) {
+    const fc = (invoiceRest.fromCountry ?? "").trim();
+    const tc = (invoiceRest.toCountry ?? "").trim();
+    if (!fc || !tc) {
       return {
         success: false as const,
-        error: "أدخل من وإلى (الدولة والمدينة) — القيم من القائمة المعتمدة في الإعدادات.",
+        error: "أدخل من وإلى (الدولة) — القيم من القائمة المعتمدة في الإعدادات.",
       };
     }
     if (!allowed.has(fc) || !allowed.has(tc)) {
@@ -212,22 +216,32 @@ export async function createInvoice(data: unknown) {
   }
 
   const trimmedRoute = {
-    fromCountry: (invoiceData.fromCountry ?? "").trim(),
-    fromCity: (invoiceData.fromCity ?? "").trim(),
-    toCountry: (invoiceData.toCountry ?? "").trim(),
-    toCity: (invoiceData.toCity ?? "").trim(),
+    fromCountry: (invoiceRest.fromCountry ?? "").trim(),
+    fromCity: (invoiceRest.fromCity ?? "").trim(),
+    toCountry: (invoiceRest.toCountry ?? "").trim(),
+    toCity: (invoiceRest.toCity ?? "").trim(),
   };
 
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
-  const taxAmount = subtotal * (invoiceData.taxRate / 100);
+  const isSar = isSarCurrency(invoiceRest.currency);
+  let taxRateToUse = parsedTaxRate;
+  let notesToUse = parsedNotes ?? null;
+  // ZATCA note is rendered in the PDF (inline under totals) for SAR international route.
+  const taxAmount = subtotal * (taxRateToUse / 100);
   const total = subtotal + taxAmount;
+  const totalItemQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
+  const totalWeight = isSar || invoiceRest.isInternational ? Math.max(0, invoiceRest.totalWeight ?? 0) : 0;
 
   const invoiceNumber = await generateNumber("invoice");
 
   const invoice = await prisma.invoice.create({
     data: {
-      ...invoiceData,
+      ...invoiceRest,
+      taxRate: taxRateToUse,
+      notes: notesToUse,
       ...trimmedRoute,
+      totalWeight,
+      totalItemQuantity,
       invoiceNumber,
       userId: session.user.id,
       subtotal,
@@ -236,6 +250,8 @@ export async function createInvoice(data: unknown) {
       items: {
         create: items.map((item, index) => ({
           description: item.description,
+          hsCode: (item.hsCode ?? "").trim(),
+          origin: (item.origin ?? "").trim(),
           quantity: item.quantity,
           unitPrice: item.unitPrice,
           total: item.quantity * item.unitPrice,
@@ -257,19 +273,22 @@ export async function updateInvoice(id: string, data: unknown) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  const { items, ...invoiceData } = parsed.data;
+  const { items, taxRate: parsedTaxRate, notes: parsedNotes, ...invoiceRest } = parsed.data;
 
   const settings = await prisma.companySettings.findFirst();
   const allowed = new Set(parseOperatingCountries(settings?.operatingCountries));
-  if (allowed.size > 0) {
-    const fc = (invoiceData.fromCountry ?? "").trim();
-    const fcity = (invoiceData.fromCity ?? "").trim();
-    const tc = (invoiceData.toCountry ?? "").trim();
-    const tcity = (invoiceData.toCity ?? "").trim();
-    if (!fc || !fcity || !tc || !tcity) {
+  const anyRouteProvided =
+    (invoiceRest.fromCountry ?? "").trim().length > 0 ||
+    (invoiceRest.toCountry ?? "").trim().length > 0 ||
+    (invoiceRest.fromCity ?? "").trim().length > 0 ||
+    (invoiceRest.toCity ?? "").trim().length > 0;
+  if (allowed.size > 0 && (invoiceRest.isInternational || anyRouteProvided)) {
+    const fc = (invoiceRest.fromCountry ?? "").trim();
+    const tc = (invoiceRest.toCountry ?? "").trim();
+    if (!fc || !tc) {
       return {
         success: false as const,
-        error: "أدخل من وإلى (الدولة والمدينة) — القيم من القائمة المعتمدة في الإعدادات.",
+        error: "أدخل من وإلى (الدولة) — القيم من القائمة المعتمدة في الإعدادات.",
       };
     }
     if (!allowed.has(fc) || !allowed.has(tc)) {
@@ -281,15 +300,21 @@ export async function updateInvoice(id: string, data: unknown) {
   }
 
   const trimmedRoute = {
-    fromCountry: (invoiceData.fromCountry ?? "").trim(),
-    fromCity: (invoiceData.fromCity ?? "").trim(),
-    toCountry: (invoiceData.toCountry ?? "").trim(),
-    toCity: (invoiceData.toCity ?? "").trim(),
+    fromCountry: (invoiceRest.fromCountry ?? "").trim(),
+    fromCity: (invoiceRest.fromCity ?? "").trim(),
+    toCountry: (invoiceRest.toCountry ?? "").trim(),
+    toCity: (invoiceRest.toCity ?? "").trim(),
   };
 
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
-  const taxAmount = subtotal * (invoiceData.taxRate / 100);
+  const isSar = isSarCurrency(invoiceRest.currency);
+  let taxRateToUse = parsedTaxRate;
+  let notesToUse = parsedNotes ?? null;
+  // ZATCA note is rendered in the PDF (inline under totals) for SAR international route.
+  const taxAmount = subtotal * (taxRateToUse / 100);
   const total = subtotal + taxAmount;
+  const totalItemQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
+  const totalWeight = isSar || invoiceRest.isInternational ? Math.max(0, invoiceRest.totalWeight ?? 0) : 0;
 
   const invoice = await prisma.$transaction(async (tx) => {
     // Delete existing items
@@ -299,14 +324,20 @@ export async function updateInvoice(id: string, data: unknown) {
     return tx.invoice.update({
       where: { id },
       data: {
-        ...invoiceData,
+        ...invoiceRest,
+        taxRate: taxRateToUse,
+        notes: notesToUse,
         ...trimmedRoute,
+        totalWeight,
+        totalItemQuantity,
         subtotal,
         taxAmount,
         total,
         items: {
           create: items.map((item, index) => ({
             description: item.description,
+            hsCode: (item.hsCode ?? "").trim(),
+            origin: (item.origin ?? "").trim(),
             quantity: item.quantity,
             unitPrice: item.unitPrice,
             total: item.quantity * item.unitPrice,

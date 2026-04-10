@@ -18,7 +18,8 @@ function toFiniteNumber(value: unknown, fallback = 0) {
 export default async function DashboardInvoicesPage() {
   const [general, invRes, clientsRes, settingsRes] = await Promise.all([
     ensureGeneralClient(),
-    getInvoices({ limit: 500, quoteConversionOnly: true }),
+    // Default to showing all invoices so newly created manual invoices don't "disappear" after refresh.
+    getInvoices({ limit: 500 }),
     getClientOptions({ limit: 500 }),
     getSettings(),
   ]);
@@ -35,16 +36,31 @@ export default async function DashboardInvoicesPage() {
   const operatingCountries = parseOperatingCountries(settingsRes.data.operatingCountries);
   const defaultCurrency = normalizeQuoteCurrencyCode(settingsRes.data.defaultCurrency);
   const defaultTaxRate = toFiniteNumber(settingsRes.data.defaultTaxRate, 0);
+  const taxRatesByCurrency =
+    ((settingsRes.data as unknown as { taxRatesByCurrency?: unknown }).taxRatesByCurrency as Record<string, unknown> | undefined) ??
+    {};
+  const internationalWeightRequired = Boolean(
+    (settingsRes.data as unknown as { internationalWeightRequired?: unknown }).internationalWeightRequired ?? true,
+  );
+  const internationalWeightUnitRaw =
+    (settingsRes.data as unknown as { internationalWeightUnit?: unknown }).internationalWeightUnit;
+  const internationalWeightUnit =
+    typeof internationalWeightUnitRaw === "string" && internationalWeightUnitRaw.trim()
+      ? internationalWeightUnitRaw.trim()
+      : "kg";
 
   return (
     <InvoicesPageClient
       initialInvoices={invRes.data.data}
-      initialListScope="from_quote"
+      initialListScope="all"
       clients={clientsRes.data}
       generalClientId={general.data.id}
       operatingCountries={operatingCountries}
       defaultCurrency={defaultCurrency}
       defaultTaxRate={defaultTaxRate}
+      taxRatesByCurrency={taxRatesByCurrency}
+      internationalWeightRequired={internationalWeightRequired}
+      internationalWeightUnit={internationalWeightUnit}
     />
   );
 }

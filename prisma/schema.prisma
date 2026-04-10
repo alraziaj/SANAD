@@ -145,6 +145,8 @@ model Invoice {
   clientId      String
   userId        String
   status        InvoiceStatus @default(DRAFT)
+  /** Domestic vs international (controls UI + PDF columns). */
+  isInternational Boolean     @default(false)
   issueDate     DateTime      @default(now())
   dueDate       DateTime
   subtotal      Float         @default(0)
@@ -159,6 +161,10 @@ model Invoice {
   toCity        String        @default("")
   tripId        String?
   notes         String?
+  /** إجمالي الوزن بالكيلوغرام (يُستخدم مع العملة SAR). */
+  totalWeight       Float @default(0)
+  /** مجموع كميات البنود (يُعرض مع SAR). */
+  totalItemQuantity Float @default(0)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -181,6 +187,8 @@ model InvoiceItem {
   id          String @id @default(cuid())
   invoiceId   String
   description String
+  hsCode      String @default("")
+  origin      String @default("")
   quantity    Float
   unitPrice   Float
   total       Float
@@ -212,6 +220,8 @@ model Quote {
   clientId             String
   userId               String
   status               QuoteStatus @default(DRAFT)
+  /** Domestic vs international (controls UI + PDF columns). */
+  isInternational       Boolean     @default(false)
   issueDate            DateTime    @default(now())
   validUntil           DateTime
   subtotal             Float       @default(0)
@@ -416,6 +426,12 @@ model CompanySettings {
   nextTripNumber     Int      @default(1)
   defaultCurrency    String   @default("USD")
   defaultTaxRate     Float    @default(0)
+  /** Default tax rate per currency code (e.g. { "SAR": 15, "BHD": 0 }). */
+  taxRatesByCurrency Json     @default("{}")
+  /** International shipments: whether total weight must be provided. */
+  internationalWeightRequired Boolean @default(true)
+  /** Weight unit label shown in UI/PDF (e.g. kg). */
+  internationalWeightUnit     String  @default("kg")
   /** العملة الأساسية لعرض الإحصائيات. */
   statsBaseCurrency  String   @default("USD")
   /**

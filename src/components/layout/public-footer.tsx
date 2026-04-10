@@ -3,11 +3,14 @@
 import { useLocale } from "@/i18n/locale-context";
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 
 export function PublicFooter() {
   const { messages: m } = useLocale();
   const f = m.footer;
   const year = new Date().getFullYear();
+  const pathname = usePathname();
+  const isLanding = pathname === "/";
 
   return (
     <footer className="bg-brand-dark py-8 text-white sm:py-10 md:py-12">
@@ -158,7 +161,7 @@ export function PublicFooter() {
           <div className="col-span-2 lg:col-span-2">
             <div className="mb-3 sm:mb-4">
               <Image
-                src="/al-tamayoz-logo.png"
+                src={isLanding ? "/Logo-Ar&En-White.png" : "/al-tamayoz-logo.png"}
                 alt="Al Tamayoz | التميز"
                 width={600}
                 height={225}

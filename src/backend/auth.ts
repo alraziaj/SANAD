@@ -1,11 +1,14 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { prisma } from "./prisma";
 
 /** Local-only fallback so Better Auth meets its 32+ character secret requirement (see warning in logs). */
 const DEV_AUTH_SECRET_FALLBACK =
   "development-only-better-auth-secret-do-not-use-in-production";
+
+const BLOCKED_AUTH_EMAILS = new Set(["test@gmail.com"]);
 
 function resolveAuthSecret(): string {
   const raw =
@@ -56,6 +59,18 @@ export const auth = betterAuth({
     : {}),
   emailAndPassword: {
     enabled: true,
+  },
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      // Block specific emails from signing in (and signing up) via email+password.
+      if (ctx.path !== "/sign-in/email" && ctx.path !== "/sign-up/email") return;
+      const emailRaw = typeof ctx.body?.email === "string" ? ctx.body.email : "";
+      const email = emailRaw.trim().toLowerCase();
+      if (!email) return;
+      if (BLOCKED_AUTH_EMAILS.has(email)) {
+        throw new APIError("BAD_REQUEST", { message: "هذا البريد غير مسموح له بتسجيل الدخول." });
+      }
+    }),
   },
   session: {
     expiresIn: 60 * 60 * 24 * 30, // 30 days

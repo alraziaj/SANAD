@@ -7,6 +7,11 @@ import { requireSession } from "@/backend/auth-utils";
 import { generateNumber } from "./numbering";
 import { QuoteStatus, InvoiceStatus } from "@/generated/prisma";
 import { revalidatePath } from "next/cache";
+import {
+  isSarCurrency,
+  mergeInternationalZeroRatedNote,
+  resolvedSarVatPercentForRoute,
+} from "@/frontend/sar-zatca-route";
 
 async function validateQuoteCountriesAgainstSettings(fromCountry: string, toCountry: string) {
   const settings = await prisma.companySettings.findFirst();
@@ -63,10 +68,10 @@ export async function getQuotes(params?: {
 }
 
 export async function getQuote(id: string) {
-  await requireSession();
+  const session = await requireSession();
 
-  const quote = await prisma.quote.findUnique({
-    where: { id },
+  const quote = await prisma.quote.findFirst({
+    where: { id, userId: session.user.id },
     include: {
       client: true,
       items: { orderBy: { sortOrder: "asc" } },
@@ -287,6 +292,19 @@ export async function convertToInvoice(quoteId: string) {
   const dueDate = new Date();
   dueDate.setDate(dueDate.getDate() + 30);
 
+  const isSar = isSarCurrency(quote.currency);
+  let taxRate = quote.taxRate;
+  let taxAmount = quote.taxAmount;
+  let total = quote.total;
+  let notes = quote.notes;
+  const routeTax = resolvedSarVatPercentForRoute(
+    (quote.fromCountry ?? "").trim(),
+    (quote.toCountry ?? "").trim(),
+  );
+  if (isSar && routeTax === 0) {
+    notes = mergeInternationalZeroRatedNote(notes);
+  }
+
   const result = await prisma.$transaction(async (tx) => {
     const invoice = await tx.invoice.create({
       data: {
@@ -294,21 +312,26 @@ export async function convertToInvoice(quoteId: string) {
         clientId: quote.clientId,
         userId: session.user.id,
         status: InvoiceStatus.SENT,
+        isInternational: quote.isInternational ?? false,
         issueDate: new Date(),
         dueDate,
         subtotal: quote.subtotal,
-        taxRate: quote.taxRate,
-        taxAmount: quote.taxAmount,
-        total: quote.total,
+        taxRate,
+        taxAmount,
+        total,
         currency: quote.currency,
-        notes: quote.notes,
+        notes,
         fromCountry: quote.fromCountry,
         fromCity: quote.fromCity,
         toCountry: quote.toCountry,
         toCity: quote.toCity,
+        totalWeight: String(quote.currency ?? "").toUpperCase() === "SAR" ? quote.totalWeight : 0,
+        totalItemQuantity: quote.items.reduce((s, it) => s + it.quantity, 0),
         items: {
           create: quote.items.map((item) => ({
             description: item.description,
+            hsCode: item.hsCode?.trim() ?? "",
+            origin: item.origin?.trim() ?? "",
             quantity: item.quantity,
             unitPrice: item.unitPrice,
             total: item.total,

@@ -35,6 +35,17 @@ export default async function DashboardSettingsPage() {
   );
   const initialCurrencyRates =
     ((res.data as unknown as { currencyRates?: unknown }).currencyRates as Record<string, unknown> | undefined) ?? {};
+  const initialTaxRatesByCurrency =
+    ((res.data as unknown as { taxRatesByCurrency?: unknown }).taxRatesByCurrency as Record<string, unknown> | undefined) ??
+    {};
+  const initialInternationalWeightRequired =
+    Boolean((res.data as unknown as { internationalWeightRequired?: unknown }).internationalWeightRequired ?? true);
+  const initialInternationalWeightUnitRaw =
+    (res.data as unknown as { internationalWeightUnit?: unknown }).internationalWeightUnit;
+  const initialInternationalWeightUnit =
+    typeof initialInternationalWeightUnitRaw === "string" && initialInternationalWeightUnitRaw.trim()
+      ? initialInternationalWeightUnitRaw.trim()
+      : "kg";
 
   const vehiclesRes = await getVehicles();
   const initialVehicles = vehiclesRes.success ? vehiclesRes.data : [];
@@ -45,6 +56,9 @@ export default async function DashboardSettingsPage() {
       initialVehicles={initialVehicles}
       initialDefaultCurrency={initialDefaultCurrency}
       initialVatPercent={initialVatPercent}
+      initialTaxRatesByCurrency={initialTaxRatesByCurrency}
+      initialInternationalWeightRequired={initialInternationalWeightRequired}
+      initialInternationalWeightUnit={initialInternationalWeightUnit}
       initialStatsBaseCurrency={initialStatsBaseCurrency}
       initialCurrencyRates={initialCurrencyRates}
     />
