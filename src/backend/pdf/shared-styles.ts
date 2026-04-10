@@ -8,7 +8,21 @@ import path from "node:path";
  * We strongly prefer a local font file (no network) because remote font fetches
  * can fail in some environments and manifest as "Unknown font format".
  */
-function registerArabicFont() {
+function registerArabicFont(): boolean {
+  // Prefer a bundled font file (works on Vercel/serverless).
+  const bundledRegular = path.join(process.cwd(), "public", "fonts", "NotoSansArabic-Regular.otf");
+  const bundledBold = path.join(process.cwd(), "public", "fonts", "NotoSansArabic-Bold.otf");
+  if (fs.existsSync(bundledRegular)) {
+    Font.register({
+      family: "PdfArabic",
+      fonts: [
+        { src: bundledRegular, fontWeight: "normal" },
+        ...(fs.existsSync(bundledBold) ? [{ src: bundledBold, fontWeight: "bold" as const }] : []),
+      ],
+    });
+    return true;
+  }
+
   // Windows machines (your environment) usually have Arial/Tahoma available and they support Arabic.
   if (process.platform === "win32") {
     const winDir = process.env.WINDIR ?? "C:\\Windows";
@@ -24,7 +38,7 @@ function registerArabicFont() {
           { src: arialBold, fontWeight: "bold" },
         ],
       });
-      return;
+      return true;
     }
 
     if (fs.existsSync(tahoma)) {
@@ -32,27 +46,15 @@ function registerArabicFont() {
         family: "PdfArabic",
         fonts: [{ src: tahoma, fontWeight: "normal" }],
       });
-      return;
+      return true;
     }
   }
 
-  // Fallback: remote TTF (works when network is available).
-  Font.register({
-    family: "PdfArabic",
-    fonts: [
-      {
-        src: "https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/notosansarabic/NotoSansArabic-Regular.ttf",
-        fontWeight: "normal",
-      },
-      {
-        src: "https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/notosansarabic/NotoSansArabic-Bold.ttf",
-        fontWeight: "bold",
-      },
-    ],
-  });
+  return false;
 }
 
-registerArabicFont();
+const HAS_ARABIC_FONT = registerArabicFont();
+const PDF_FONT_FAMILY = HAS_ARABIC_FONT ? "PdfArabic" : "Helvetica";
 
 export const colors = {
   primary: "#214083",
@@ -70,7 +72,7 @@ export const sharedStyles = StyleSheet.create({
     padding: 40,
     paddingTop: 168,
     fontSize: 10,
-    fontFamily: "PdfArabic",
+    fontFamily: PDF_FONT_FAMILY,
     color: colors.text,
   },
   header: {
