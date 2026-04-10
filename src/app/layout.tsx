@@ -30,7 +30,6 @@ export const metadata: Metadata = {
   description:
     "Integrated logistics: freight, warehousing, shipment tracking, and customs clearance.",
   other: {
-    "theme-color": "#0058ab",
     "apple-mobile-web-app-status-bar-style": "black-translucent",
   },
 };
@@ -52,6 +51,10 @@ export default async function RootLayout({
       dir={rtl ? "rtl" : "ltr"}
       className={`${jakartaLatin.variable} ${readexArabic.variable} h-full antialiased`}
     >
+
+      <head>
+        <meta name="theme-color" content="#000000" />
+      </head>
       <body className="flex min-h-full flex-col font-sans">
         <LocaleProvider initialLocale={locale}>{children}</LocaleProvider>
         {/* Dashboard modals portal here so `position:fixed` overlays stack above the app (body flex + overflow can confuse siblings). */}

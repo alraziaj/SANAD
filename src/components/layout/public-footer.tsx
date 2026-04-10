@@ -28,22 +28,7 @@ export function PublicFooter() {
               </li>
               <li>
                 <Link href="/services" className="transition-colors hover:text-brand-light">
-                  {f.air}
-                </Link>
-              </li>
-              <li>
-                <Link href="/services" className="transition-colors hover:text-brand-light">
-                  {f.sea}
-                </Link>
-              </li>
-              <li>
-                <Link href="/services" className="transition-colors hover:text-brand-light">
                   {f.tracking}
-                </Link>
-              </li>
-              <li>
-                <Link href="/services" className="transition-colors hover:text-brand-light">
-                  {f.storageServices}
                 </Link>
               </li>
             </ul>
@@ -55,16 +40,6 @@ export function PublicFooter() {
               <li>
                 <Link href="/services" className="transition-colors hover:text-brand-light">
                   {f.customs}
-                </Link>
-              </li>
-              <li>
-                <Link href="/services" className="transition-colors hover:text-brand-light">
-                  {f.warehouseMgmt}
-                </Link>
-              </li>
-              <li>
-                <Link href="/services" className="transition-colors hover:text-brand-light">
-                  {f.localDistribution}
                 </Link>
               </li>
               <li>
@@ -120,7 +95,15 @@ export function PublicFooter() {
               </div>
               <div className="flex items-center justify-center lg:justify-start gap-2">
                 <span className="text-brand-orange">☎</span>
-                <span dir="ltr">0090XXXXXXXXXX</span>
+                <span dir="ltr">+966 538658447</span>
+              </div>
+              <div className="flex items-center justify-center lg:justify-start gap-2">
+                <span className="text-brand-orange">☎</span>
+                <span dir="ltr">+973 33800854</span>
+              </div>
+              <div className="flex items-center justify-center lg:justify-start gap-2">
+                <span className="text-brand-orange">☎</span>
+                <span dir="ltr">+973 33300736</span>
               </div>
               <div className="flex items-center justify-center lg:justify-start gap-2">
                 <span className="text-brand-orange">✉</span>
@@ -131,16 +114,9 @@ export function PublicFooter() {
             </div>
             <div className="mt-4 flex justify-center lg:justify-start gap-3">
               <a
-                href="#"
-                className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-orange text-brand-dark transition-colors hover:bg-brand-orange-hover"
-                aria-label={m.aria.youtube}
-              >
-                <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.03 3.808 12 3.808 12 3.808s-7.03 0-9.377.242A3.017 3.017 0 0 0 .502 6.186C.26 8.533.26 12 .26 12s0 3.467.242 5.814a3.016 3.016 0 0 0 2.122 2.136c2.347.242 9.377.242 9.377.242s7.03 0 9.377-.242a3.015 3.015 0 0 0 2.122-2.136C23.74 15.467 23.74 12 23.74 12s0-3.467-.242-5.814zM9.609 15.601V8.408l6.266 3.604z" />
-                </svg>
-              </a>
-              <a
-                href="#"
+                href="https://www.instagram.com/special_choice_?igsh=MTdrMm5nNG1qY21pdQ=="
+                target="_blank"
+                rel="noopener noreferrer"
                 className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-orange text-brand-dark transition-colors hover:bg-brand-orange-hover"
                 aria-label={m.aria.instagram}
               >
@@ -149,12 +125,25 @@ export function PublicFooter() {
                 </svg>
               </a>
               <a
-                href="#"
+                href="https://www.facebook.com/share/1B7cRBL58D/?mibextid=wwXIfr"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-orange text-brand-dark transition-colors hover:bg-brand-orange-hover"
                 aria-label={m.aria.facebook}
               >
                 <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
                   <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+                </svg>
+              </a>
+              <a
+                href="https://vt.tiktok.com/ZSHQ9QFtQ/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-orange text-brand-dark transition-colors hover:bg-brand-orange-hover"
+                aria-label={m.aria.tiktok}
+              >
+                <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15.2a6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.75a8.18 8.18 0 0 0 4.76 1.52V6.84a4.84 4.84 0 0 1-1-.15z" />
                 </svg>
               </a>
             </div>

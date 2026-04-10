@@ -51,6 +51,13 @@ export function PublicNavbar() {
   }, [isHome]);
 
   useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute("content", barSolid ? "#ffffff" : "#000000");
+    }
+  }, [barSolid]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMobileOpen(false);
     };

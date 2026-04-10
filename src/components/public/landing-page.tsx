@@ -254,7 +254,7 @@ export function LandingPage() {
         <div className="pointer-events-none absolute start-[40%] top-[16%] h-1.5 w-1.5 animate-pulse rounded-full bg-white/60" aria-hidden />
 
         {/* Hero content */}
-        <div className="relative z-10 mx-auto flex min-h-svh max-w-7xl flex-col items-center gap-6 px-4 pb-10 pt-24 sm:gap-8 sm:px-6 sm:pb-16 sm:pt-28 lg:flex-row lg:gap-12 lg:pt-32">
+        <div className="relative z-10 mx-auto flex min-h-svh max-w-7xl flex-col items-center gap-6 px-4 pb-10 pt-32 sm:gap-8 sm:px-6 sm:pb-16 sm:pt-28 lg:flex-row lg:gap-12 lg:pt-32">
           {/* Left: text */}
           <div className="flex-1 text-center lg:text-start">
             <div className="hero-item mb-4 inline-block sm:mb-6" style={{ animationDelay: "0.1s" }}>
@@ -344,40 +344,24 @@ export function LandingPage() {
               {m.landing.servicesIntro}
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:gap-5 md:gap-6 lg:grid-cols-4 lg:gap-8">
-            <div id="shipping" className={`flip-card scroll-mt-24 cursor-pointer h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(0) ? " flipped" : ""}`} tabIndex={0} onClick={() => toggleFlip(0)}>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-5 md:gap-6 lg:gap-8">
+            <div id="international-freight" className={`flip-card scroll-mt-24 cursor-pointer h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(0) ? " flipped" : ""}`} tabIndex={0} onClick={() => toggleFlip(0)}>
               <div className="flip-card-inner">
                 <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
                   <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
                     <svg className="h-6 w-6 text-white sm:h-7 sm:w-7 md:h-8 md:w-8" fill="currentColor" viewBox="0 0 24 24">
-                      <path d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm13.5-9l1.96 2.5H17V9.5h2.5zm-1.5 9c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z" />
+                      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" />
                     </svg>
                   </div>
-                  <h3 className="text-sm font-semibold text-brand-dark sm:text-base md:text-xl">{m.landing.cardShippingTitle}</h3>
+                  <h3 className="text-sm font-semibold text-brand-dark sm:text-base md:text-xl">{m.landing.cardFreightTitle}</h3>
                 </div>
                 <div className="flip-card-face flip-card-back p-4 text-center sm:p-5 md:p-6">
-                  <h3 className="mb-2 text-sm font-semibold sm:mb-3 sm:text-base md:text-lg">{m.landing.cardShippingTitle}</h3>
-                  <p className="text-xs leading-relaxed text-white/90 sm:text-sm">{m.landing.cardShippingDesc}</p>
+                  <h3 className="mb-2 text-sm font-semibold sm:mb-3 sm:text-base md:text-lg">{m.landing.cardFreightTitle}</h3>
+                  <p className="text-xs leading-relaxed text-white/90 sm:text-sm">{m.landing.cardFreightDesc}</p>
                 </div>
               </div>
             </div>
-            <div id="warehousing" className={`flip-card scroll-mt-24 cursor-pointer h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(1) ? " flipped" : ""}`} tabIndex={0} onClick={() => toggleFlip(1)}>
-              <div className="flip-card-inner">
-                <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
-                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
-                    <svg className="h-6 w-6 text-white sm:h-7 sm:w-7 md:h-8 md:w-8" fill="currentColor" viewBox="0 0 24 24">
-                      <path d="M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3zm5 15h-2v-6H9v6H7v-7.81l5-4.5 5 4.5V18z" />
-                    </svg>
-                  </div>
-                  <h3 className="text-sm font-semibold text-brand-dark sm:text-base md:text-xl">{m.landing.cardStorageTitle}</h3>
-                </div>
-                <div className="flip-card-face flip-card-back p-4 text-center sm:p-5 md:p-6">
-                  <h3 className="mb-2 text-sm font-semibold sm:mb-3 sm:text-base md:text-lg">{m.landing.cardStorageTitle}</h3>
-                  <p className="text-xs leading-relaxed text-white/90 sm:text-sm">{m.landing.cardStorageDesc}</p>
-                </div>
-              </div>
-            </div>
-            <div id="tracking" className={`flip-card scroll-mt-24 cursor-pointer h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(2) ? " flipped" : ""}`} tabIndex={0} onClick={() => toggleFlip(2)}>
+            <div id="tracking" className={`flip-card scroll-mt-24 cursor-pointer h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(1) ? " flipped" : ""}`} tabIndex={0} onClick={() => toggleFlip(1)}>
               <div className="flip-card-inner">
                 <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
                   <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
@@ -393,7 +377,7 @@ export function LandingPage() {
                 </div>
               </div>
             </div>
-            <div className={`flip-card cursor-pointer h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(3) ? " flipped" : ""}`} tabIndex={0} onClick={() => toggleFlip(3)}>
+            <div className={`flip-card cursor-pointer h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(2) ? " flipped" : ""}`} tabIndex={0} onClick={() => toggleFlip(2)}>
               <div className="flip-card-inner">
                 <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
                   <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
@@ -480,7 +464,7 @@ export function LandingPage() {
               {m.landing.partnersTitleAfter}
             </h2>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:gap-6 lg:grid-cols-6">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4 md:gap-6">
             <div className="anim-init cursor-pointer rounded-2xl bg-brand-orange/80 p-3 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl sm:rounded-3xl sm:p-4" data-delay="0">
               <div className="mb-2 flex h-20 w-full items-center justify-center sm:mb-3 sm:h-24 md:h-32">
                 <div className="crystal-yellow flex h-14 w-14 items-center justify-center rounded-2xl sm:h-16 sm:w-16 sm:rounded-3xl md:h-20 md:w-20">
@@ -495,43 +479,13 @@ export function LandingPage() {
               <div className="mb-2 flex h-20 w-full items-center justify-center sm:mb-3 sm:h-24 md:h-32">
                 <div className="crystal-yellow flex h-14 w-14 items-center justify-center rounded-2xl sm:h-16 sm:w-16 sm:rounded-3xl md:h-20 md:w-20">
                   <svg className="h-8 w-8 text-brand-light sm:h-10 sm:w-10 md:h-12 md:w-12" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V21l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" />
-                  </svg>
-                </div>
-              </div>
-              <h3 className="text-center text-xs font-semibold text-brand-dark sm:text-sm">{m.landing.partnerAir}</h3>
-            </div>
-            <div className="anim-init cursor-pointer rounded-2xl bg-brand-orange/80 p-3 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl sm:rounded-3xl sm:p-4" data-delay="160">
-              <div className="mb-2 flex h-20 w-full items-center justify-center sm:mb-3 sm:h-24 md:h-32">
-                <div className="crystal-yellow flex h-14 w-14 items-center justify-center rounded-2xl sm:h-16 sm:w-16 sm:rounded-3xl md:h-20 md:w-20">
-                  <svg className="h-8 w-8 text-brand-light sm:h-10 sm:w-10 md:h-12 md:w-12" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M2.5 19h19l2-9H4.5l-2 9zm16.5-9h2L21 4H3l1.5 6h14.5z" />
-                  </svg>
-                </div>
-              </div>
-              <h3 className="text-center text-xs font-semibold text-brand-dark sm:text-sm">{m.landing.partnerSea}</h3>
-            </div>
-            <div className="anim-init cursor-pointer rounded-2xl bg-brand-orange/80 p-3 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl sm:rounded-3xl sm:p-4" data-delay="240">
-              <div className="mb-2 flex h-20 w-full items-center justify-center sm:mb-3 sm:h-24 md:h-32">
-                <div className="crystal-yellow flex h-14 w-14 items-center justify-center rounded-2xl sm:h-16 sm:w-16 sm:rounded-3xl md:h-20 md:w-20">
-                  <svg className="h-8 w-8 text-brand-light sm:h-10 sm:w-10 md:h-12 md:w-12" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
                   </svg>
                 </div>
               </div>
               <h3 className="text-center text-xs font-semibold text-brand-dark sm:text-sm">{m.landing.partnerSmart}</h3>
             </div>
-            <div className="anim-init cursor-pointer rounded-2xl bg-brand-orange/80 p-3 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl sm:rounded-3xl sm:p-4" data-delay="320">
-              <div className="mb-2 flex h-20 w-full items-center justify-center sm:mb-3 sm:h-24 md:h-32">
-                <div className="crystal-yellow flex h-14 w-14 items-center justify-center rounded-2xl sm:h-16 sm:w-16 sm:rounded-3xl md:h-20 md:w-20">
-                  <svg className="h-8 w-8 text-brand-light sm:h-10 sm:w-10 md:h-12 md:w-12" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3zm5 15h-2v-6H9v6H7v-7.81l5-4.5 5 4.5V18z" />
-                  </svg>
-                </div>
-              </div>
-              <h3 className="text-center text-xs font-semibold text-brand-dark sm:text-sm">{m.landing.partnerWarehouses}</h3>
-            </div>
-            <div className="anim-init cursor-pointer rounded-2xl bg-brand-orange/80 p-3 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl sm:rounded-3xl sm:p-4" data-delay="400">
+            <div className="anim-init cursor-pointer rounded-2xl bg-brand-orange/80 p-3 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl sm:rounded-3xl sm:p-4" data-delay="160">
               <div className="mb-2 flex h-20 w-full items-center justify-center sm:mb-3 sm:h-24 md:h-32">
                 <div className="crystal-yellow flex h-14 w-14 items-center justify-center rounded-2xl sm:h-16 sm:w-16 sm:rounded-3xl md:h-20 md:w-20">
                   <svg className="h-8 w-8 text-brand-light sm:h-10 sm:w-10 md:h-12 md:w-12" fill="currentColor" viewBox="0 0 24 24">
