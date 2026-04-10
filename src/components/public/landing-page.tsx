@@ -4,20 +4,10 @@ import { useLocale } from "@/i18n/locale-context";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, MessageCircle, Minus, Plus } from "lucide-react";
+import { ArrowUp, MessageCircle, Plus } from "lucide-react";
 
 import { RegionMap } from "./region-map";
 
-const MID_LOGO_SIZES = [
-  { cls: "h-[30px]", label: "30×21" },
-  { cls: "h-[40px]", label: "40×28" },
-  { cls: "h-[50px]", label: "50×36" },
-  { cls: "h-[60px]", label: "60×43" },
-  { cls: "h-[80px]", label: "80×57" },
-  { cls: "h-[100px]", label: "100×71" },
-  { cls: "h-[120px]", label: "120×85" },
-  { cls: "h-[140px]", label: "140×99" },
-] as const;
 
 const HERO_IMAGES = [
   // Riyadh, KSA (skyline / landmark)
@@ -64,7 +54,7 @@ export function LandingPage() {
   const [fabOpen, setFabOpen] = useState(false);
   const [heroIdx, setHeroIdx] = useState(0);
   const [flippedCards, setFlippedCards] = useState<Set<number>>(new Set());
-  const [midLogoSize, setMidLogoSize] = useState(2);
+
 
   const toggleFlip = (index: number) => {
     setFlippedCards((prev) => {
@@ -436,33 +426,18 @@ export function LandingPage() {
                   width={2481}
                   height={3508}
                   priority
-                  className="h-[30px] w-auto object-contain sm:h-[140px] md:h-[180px] lg:h-[220px]"
+                  className="h-[30px] w-auto object-contain sm:h-[60px]"
                 />
               </span>
               {m.landing.featuresTitleAfter ? ` ${m.landing.featuresTitleAfter}` : ""}
             </h2>
           </div>
           <div className="grid grid-cols-1 items-center gap-8 sm:gap-10 lg:grid-cols-2 lg:gap-12">
-            <div className="anim-init from-left text-center lg:text-start" data-delay="100">
-              {/* Half-truck artwork: slides in from the right and sticks to page edge */}
-              <div className="relative mx-auto h-48 w-full max-w-full overflow-hidden sm:h-64 md:h-80 lg:h-96 lg:overflow-visible">
-                <div className="anim-init  pointer-events-none absolute -end-4 top-1/2 w-[320px] max-w-none -translate-y-1/2 sm:-end-8 sm:w-[420px] md:w-[520px] lg:-end-28 lg:w-[720px]">
-                  <Image
-                    src="/Truck.png"
-                    alt=""
-                    width={1536}
-                    height={768}
-                    priority={false}
-                    className="h-auto w-full object-contain drop-shadow-xl"
-                  />
-                </div>
-              </div>
-            </div>
             <div className="space-y-3 sm:space-y-4 md:space-y-6">
               {m.landing.featureBullets.map((title, idx) => (
                 <div
                   key={idx}
-                  className="anim-init  flex items-start gap-3 rounded-xl bg-white p-3 shadow-md transition-all duration-300 hover:shadow-lg sm:gap-4 sm:p-4"
+                  className="anim-init flex items-start gap-3 rounded-xl bg-white p-3 shadow-md transition-all duration-300 hover:shadow-lg sm:gap-4 sm:p-4"
                   data-delay={String(idx * 100)}
                 >
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-orange sm:h-10 sm:w-10 md:h-12 md:w-12">
@@ -473,6 +448,20 @@ export function LandingPage() {
                   </div>
                 </div>
               ))}
+            </div>
+            <div className="anim-init from-left text-center lg:text-start" data-delay="100">
+              <div className="relative mx-auto h-48 w-full max-w-full overflow-hidden sm:h-64 md:h-80 lg:h-96 lg:overflow-visible">
+                <div className="pointer-events-none absolute -end-4 top-1/2 w-[320px] max-w-none -translate-y-1/2 sm:-end-8 sm:w-[420px] md:w-[520px] lg:-end-28 lg:w-[720px]">
+                  <Image
+                    src="/Truck.png"
+                    alt=""
+                    width={1536}
+                    height={768}
+                    priority={false}
+                    className="h-auto w-full object-contain drop-shadow-xl"
+                  />
+                </div>
+              </div>
             </div>
           </div>
         </div>

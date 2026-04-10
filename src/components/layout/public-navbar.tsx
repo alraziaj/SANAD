@@ -5,17 +5,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Minus, Plus } from "lucide-react";
 import { LanguageSwitcher } from "./language-switcher";
 import { MobileNav } from "./mobile-nav";
 
-const NAVBAR_LOGO_SIZES = [
-  { cls: "h-[32px]", label: "32×23" },
-  { cls: "h-[40px]", label: "40×28" },
-  { cls: "h-[56px]", label: "56×40" },
-  { cls: "h-[72px]", label: "72×51" },
-  { cls: "h-[80px]", label: "80×57" },
-] as const;
 
 export function PublicNavbar() {
   const { messages: m, locale } = useLocale();
@@ -32,7 +24,6 @@ export function PublicNavbar() {
   const isHome = pathname === "/";
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [navLogoSize, setNavLogoSize] = useState(0);
 
   const barSolid = !isHome || scrolled;
 
@@ -90,7 +81,7 @@ export function PublicNavbar() {
               alt="Al Tamayoz | التميز"
               width={300}
               height={300}
-              className={`h-[32px] w-auto object-contain sm:h-24 md:h-28 lg:h-32 ${barSolid ? "" : "brightness-0 invert"}`}
+              className={`h-[32px] w-auto object-contain sm:h-[40px] ${barSolid ? "" : "brightness-0 invert"}`}
               priority
             />
           </Link>

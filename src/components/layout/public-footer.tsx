@@ -4,16 +4,8 @@ import { useLocale } from "@/i18n/locale-context";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { Minus, Plus } from "lucide-react";
 
-const FOOTER_LOGO_SIZES = [
-  { cls: "h-[40px]", label: "40×15" },
-  { cls: "h-[60px]", label: "60×23" },
-  { cls: "h-[80px]", label: "80×30" },
-  { cls: "h-[100px]", label: "100×38" },
-  { cls: "h-[120px]", label: "120×45" },
-] as const;
+
 
 export function PublicFooter() {
   const { messages: m } = useLocale();
@@ -21,7 +13,6 @@ export function PublicFooter() {
   const year = new Date().getFullYear();
   const pathname = usePathname();
   const isLanding = pathname === "/";
-  const [footerLogoSize, setFooterLogoSize] = useState(1);
 
   return (
     <footer className="bg-brand-dark py-8 text-white sm:py-10 md:py-12">
@@ -176,7 +167,7 @@ export function PublicFooter() {
                 alt="Al Tamayoz | التميز"
                 width={600}
                 height={225}
-                className="mx-auto w-auto object-contain brightness-0 invert h-[40px] sm:h-[110px] md:h-[150px]"
+                className="mx-auto w-auto object-contain brightness-0 invert h-[40px] sm:h-[90px]"
               />
             </div>
             <p className="text-xs leading-relaxed text-white/90 sm:text-sm text-center">{f.blurb}</p>
