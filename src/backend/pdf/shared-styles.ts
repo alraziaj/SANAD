@@ -36,15 +36,16 @@ function registerArabicFont(): boolean {
     }
   }
 
-  // Serverless/Linux (Vercel): use a bundled Arabic-capable font (no network).
-  const tajawalRegular = path.join(process.cwd(), "public", "fonts", "Tajawal-Regular.ttf");
-  const tajawalBold = path.join(process.cwd(), "public", "fonts", "Tajawal-Bold.ttf");
-  if (fs.existsSync(tajawalRegular)) {
+  // Serverless/Linux (Vercel): use a bundled Arial-compatible font (no network).
+  // Liberation Sans is metrically compatible with Arial (close look & spacing).
+  const libRegular = path.join(process.cwd(), "public", "fonts", "LiberationSans-Regular.ttf");
+  const libBold = path.join(process.cwd(), "public", "fonts", "LiberationSans-Bold.ttf");
+  if (fs.existsSync(libRegular)) {
     Font.register({
       family: "PdfArabic",
       fonts: [
-        { src: tajawalRegular, fontWeight: "normal" },
-        ...(fs.existsSync(tajawalBold) ? [{ src: tajawalBold, fontWeight: "bold" as const }] : []),
+        { src: libRegular, fontWeight: "normal" },
+        ...(fs.existsSync(libBold) ? [{ src: libBold, fontWeight: "bold" as const }] : []),
       ],
     });
     return true;
