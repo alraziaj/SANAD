@@ -35,6 +35,9 @@ Thumbs.db
 *.swp
 *.swo
 
+# Claude Code
+CLAUDE.md
+
 # TypeScript
 tsconfig.tsbuildinfo
 

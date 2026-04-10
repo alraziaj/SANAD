@@ -306,7 +306,7 @@ export function RegionMap() {
               <g key={`border-${c.id}`}>
                 <path
                   d={c.path}
-                  className="cursor-pointer transition-all duration-200"
+                  className="cursor-pointer outline-none transition-all duration-200"
                   fill="transparent"
                   stroke="#fbcb3b"
                   strokeWidth={isActive ? 3.2 : 2}
@@ -316,6 +316,7 @@ export function RegionMap() {
                   onMouseLeave={() =>
                     setHoverId((id) => (id === c.id ? null : id))
                   }
+                  onClick={() => setHoverId((id) => (id === c.id ? null : c.id))}
                   onFocus={() => setHoverId(c.id)}
                   onBlur={() =>
                     setHoverId((id) => (id === c.id ? null : id))

@@ -4,9 +4,20 @@ import { useLocale } from "@/i18n/locale-context";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, MessageCircle, Plus } from "lucide-react";
+import { ArrowUp, MessageCircle, Minus, Plus } from "lucide-react";
 
 import { RegionMap } from "./region-map";
+
+const MID_LOGO_SIZES = [
+  { cls: "h-[30px]", label: "30×21" },
+  { cls: "h-[40px]", label: "40×28" },
+  { cls: "h-[50px]", label: "50×36" },
+  { cls: "h-[60px]", label: "60×43" },
+  { cls: "h-[80px]", label: "80×57" },
+  { cls: "h-[100px]", label: "100×71" },
+  { cls: "h-[120px]", label: "120×85" },
+  { cls: "h-[140px]", label: "140×99" },
+] as const;
 
 const HERO_IMAGES = [
   // Riyadh, KSA (skyline / landmark)
@@ -53,9 +64,9 @@ export function LandingPage() {
   const [fabOpen, setFabOpen] = useState(false);
   const [heroIdx, setHeroIdx] = useState(0);
   const [flippedCards, setFlippedCards] = useState<Set<number>>(new Set());
+  const [midLogoSize, setMidLogoSize] = useState(2);
 
   const toggleFlip = (index: number) => {
-    if (window.innerWidth >= 640) return; // only on mobile
     setFlippedCards((prev) => {
       const next = new Set(prev);
       if (next.has(index)) next.delete(index);
@@ -294,20 +305,33 @@ export function LandingPage() {
                 {m.landing.heroCta}
               </Link>
             </form>
+
+            {/* Mobile-only truck under tracking bar */}
+            <div className="hero-item mt-6 lg:hidden" style={{ animationDelay: "0.9s" }}>
+              <div className="relative mx-auto aspect-[4/3] w-full max-w-[260px] sm:max-w-xs">
+                <Image
+                  src="/Full%20Truck.png"
+                  alt=""
+                  fill
+                  sizes="260px"
+                  className="object-contain drop-shadow-2xl"
+                />
+              </div>
+            </div>
           </div>
 
-          {/* Right: truck illustration */}
+          {/* Right: truck illustration (desktop only) */}
           <div
-            className="hero-item relative flex-1"
+            className="hero-item relative hidden flex-1 lg:block"
             style={{ animationDelay: "0.4s" }}
           >
-            <div className="relative mx-auto aspect-[4/3] w-full max-w-xs sm:max-w-md lg:max-w-xl">
+            <div className="relative mx-auto aspect-[4/3] w-full max-w-xl">
               <Image
                 src="/Full%20Truck.png"
                 alt=""
                 fill
                 priority
-                sizes="(min-width: 1024px) 45vw, 90vw"
+                sizes="45vw"
                 className="object-contain drop-shadow-2xl"
               />
             </div>
@@ -331,7 +355,7 @@ export function LandingPage() {
             </p>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:gap-5 md:gap-6 lg:grid-cols-4 lg:gap-8">
-            <div id="shipping" className={`anim-init flip-card scroll-mt-24 h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(0) ? " flipped" : ""}`} data-delay="0" tabIndex={0} onClick={() => toggleFlip(0)}>
+            <div id="shipping" className={`flip-card scroll-mt-24 cursor-pointer h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(0) ? " flipped" : ""}`} tabIndex={0} onClick={() => toggleFlip(0)}>
               <div className="flip-card-inner">
                 <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
                   <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
@@ -347,7 +371,7 @@ export function LandingPage() {
                 </div>
               </div>
             </div>
-            <div id="warehousing" className={`anim-init flip-card scroll-mt-24 h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(1) ? " flipped" : ""}`} data-delay="120" tabIndex={0} onClick={() => toggleFlip(1)}>
+            <div id="warehousing" className={`flip-card scroll-mt-24 cursor-pointer h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(1) ? " flipped" : ""}`} tabIndex={0} onClick={() => toggleFlip(1)}>
               <div className="flip-card-inner">
                 <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
                   <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
@@ -363,7 +387,7 @@ export function LandingPage() {
                 </div>
               </div>
             </div>
-            <div id="tracking" className={`anim-init flip-card scroll-mt-24 h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(2) ? " flipped" : ""}`} data-delay="240" tabIndex={0} onClick={() => toggleFlip(2)}>
+            <div id="tracking" className={`flip-card scroll-mt-24 cursor-pointer h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(2) ? " flipped" : ""}`} tabIndex={0} onClick={() => toggleFlip(2)}>
               <div className="flip-card-inner">
                 <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
                   <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
@@ -379,7 +403,7 @@ export function LandingPage() {
                 </div>
               </div>
             </div>
-            <div className={`anim-init flip-card h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(3) ? " flipped" : ""}`} data-delay="360" tabIndex={0} onClick={() => toggleFlip(3)}>
+            <div className={`flip-card cursor-pointer h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(3) ? " flipped" : ""}`} tabIndex={0} onClick={() => toggleFlip(3)}>
               <div className="flip-card-inner">
                 <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
                   <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
@@ -412,7 +436,7 @@ export function LandingPage() {
                   width={2481}
                   height={3508}
                   priority
-                  className="h-[100px] w-auto object-contain sm:h-[140px] md:h-[180px] lg:h-[220px]"
+                  className="h-[30px] w-auto object-contain sm:h-[140px] md:h-[180px] lg:h-[220px]"
                 />
               </span>
               {m.landing.featuresTitleAfter ? ` ${m.landing.featuresTitleAfter}` : ""}
@@ -422,7 +446,7 @@ export function LandingPage() {
             <div className="anim-init from-left text-center lg:text-start" data-delay="100">
               {/* Half-truck artwork: slides in from the right and sticks to page edge */}
               <div className="relative mx-auto h-48 w-full max-w-full overflow-hidden sm:h-64 md:h-80 lg:h-96 lg:overflow-visible">
-                <div className="anim-init from-right pointer-events-none absolute -end-4 top-1/2 w-[320px] max-w-none -translate-y-1/2 sm:-end-8 sm:w-[420px] md:w-[520px] lg:-end-28 lg:w-[720px]">
+                <div className="anim-init  pointer-events-none absolute -end-4 top-1/2 w-[320px] max-w-none -translate-y-1/2 sm:-end-8 sm:w-[420px] md:w-[520px] lg:-end-28 lg:w-[720px]">
                   <Image
                     src="/Truck.png"
                     alt=""
@@ -438,7 +462,7 @@ export function LandingPage() {
               {m.landing.featureBullets.map((title, idx) => (
                 <div
                   key={idx}
-                  className="anim-init from-right flex items-start gap-3 rounded-xl bg-white p-3 shadow-md transition-all duration-300 hover:shadow-lg sm:gap-4 sm:p-4"
+                  className="anim-init  flex items-start gap-3 rounded-xl bg-white p-3 shadow-md transition-all duration-300 hover:shadow-lg sm:gap-4 sm:p-4"
                   data-delay={String(idx * 100)}
                 >
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-orange sm:h-10 sm:w-10 md:h-12 md:w-12">
@@ -553,11 +577,11 @@ export function LandingPage() {
       {/* ── REGIONAL COVERAGE (GCC + Egypt) ── */}
       <section id="coverage" className="scroll-mt-24 bg-gray-100 py-10 sm:py-12 md:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="grid grid-cols-1 items-center gap-8 sm:gap-10 lg:grid-cols-2 lg:gap-12">
-            <div className="anim-init" data-delay="0">
+          <div className="flex flex-col items-center gap-8 sm:gap-10 lg:flex-row lg:items-center lg:gap-12">
+            <div className="anim-init w-full lg:w-1/2" data-delay="0">
               <RegionMap />
             </div>
-            <div className="anim-init from-right text-center lg:text-start" data-delay="120">
+            <div className="anim-init w-full text-center lg:w-1/2 lg:text-start" data-delay="120">
               <p className="mb-2 text-sm font-medium text-brand-orange sm:mb-3 sm:text-base md:text-lg">{m.landing.coverageKicker}</p>
               <h2 className="mb-4 text-2xl font-bold text-brand-dark sm:mb-6 sm:text-3xl md:text-4xl">
                 {m.landing.coverageTitle}
@@ -669,7 +693,7 @@ export function LandingPage() {
                 </div>
               </div>
             </div>
-            <div className="anim-init from-right text-center" data-delay="0">
+            <div className="anim-init  text-center" data-delay="0">
               <p className="mb-3 text-base font-medium text-brand-orange sm:mb-4 sm:text-lg md:mb-6 md:text-xl">{m.landing.faqKicker}</p>
               <h2 className="mb-4 text-2xl font-bold text-brand-dark sm:mb-5 sm:text-3xl md:mb-6 md:text-4xl lg:text-5xl">
                 {m.landing.faqTitleLine1}{" "}
@@ -695,7 +719,7 @@ export function LandingPage() {
             <h2 className="mb-3 text-2xl font-bold text-brand-dark sm:mb-4 sm:text-3xl md:text-4xl">{m.landing.testimonialsTitle}</h2>
             <p className="text-sm leading-relaxed text-gray-700 sm:text-base md:text-lg">{m.landing.testimonialsSub}</p>
           </div>
-          <div className="anim-init from-left relative mx-auto max-w-2xl text-center" data-delay="100">
+          <div className="anim-init relative mx-auto max-w-2xl text-center" data-delay="100">
             <button
               type="button"
               className="absolute start-0 top-1/2 z-10 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-brand-orange text-brand-dark transition-colors hover:bg-brand-orange-hover lg:flex"
