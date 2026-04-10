@@ -36,6 +36,20 @@ function registerArabicFont(): boolean {
     }
   }
 
+  // Serverless/Linux (Vercel): use a bundled Arabic-capable font (no network).
+  const tajawalRegular = path.join(process.cwd(), "public", "fonts", "Tajawal-Regular.ttf");
+  const tajawalBold = path.join(process.cwd(), "public", "fonts", "Tajawal-Bold.ttf");
+  if (fs.existsSync(tajawalRegular)) {
+    Font.register({
+      family: "PdfArabic",
+      fonts: [
+        { src: tajawalRegular, fontWeight: "normal" },
+        ...(fs.existsSync(tajawalBold) ? [{ src: tajawalBold, fontWeight: "bold" as const }] : []),
+      ],
+    });
+    return true;
+  }
+
   return false;
 }
 
