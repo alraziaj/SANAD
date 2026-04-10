@@ -16,7 +16,6 @@
 | PDF | @react-pdf/renderer | Latest |
 | Forms | React Hook Form + Zod | Latest |
 
----
 ## Getting Started
 
 ```bash
