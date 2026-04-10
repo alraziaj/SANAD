@@ -211,15 +211,16 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       {!fullscreenModalOpen && mobileNavOpen ? (
         <div className="fixed inset-0 z-[2147483630] md:hidden" role="dialog" aria-modal="true" aria-label="القائمة">
           <div
-            className="absolute inset-0 bg-slate-950/50"
+            className="absolute inset-0 bg-slate-950/55"
             style={{
-              backdropFilter: "blur(10px)",
-              WebkitBackdropFilter: "blur(10px)",
+              backdropFilter: "blur(12px)",
+              WebkitBackdropFilter: "blur(12px)",
             }}
             onClick={() => setMobileNavOpen(false)}
             aria-hidden
           />
-          <div className="absolute inset-y-0 end-0 w-[min(86vw,20rem)] overflow-y-auto bg-brand-dark text-white shadow-2xl">
+
+          <div className="absolute inset-0 overflow-y-auto bg-brand-dark text-white">
             <div className="border-b border-white/10 px-4 py-4">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-sm font-semibold text-white/90">القائمة</p>
@@ -240,49 +241,64 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
                 {!isPending && session?.user?.email ? session.user.email : ""}
               </p>
             </div>
-            <nav className="flex flex-col gap-0.5 p-3">
-              {NAV.map(({ href, label, icon: Icon }) => {
-                const active =
-                  href === "/dashboard"
-                    ? pathname === "/dashboard"
-                    : pathname === href || pathname.startsWith(`${href}/`);
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    onClick={(e) => {
-                      onDashboardNavClick(e, href);
-                      setMobileNavOpen(false);
-                    }}
-                    className={`flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors ${
-                      active ? "bg-brand-light text-white" : "text-white/85 hover:bg-white/10 hover:text-white"
-                    }`}
-                  >
-                    <Icon className="h-5 w-5 shrink-0 opacity-90" aria-hidden />
-                    {label}
-                  </Link>
-                );
-              })}
+
+            <nav className="p-4">
+              <div className="grid grid-cols-2 gap-3">
+                {NAV.map(({ href, label, icon: Icon }) => {
+                  const active =
+                    href === "/dashboard"
+                      ? pathname === "/dashboard"
+                      : pathname === href || pathname.startsWith(`${href}/`);
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      onClick={(e) => {
+                        onDashboardNavClick(e, href);
+                        setMobileNavOpen(false);
+                      }}
+                      className={`flex aspect-square flex-col items-center justify-center gap-2 rounded-2xl border p-4 text-center transition-colors ${
+                        active
+                          ? "border-white/20 bg-white/15 text-white"
+                          : "border-white/10 bg-white/10 text-white/90 hover:bg-white/15 hover:text-white"
+                      }`}
+                    >
+                      <span
+                        className={`inline-flex size-12 items-center justify-center rounded-2xl ${
+                          active ? "bg-brand-orange text-brand-dark" : "bg-white/10 text-white"
+                        }`}
+                        aria-hidden
+                      >
+                        <Icon className="h-6 w-6" />
+                      </span>
+                      <span className="text-sm font-semibold">{label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
             </nav>
-            <div className="border-t border-white/10 p-3">
-              <button
-                type="button"
-                onClick={() => void handleSignOut()}
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium text-white/90 transition-colors hover:bg-white/10"
-              >
-                <LogOut className="h-5 w-5 shrink-0" aria-hidden />
-                تسجيل الخروج
-              </button>
-              <Link
-                href="/"
-                onClick={(e) => {
-                  onDashboardNavClick(e, "/");
-                  setMobileNavOpen(false);
-                }}
-                className="mt-1 block rounded-lg px-3 py-2 text-center text-xs text-white/60 hover:text-white"
-              >
-                ← الموقع العام
-              </Link>
+
+            <div className="border-t border-white/10 p-4">
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/10 px-4 py-3 text-sm font-semibold text-white/90 hover:bg-white/15 hover:text-white"
+                >
+                  <LogOut className="h-5 w-5 shrink-0" aria-hidden />
+                  تسجيل الخروج
+                </button>
+                <Link
+                  href="/"
+                  onClick={(e) => {
+                    onDashboardNavClick(e, "/");
+                    setMobileNavOpen(false);
+                  }}
+                  className="flex items-center justify-center rounded-2xl border border-white/10 bg-white/10 px-4 py-3 text-sm font-semibold text-white/90 hover:bg-white/15 hover:text-white"
+                >
+                  الموقع العام
+                </Link>
+              </div>
             </div>
           </div>
         </div>

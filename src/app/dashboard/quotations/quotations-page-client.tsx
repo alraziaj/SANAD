@@ -618,7 +618,140 @@ export function QuotationsPageClient({
         </button>
       </div>
 
-      <div className="mt-6 overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm">
+      {/* Mobile: cards (each quote = 1 card). Desktop: table. */}
+      <div className="mt-6 md:hidden">
+        {quotes.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
+            لا توجد عروض أسعار بعد. اضغط «إضافة عرض سعر» للبدء.
+          </div>
+        ) : (
+          <div className="-mx-3 overflow-x-auto overscroll-x-contain touch-pan-x px-3">
+            <div className="flex snap-x snap-mandatory gap-3 pb-2">
+              {quotes.map((q) => {
+                const busySend = rowBusy?.id === q.id && rowBusy.kind === "send";
+                const busyDl = rowBusy?.id === q.id && rowBusy.kind === "download";
+                const busyDel = rowBusy?.id === q.id && rowBusy.kind === "delete";
+                const busyConv = rowBusy?.id === q.id && rowBusy.kind === "convert";
+                const rowActionsDisabled = busySend || busyDl || busyDel || busyConv;
+                const converted = q.status === QuoteStatus.CONVERTED;
+                return (
+                  <article
+                    key={q.id}
+                    className="w-[min(92vw,26rem)] shrink-0 snap-start rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs text-gray-500">رقم العرض</p>
+                        <p className="truncate text-base font-bold text-brand-dark" dir="ltr" lang="en">
+                          {q.quoteNumber}
+                        </p>
+                        <p className="mt-1 truncate text-sm text-gray-800">
+                          {q.client.name}
+                          {q.client.company?.trim() ? <span className="text-gray-500"> — {q.client.company}</span> : null}
+                        </p>
+                      </div>
+                      <span className="inline-flex shrink-0 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-800">
+                        {statusLabelAr(q.status)}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                      <div className="rounded-xl bg-gray-50 px-3 py-2">
+                        <p className="text-[11px] text-gray-500">التاريخ</p>
+                        <p className="font-semibold text-gray-900">{formatDate(q.issueDate)}</p>
+                      </div>
+                      <div className="rounded-xl bg-gray-50 px-3 py-2">
+                        <p className="text-[11px] text-gray-500">الإجمالي</p>
+                        <p className="font-semibold tabular-nums text-gray-900" dir="ltr" lang="en">
+                          {fmtMoney(q.total, q.currency)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 rounded-xl border border-gray-200 bg-white px-3 py-2">
+                      <p className="text-[11px] text-gray-500">من ← إلى</p>
+                      <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-gray-800">
+                        {formatQuoteRoute(q)}
+                      </p>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center justify-start gap-2.5">
+                      <button
+                        type="button"
+                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 shadow-sm ring-1 ring-emerald-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
+                        title="تحديث الحالة"
+                        aria-label="تحديث الحالة"
+                        disabled={converted || rowActionsDisabled}
+                        onClick={() => openStatusEdit(q)}
+                      >
+                        <Pencil className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-900 shadow-sm ring-1 ring-violet-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
+                        title="تحويل إلى فاتورة"
+                        aria-label="تحويل إلى فاتورة"
+                        disabled={converted || rowActionsDisabled}
+                        onClick={() => void handleConvertToInvoice(q)}
+                      >
+                        {busyConv ? (
+                          <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                        ) : (
+                          <FileText className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-800 shadow-sm ring-1 ring-sky-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
+                        title="إرسال بالبريد"
+                        aria-label="إرسال بالبريد"
+                        disabled={converted || rowActionsDisabled}
+                        onClick={() => void handleSendQuote(q)}
+                      >
+                        {busySend ? (
+                          <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                        ) : (
+                          <Mail className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-900 shadow-sm ring-1 ring-amber-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
+                        title="تنزيل PDF"
+                        aria-label="تنزيل PDF"
+                        disabled={rowActionsDisabled}
+                        onClick={() => void handleDownloadQuote(q)}
+                      >
+                        {busyDl ? (
+                          <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                        ) : (
+                          <FileDown className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-800 shadow-sm ring-1 ring-red-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
+                        title="حذف"
+                        aria-label="حذف"
+                        disabled={converted || rowActionsDisabled}
+                        onClick={() => void handleDeleteQuote(q)}
+                      >
+                        {busyDel ? (
+                          <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                        ) : (
+                          <Trash2 className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                        )}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-6 hidden overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm md:block">
         <table className="w-max min-w-[60rem] divide-y divide-gray-200 text-sm">
           <thead className="bg-gray-50">
             <tr>

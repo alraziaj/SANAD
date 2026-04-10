@@ -188,7 +188,98 @@ export function ShipmentsPageClient({
       {/* فواتير + تعيين رحلة */}
       <section className="mt-6 flex min-h-0 flex-1 flex-col border-b border-gray-200 pb-6">
         <h2 className="text-base font-semibold text-brand-dark">الفواتير وتعيين الرحلة</h2>
-        <div className="mt-3 max-h-[min(28rem,55vh)] overflow-x-auto overflow-y-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm">
+        {/* Mobile: cards. Desktop: table. */}
+        <div className="mt-3 md:hidden">
+          {initialInvoices.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
+              لا توجد فواتير.
+            </div>
+          ) : (
+            <div className="-mx-3 overflow-x-auto overscroll-x-contain touch-pan-x px-3">
+              <div className="flex snap-x snap-mandatory gap-3 pb-2">
+                {initialInvoices.map((inv) => {
+                  const options = tripOptionsForInvoice(initialTrips, inv);
+                  const routeReady = Boolean(inv.fromCountry?.trim() && inv.toCountry?.trim());
+                  const assignedTrip: TripListRow | undefined =
+                    inv.trip
+                      ? { ...inv.trip, _count: { shipments: 0, invoices: 0 } }
+                      : (inv.tripId ? initialTrips.find((x) => x.id === inv.tripId) : undefined);
+                  const selectTitle =
+                    assignedTrip != null
+                      ? formatTripSelectLabel(assignedTrip)
+                      : !routeReady
+                        ? "حدد دولة المنطلق والوجهة في الفاتورة أولاً"
+                        : "اختر رحلة — التفاصيل الكاملة تظهر في القائمة";
+                  return (
+                    <article
+                      key={inv.id}
+                      className="w-[min(92vw,26rem)] shrink-0 snap-start rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs text-gray-500">رقم الفاتورة</p>
+                          <p className="truncate text-base font-bold text-brand-dark" dir="ltr" lang="en">
+                            {inv.invoiceNumber}
+                          </p>
+                          <p className="mt-1 truncate text-sm text-gray-800">{inv.client.name}</p>
+                        </div>
+                        <span className="inline-flex shrink-0 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-800">
+                          {invoicePaymentStatusAr(inv.status)}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 rounded-xl border border-gray-200 bg-white px-3 py-2">
+                        <p className="text-[11px] text-gray-500">المسار</p>
+                        <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-gray-800">
+                          {formatRouteFromToPhrase(inv.fromCountry, inv.fromCity, inv.toCountry, inv.toCity)}
+                        </p>
+                        {!routeReady ? (
+                          <p className="mt-1 text-[11px] text-amber-800">أكمل مسار الفاتورة في تعديل الفاتورة.</p>
+                        ) : null}
+                      </div>
+
+                      <div className="mt-3">
+                        <label className="block text-[11px] font-medium text-gray-600">تعيين رحلة</label>
+                        <div className="relative mt-1">
+                          <select
+                            aria-label="تعيين رحلة"
+                            title={selectTitle}
+                            value={inv.tripId ?? ""}
+                            disabled={assigningInvoiceId === inv.id || !routeReady}
+                            onChange={(e) => void handleAssignInvoice(inv.id, e.target.value)}
+                            className="h-11 w-full appearance-none rounded-xl border border-gray-300 bg-white px-3 pe-10 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:bg-gray-100 disabled:text-gray-500"
+                          >
+                            <option value="">بدون رحلة</option>
+                            {options.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {formatTripSelectLabel(t)}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" aria-hidden />
+                        </div>
+                        {routeReady && options.length === 0 && !inv.tripId ? (
+                          <p className="mt-1 text-[11px] text-gray-500">
+                            لا رحلة بنفس دولة المنطلق والوجهة — أنشئ رحلة من «إضافة رحلة شحن».
+                          </p>
+                        ) : null}
+                      </div>
+
+                      <div className="mt-3 rounded-xl bg-gray-50 px-3 py-2">
+                        <p className="text-[11px] text-gray-500">انطلاق الرحلة</p>
+                        <p className="font-semibold text-gray-900" dir="ltr" lang="en">
+                          {assignedTrip ? formatDate(assignedTrip.tripDate) : "—"}
+                        </p>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="mt-3 hidden max-h-[min(28rem,55vh)] overflow-x-auto overflow-y-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm md:block">
           <table className="w-max min-w-[70rem] divide-y divide-gray-200 text-sm">
             <thead className="sticky top-0 z-[1] bg-gray-50 shadow-sm">
               <tr>
@@ -308,7 +399,57 @@ export function ShipmentsPageClient({
       {/* رحلات الشحن */}
       <section className="mt-6 flex flex-1 flex-col gap-4 pb-10">
         <h2 className="text-base font-semibold text-brand-dark">رحلات الشحن</h2>
-        <div className="overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm">
+        <div className="md:hidden">
+          {initialTrips.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
+              لا توجد رحلات بعد. استخدم «إضافة رحلة شحن».
+            </div>
+          ) : (
+            <div className="-mx-3 overflow-x-auto overscroll-x-contain touch-pan-x px-3">
+              <div className="flex snap-x snap-mandatory gap-3 pb-2">
+                {initialTrips.map((t) => (
+                  <article
+                    key={t.id}
+                    className="w-[min(92vw,26rem)] shrink-0 snap-start rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs text-gray-500">رقم الرحلة</p>
+                        <p className="truncate text-base font-bold text-brand-dark" dir="ltr" lang="en">
+                          {t.tripNumber}
+                        </p>
+                        <p className="mt-1 text-sm text-gray-800">{t.vehicle.driverName}</p>
+                        <p className="text-xs text-gray-500" dir="ltr" lang="en">
+                          {t.vehicle.plate}
+                        </p>
+                      </div>
+                      <span className="inline-flex shrink-0 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-800">
+                        {t._count.invoices}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                      <div className="rounded-xl bg-gray-50 px-3 py-2">
+                        <p className="text-[11px] text-gray-500">من</p>
+                        <p className="font-semibold text-gray-900">{formatTripRouteSegment(t.fromCountry, t.fromCity)}</p>
+                      </div>
+                      <div className="rounded-xl bg-gray-50 px-3 py-2">
+                        <p className="text-[11px] text-gray-500">إلى</p>
+                        <p className="font-semibold text-gray-900">{formatTripRouteSegment(t.toCountry, t.toCity)}</p>
+                      </div>
+                    </div>
+                    <div className="mt-2 rounded-xl bg-gray-50 px-3 py-2">
+                      <p className="text-[11px] text-gray-500">التاريخ</p>
+                      <p className="font-semibold text-gray-900">{formatDate(t.tripDate)}</p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="hidden overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm md:block">
           <table className="w-max min-w-[52rem] divide-y divide-gray-200 text-sm">
             <thead className="bg-gray-50">
               <tr>
