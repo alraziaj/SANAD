@@ -1,5 +1,4 @@
 import { prisma } from "@/backend/prisma";
-import { requireSession } from "@/backend/auth-utils";
 import { notFound } from "next/navigation";
 import { InvoicePreviewClient, type PreviewInvoice } from "./invoice-preview-client";
 
@@ -10,11 +9,10 @@ export default async function InvoicePreviewPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await requireSession();
   const { id } = await params;
 
-  const invoice = await prisma.invoice.findFirst({
-    where: { id, userId: session.user.id },
+  const invoice = await prisma.invoice.findUnique({
+    where: { id },
     include: {
       client: true,
       items: { orderBy: { sortOrder: "asc" } },

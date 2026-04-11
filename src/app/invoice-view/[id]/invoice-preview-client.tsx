@@ -149,7 +149,7 @@ export function InvoicePreviewClient({ invoice }: { invoice: PreviewInvoice }) {
     setDownloading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/invoices/${invoice.id}/pdf`, { credentials: "include" });
+      const res = await fetch(`/api/public/invoices/${invoice.id}/pdf`);
       if (!res.ok) throw new Error(t.downloadFailed);
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);

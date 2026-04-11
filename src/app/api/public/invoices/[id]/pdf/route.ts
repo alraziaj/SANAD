@@ -1,0 +1,90 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/backend/prisma";
+import { Document, renderToBuffer } from "@react-pdf/renderer";
+import { InvoicePdfTemplate } from "@/backend/pdf/invoice-template";
+import { generateZatcaInvoiceQrDataUri } from "@/backend/pdf/zatca-qr";
+import React from "react";
+
+function invoiceIdFromRequestUrl(pathname: string): string | null {
+  const m = pathname.match(/\/api\/public\/invoices\/([^/]+)\/pdf\/?$/);
+  const raw = m?.[1];
+  if (!raw || raw === "pdf") return null;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+type Params = { params: Promise<{ id: string }> };
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function GET(request: NextRequest, context: Params) {
+  const invoiceIdForLog = invoiceIdFromRequestUrl(request.nextUrl.pathname);
+  try {
+    let id = invoiceIdFromRequestUrl(request.nextUrl.pathname);
+    if (!id) {
+      const p = await context.params;
+      id = typeof p?.id === "string" ? p.id.trim() : "";
+    }
+    if (!id) {
+      return NextResponse.json({ success: false, error: "Missing invoice id" }, { status: 400 });
+    }
+
+    const invoice = await prisma.invoice.findUnique({
+      where: { id },
+      include: {
+        client: true,
+        items: { orderBy: { sortOrder: "asc" } },
+        convertedFromQuote: {
+          select: {
+            id: true,
+            quoteNumber: true,
+            items: { orderBy: { sortOrder: "asc" } },
+          },
+        },
+      },
+    });
+
+    if (!invoice) {
+      return NextResponse.json(
+        { success: false, error: "Invoice not found" },
+        { status: 404 },
+      );
+    }
+
+    const settings = await prisma.companySettings.findFirst();
+
+    const zatcaQrDataUri =
+      (invoice.currency ?? "").toUpperCase() === "SAR"
+        ? await generateZatcaInvoiceQrDataUri(invoice)
+        : null;
+
+    const buffer = await renderToBuffer(
+      React.createElement(InvoicePdfTemplate, {
+        invoice,
+        settings,
+        zatcaQrDataUri,
+      }) as React.ReactElement<React.ComponentProps<typeof Document>>,
+    );
+
+    return new NextResponse(new Uint8Array(buffer), {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="${invoice.invoiceNumber}.pdf"`,
+      },
+    });
+  } catch (error) {
+    console.error("Public Invoice PDF failed", {
+      invoiceId: invoiceIdForLog ?? "(unknown)",
+      message: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+    });
+    return NextResponse.json(
+      { success: false, error: error instanceof Error ? error.message : "Internal server error" },
+      { status: 500 },
+    );
+  }
+}
