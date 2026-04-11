@@ -1207,7 +1207,7 @@ export function InvoicesPageClient({
                               />
                             ),
                             onClick: () => requestWhatsApp(inv),
-                            disabled: rowDisabled,
+                            disabled: sendDisabled(inv.status) || rowDisabled,
                           },
                           {
                             id: "pdf",
@@ -1372,7 +1372,7 @@ export function InvoicesPageClient({
                                 />
                               ),
                               onClick: () => requestWhatsApp(inv),
-                              disabled: rowDisabled,
+                              disabled: sendDisabled(inv.status) || rowDisabled,
                             },
                             {
                               id: "pdf",

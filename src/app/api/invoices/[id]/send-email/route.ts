@@ -25,6 +25,24 @@ function escapeHtml(s: string): string {
     .replace(/'/g, "&#39;");
 }
 
+/**
+ * Render a plain-text message as HTML paragraphs, each with `dir="auto"` so
+ * mail clients (Gmail, etc.) apply the bidi algorithm per paragraph — Arabic
+ * paragraphs become RTL/right-aligned, English ones LTR/left-aligned.
+ */
+function renderBidiParagraphs(message: string): string {
+  return message
+    .split(/\n{2,}/)
+    .map((para) => {
+      const lines = para
+        .split(/\n/)
+        .map((line) => escapeHtml(line))
+        .join("<br />");
+      return `<p dir="auto" style="margin:0 0 12px;font-size:14px;line-height:1.65;unicode-bidi:plaintext">${lines}</p>`;
+    })
+    .join("");
+}
+
 export async function POST(request: NextRequest, context: Params) {
   try {
     const session = await requireSession(request.headers);
@@ -80,7 +98,7 @@ export async function POST(request: NextRequest, context: Params) {
       </tr>
       <tr>
         <td style="padding:24px">
-          <div style="white-space:pre-wrap;font-size:14px;line-height:1.65">${escapeHtml(message)}</div>
+          ${renderBidiParagraphs(message)}
         </td>
       </tr>
       <tr>
