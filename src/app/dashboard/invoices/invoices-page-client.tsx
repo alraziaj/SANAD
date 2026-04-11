@@ -14,6 +14,8 @@ import { createClient } from "@/backend/actions/client-actions";
 import type { Client, Invoice, InvoiceInstallment, InvoiceItem } from "@/generated/prisma/browser";
 import { InvoiceStatus } from "@/generated/prisma/enums";
 import { ConfirmLockActionDialog } from "@/components/dashboard/confirm-lock-action-dialog";
+import { InvoiceEmailPreviewDialog } from "@/components/dashboard/invoice-email-preview-dialog";
+import { InvoiceWhatsAppPreviewDialog } from "@/components/dashboard/invoice-whatsapp-preview-dialog";
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES } from "@/frontend/constants/quote-currencies";
@@ -28,6 +30,7 @@ import {
   FileDown,
   Loader2,
   Mail,
+  MessageCircle,
   Paperclip,
   Pencil,
   Plus,
@@ -214,6 +217,9 @@ export function InvoicesPageClient({
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
   const [editingInvoiceNumber, setEditingInvoiceNumber] = useState<string | null>(null);
   const [lockDialog, setLockDialog] = useState<null | { kind: "send" | "pdf"; inv: InvoiceListRow }>(null);
+  const [emailPreview, setEmailPreview] = useState<null | { inv: InvoiceListRow }>(null);
+  const [emailSending, setEmailSending] = useState(false);
+  const [whatsappPreview, setWhatsappPreview] = useState<null | { inv: InvoiceListRow }>(null);
   const [clientId, setClientId] = useState(() => generalClientId || "");
   const [clientSearch, setClientSearch] = useState("");
   const [isInternational, setIsInternational] = useState(false);
@@ -738,20 +744,63 @@ export function InvoicesPageClient({
         return;
       }
       await refreshList(listScope);
-      await downloadInvoicePdf(inv.id, inv.invoiceNumber);
-      const email = inv.client.email?.trim();
-      if (email) {
-        const subj = encodeURIComponent(`فاتورة ${inv.invoiceNumber}`);
-        const body = encodeURIComponent(
-          `السلام عليكم ${inv.client.name}،\n\nنرفق لكم الفاتورة رقم ${inv.invoiceNumber} (يُرجى إرفاق ملف PDF الذي تم تنزيله).\n\nمع الشكر`,
-        );
-        window.location.href = `mailto:${email}?subject=${subj}&body=${body}`;
-      } else {
-        toast.success("تم تعيين الفاتورة كمرسلة وتنزيل ملف PDF. أضف بريد العميل في السجل ليفتح البريد تلقائياً لاحقاً.");
-      }
+      setEmailPreview({ inv });
     } finally {
       setRowBusy(null);
     }
+  }
+
+  async function handleEmailPreviewSend(payload: { name: string; email: string; subject: string; message: string }) {
+    if (!emailPreview) return;
+    const to = payload.email.trim();
+    if (!to) {
+      toast.error("أدخل البريد الإلكتروني للمستلم");
+      return;
+    }
+    setEmailSending(true);
+    try {
+      const res = await fetch(`/api/invoices/${emailPreview.inv.id}/send-email`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to,
+          name: payload.name,
+          subject: payload.subject,
+          message: payload.message,
+        }),
+      });
+      if (!res.ok) {
+        const j = (await res.json().catch(() => ({}))) as { error?: string };
+        toast.error(j.error ?? "تعذر إرسال البريد الإلكتروني");
+        return;
+      }
+      toast.success("تم إرسال البريد الإلكتروني");
+      setEmailPreview(null);
+      await refreshList(listScope);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "تعذر إرسال البريد الإلكتروني");
+    } finally {
+      setEmailSending(false);
+    }
+  }
+
+  function requestWhatsApp(inv: InvoiceListRow) {
+    setWhatsappPreview({ inv });
+  }
+
+  function handleWhatsAppSend(payload: { phone: string; message: string }) {
+    if (!whatsappPreview) return;
+    const digits = payload.phone.replace(/\D+/g, "");
+    if (!digits) {
+      toast.error("أدخل رقم واتساب صحيح");
+      return;
+    }
+    const url = `https://wa.me/${digits}?text=${encodeURIComponent(payload.message)}`;
+    if (typeof window !== "undefined") {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+    setWhatsappPreview(null);
   }
 
   function requestDownloadPdf(inv: InvoiceListRow) {
@@ -1148,6 +1197,19 @@ export function InvoicesPageClient({
                             disabled: sendDisabled(inv.status) || rowDisabled,
                           },
                           {
+                            id: "whatsapp",
+                            label: "إرسال عبر واتساب",
+                            icon: (
+                              <MessageCircle
+                                className={`${invoiceActionIcon} text-emerald-600`}
+                                strokeWidth={2.25}
+                                aria-hidden
+                              />
+                            ),
+                            onClick: () => requestWhatsApp(inv),
+                            disabled: rowDisabled,
+                          },
+                          {
                             id: "pdf",
                             label: "تحميل PDF",
                             icon: busyDl ? (
@@ -1298,6 +1360,19 @@ export function InvoicesPageClient({
                               ),
                               onClick: () => void requestSendInvoice(inv),
                               disabled: sendDisabled(inv.status) || rowDisabled,
+                            },
+                            {
+                              id: "whatsapp",
+                              label: "إرسال عبر واتساب",
+                              icon: (
+                                <MessageCircle
+                                  className={`${invoiceActionIcon} text-emerald-600`}
+                                  strokeWidth={2.25}
+                                  aria-hidden
+                                />
+                              ),
+                              onClick: () => requestWhatsApp(inv),
+                              disabled: rowDisabled,
                             },
                             {
                               id: "pdf",
@@ -2483,6 +2558,39 @@ export function InvoicesPageClient({
           }}
         />
       ) : null}
+
+      {emailPreview ? (
+        <InvoiceEmailPreviewDialog
+          open
+          clientName={emailPreview.inv.client.name}
+          clientEmail={emailPreview.inv.client.email ?? ""}
+          invoiceNumber={emailPreview.inv.invoiceNumber}
+          previewUrl={`${typeof window !== "undefined" ? window.location.origin : ""}/invoice-view/${emailPreview.inv.id}`}
+          sending={emailSending}
+          onCancel={() => {
+            if (emailSending) return;
+            setEmailPreview(null);
+          }}
+          onSend={handleEmailPreviewSend}
+        />
+      ) : null}
+
+      {whatsappPreview ? (() => {
+        const c = whatsappPreview.inv.client as Client & { whatsapp?: string | null };
+        const savedRaw = (c.whatsapp ?? c.phone ?? "").trim();
+        return (
+          <InvoiceWhatsAppPreviewDialog
+            open
+            clientName={whatsappPreview.inv.client.name}
+            clientPhone={savedRaw}
+            phoneIsSaved={savedRaw.length > 0}
+            invoiceNumber={whatsappPreview.inv.invoiceNumber}
+            previewUrl={`${typeof window !== "undefined" ? window.location.origin : ""}/invoice-view/${whatsappPreview.inv.id}`}
+            onCancel={() => setWhatsappPreview(null)}
+            onSend={handleWhatsAppSend}
+          />
+        );
+      })() : null}
     </div>
   );
 }

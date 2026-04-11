@@ -22,11 +22,17 @@ type Props = {
   triggerTitle?: string;
 };
 
+/** Approximate height of one menu item (py-2.5 + text) — used to decide flip direction before the menu mounts. */
+const ITEM_HEIGHT = 44;
+const MENU_VPAD = 12; // py-1 (8) + tiny fudge
+
 export function DashboardActionsMenu({ items, zIndex = 160, triggerTitle = "إجراءات" }: Props) {
   const [open, setOpen] = useState(false);
   const [anim, setAnim] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; placement: "top" | "bottom" } | null>(
+    null,
+  );
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -39,8 +45,18 @@ export function DashboardActionsMenu({ items, zIndex = 160, triggerTitle = "إج
     const r = el.getBoundingClientRect();
     const cx = r.left + r.width / 2;
     const left = Math.min(Math.max(8, cx - MENU_WIDTH / 2), window.innerWidth - MENU_WIDTH - 8);
-    setPos({ left, top: r.top });
-  }, []);
+
+    // Flip to open downward when the trigger is too close to the top of the viewport
+    // (e.g. first row of the table is covered by the browser nav bar / address bar).
+    const estimatedHeight = Math.min(items.length * ITEM_HEIGHT + MENU_VPAD, window.innerHeight * 0.7);
+    const spaceAbove = r.top;
+    const spaceBelow = window.innerHeight - r.bottom;
+    const placement: "top" | "bottom" =
+      spaceAbove < estimatedHeight + 16 && spaceBelow > spaceAbove ? "bottom" : "top";
+
+    const top = placement === "top" ? r.top : r.bottom;
+    setPos({ left, top, placement });
+  }, [items.length]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -90,12 +106,17 @@ export function DashboardActionsMenu({ items, zIndex = 160, triggerTitle = "إج
                 left: pos.left,
                 top: pos.top,
                 width: MENU_WIDTH,
-                transform: anim
-                  ? "translateY(calc(-100% - 8px)) scale(1)"
-                  : "translateY(calc(-100% - 8px)) scale(0.97)",
+                transform:
+                  pos.placement === "top"
+                    ? anim
+                      ? "translateY(calc(-100% - 8px)) scale(1)"
+                      : "translateY(calc(-100% - 8px)) scale(0.97)"
+                    : anim
+                      ? "translateY(8px) scale(1)"
+                      : "translateY(8px) scale(0.97)",
                 opacity: anim ? 1 : 0,
                 transition: "opacity 200ms ease-out, transform 200ms cubic-bezier(0.16, 1, 0.3, 1)",
-                transformOrigin: "bottom center",
+                transformOrigin: pos.placement === "top" ? "bottom center" : "top center",
               }}
             >
               {items.map((item) => (
