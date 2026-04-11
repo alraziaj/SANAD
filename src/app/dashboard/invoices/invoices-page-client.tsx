@@ -7,15 +7,38 @@ import {
   getInvoices,
   sendInvoice,
   setInvoiceSettlementStatus,
+  updateInvoice,
 } from "@/backend/actions/invoice-actions";
+import { deleteInvoiceAttachment, getInvoiceAttachments } from "@/backend/actions/invoice-attachment-actions";
 import { createClient } from "@/backend/actions/client-actions";
 import type { Client, Invoice, InvoiceInstallment, InvoiceItem } from "@/generated/prisma/browser";
 import { InvoiceStatus } from "@/generated/prisma/enums";
+import { ConfirmLockActionDialog } from "@/components/dashboard/confirm-lock-action-dialog";
+import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES } from "@/frontend/constants/quote-currencies";
 import { formatDate, formatDecimal, formatNumber } from "@/frontend/format";
-import { Archive, FileDown, Loader2, Mail, Pencil, Plus, Receipt, Trash2, X } from "lucide-react";
+import { onLineItemEnterKeyNavigate } from "@/frontend/line-item-enter-navigation";
+import {
+  INVOICE_ATTACHMENT_MAX_BYTES,
+  INVOICE_ATTACHMENT_MAX_PER_INVOICE,
+} from "@/backend/invoice-attachments/config";
+import {
+  Archive,
+  FileDown,
+  Loader2,
+  Mail,
+  Paperclip,
+  Pencil,
+  Plus,
+  Receipt,
+  RefreshCw,
+  Trash2,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 
 export type InvoiceListRow = Invoice & {
@@ -23,6 +46,7 @@ export type InvoiceListRow = Invoice & {
   items: InvoiceItem[];
   installments: InvoiceInstallment[];
   convertedFromQuote: { id: string; quoteNumber: string } | null;
+  _count?: { attachments: number };
 };
 
 type ListScope = "from_quote" | "manual" | "all";
@@ -59,6 +83,8 @@ function invoiceUiErrorMessage(msg: string): string {
     "Cannot record payment on archived invoice": "لا يمكن تسجيل دفعة على فاتورة مؤرشفة",
     "Only draft invoices can be deleted": "يمكن حذف الفواتير المسودة فقط",
     "Failed to delete invoice": "تعذر حذف الفاتورة",
+    "يمكن تعديل بنود الفاتورة والحقول الأساسية في حالة المسودة فقط.":
+      "يمكن تعديل بنود الفاتورة والحقول الأساسية في حالة المسودة فقط.",
   };
   return known[msg] ?? msg;
 }
@@ -88,6 +114,12 @@ async function downloadInvoicePdf(invoiceId: string, invoiceNumber: string): Pro
 
 function fmtMoney(n: number, cur: string) {
   return `${formatDecimal(n, 2)} ${cur}`;
+}
+
+function formatAttachmentSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} بايت`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} ك.ب`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} م.ب`;
 }
 
 function routeSegment(city: string | null | undefined, country: string | null | undefined): string {
@@ -149,6 +181,7 @@ type Props = {
   taxRatesByCurrency: Record<string, unknown>;
   internationalWeightRequired: boolean;
   internationalWeightUnit: string;
+  warehouses: Array<{ id: string; name: string; country: string; city: string }>;
 };
 
 export function InvoicesPageClient({
@@ -162,7 +195,9 @@ export function InvoicesPageClient({
   taxRatesByCurrency,
   internationalWeightRequired,
   internationalWeightUnit,
+  warehouses,
 }: Props) {
+  const router = useRouter();
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [invoices, setInvoices] = useState(initialInvoices);
@@ -175,7 +210,10 @@ export function InvoicesPageClient({
 
   const [addOpen, setAddOpen] = useState(false);
   const [addSaving, setAddSaving] = useState(false);
-  const [addError, setAddError] = useState("");
+  const [addSaveConfirmOpen, setAddSaveConfirmOpen] = useState(false);
+  const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
+  const [editingInvoiceNumber, setEditingInvoiceNumber] = useState<string | null>(null);
+  const [lockDialog, setLockDialog] = useState<null | { kind: "send" | "pdf"; inv: InvoiceListRow }>(null);
   const [clientId, setClientId] = useState(() => generalClientId || "");
   const [clientSearch, setClientSearch] = useState("");
   const [isInternational, setIsInternational] = useState(false);
@@ -184,7 +222,6 @@ export function InvoicesPageClient({
   const [quickAddName, setQuickAddName] = useState("");
   const [quickAddContact, setQuickAddContact] = useState("");
   const [quickAddSaving, setQuickAddSaving] = useState(false);
-  const [quickAddError, setQuickAddError] = useState("");
   const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [currency, setCurrency] = useState<string>(defaultCurrency || CURRENCIES[0].code);
   const [taxRate, setTaxRate] = useState(() => {
@@ -198,6 +235,7 @@ export function InvoicesPageClient({
   const [addFromCity, setAddFromCity] = useState("");
   const [addToCountry, setAddToCountry] = useState("");
   const [addToCity, setAddToCity] = useState("");
+  const [addStoreId, setAddStoreId] = useState("");
   const [lines, setLines] = useState<LineDraft[]>(() => [newLine()]);
   /** كجم — يظهر ويُحفَظ مع العملة SAR فقط */
   const [addTotalWeightKg, setAddTotalWeightKg] = useState("");
@@ -215,15 +253,32 @@ export function InvoicesPageClient({
   const [editInstallments, setEditInstallments] = useState<InstallmentDraft[]>([]);
   const [editCancelInvoice, setEditCancelInvoice] = useState(false);
   const [editSaving, setEditSaving] = useState(false);
-  const [editError, setEditError] = useState("");
+
+  const [attachmentsInvoice, setAttachmentsInvoice] = useState<InvoiceListRow | null>(null);
+  const [attachmentRows, setAttachmentRows] = useState<
+    Array<{
+      id: string;
+      originalName: string;
+      mimeType: string;
+      sizeBytes: number;
+      createdAt: Date | string;
+    }>
+  >([]);
+  const [attachmentsLoading, setAttachmentsLoading] = useState(false);
+  const [attachmentsBusy, setAttachmentsBusy] = useState(false);
+  const attachmentFileInputRef = useRef<HTMLInputElement>(null);
 
   const invoiceActionIcon = "h-5 w-5 shrink-0";
+
+  const attachmentPortalTarget =
+    portalTarget ??
+    (typeof document !== "undefined" ? document.body : null);
 
   useEffect(() => {
     setPortalTarget(document.getElementById("dashboard-modal-root") ?? document.body);
   }, []);
 
-  const anyModalOpen = addOpen || editTarget !== null;
+  const anyModalOpen = addOpen || editTarget !== null || attachmentsInvoice !== null;
 
   useEffect(() => {
     setFullscreenModalOpen(anyModalOpen);
@@ -246,6 +301,110 @@ export function InvoicesPageClient({
     const r = await getInvoices(params);
     if (r.success) setInvoices(r.data.data as InvoiceListRow[]);
   }, []);
+
+  async function openAttachmentsModal(inv: InvoiceListRow) {
+    setAttachmentsInvoice(inv);
+    setAttachmentsLoading(true);
+    setAttachmentRows([]);
+    const r = await getInvoiceAttachments(inv.id);
+    setAttachmentsLoading(false);
+    if (!r.success) {
+      toast.error(r.error);
+      setAttachmentsInvoice(null);
+      return;
+    }
+    setAttachmentRows(r.data);
+  }
+
+  function closeAttachmentsModal() {
+    setAttachmentsInvoice(null);
+    setAttachmentRows([]);
+  }
+
+  async function uploadAttachmentFiles(files: FileList | null) {
+    if (!attachmentsInvoice || !files?.length) return;
+    const inv = attachmentsInvoice;
+    let anyOk = false;
+    for (const file of Array.from(files)) {
+      if (file.size > INVOICE_ATTACHMENT_MAX_BYTES) {
+        toast.error(
+          `«${file.name}» أكبر من ${Math.round(INVOICE_ATTACHMENT_MAX_BYTES / (1024 * 1024))} ميجابايت لكل ملف.`,
+        );
+        continue;
+      }
+      setAttachmentsBusy(true);
+      const fd = new FormData();
+      fd.append("file", file);
+      try {
+        const res = await fetch(`/api/invoices/${inv.id}/attachments`, {
+          method: "POST",
+          body: fd,
+          credentials: "include",
+        });
+        const j = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          attachment?: {
+            id: string;
+            originalName: string;
+            mimeType: string;
+            sizeBytes: number;
+            createdAt: string;
+          };
+        };
+        if (!res.ok) {
+          toast.error(typeof j.error === "string" ? j.error : "تعذر رفع الملف.");
+          continue;
+        }
+        if (j.attachment) {
+          anyOk = true;
+          setAttachmentRows((p) => [j.attachment!, ...p]);
+          setInvoices((prev) =>
+            prev.map((x) =>
+              x.id === inv.id
+                ? {
+                    ...x,
+                    _count: {
+                      attachments: (x._count?.attachments ?? 0) + 1,
+                    },
+                  }
+                : x,
+            ),
+          );
+        }
+      } finally {
+        setAttachmentsBusy(false);
+      }
+    }
+    if (attachmentFileInputRef.current) attachmentFileInputRef.current.value = "";
+    if (anyOk) toast.success("تم رفع المستندات المحددة.");
+    router.refresh();
+  }
+
+  async function handleDeleteInvoiceAttachment(attId: string) {
+    if (!attachmentsInvoice) return;
+    setAttachmentsBusy(true);
+    const r = await deleteInvoiceAttachment(attachmentsInvoice.id, attId);
+    setAttachmentsBusy(false);
+    if (!r.success) {
+      toast.error(r.error);
+      return;
+    }
+    setAttachmentRows((p) => p.filter((x) => x.id !== attId));
+    setInvoices((prev) =>
+      prev.map((x) =>
+        x.id === attachmentsInvoice.id
+          ? {
+              ...x,
+              _count: {
+                attachments: Math.max(0, (x._count?.attachments ?? 0) - 1),
+              },
+            }
+          : x,
+      ),
+    );
+    toast.success("تم حذف المستند.");
+    router.refresh();
+  }
 
   const availableCurrencies = useMemo(() => {
     const set = new Set<string>();
@@ -281,7 +440,9 @@ export function InvoicesPageClient({
   }, [listScope, refreshList]);
 
   function openAddModal() {
-    setAddError("");
+    setAddSaveConfirmOpen(false);
+    setEditingInvoiceId(null);
+    setEditingInvoiceNumber(null);
     setClientId(generalClientId || "");
     setClientSearch("");
     setIsInternational(false);
@@ -298,9 +459,66 @@ export function InvoicesPageClient({
     setAddFromCity("");
     setAddToCountry("");
     setAddToCity("");
+    setAddStoreId("");
     setLines([newLine()]);
     setAddTotalWeightKg("");
     setAddInternationalWeight("");
+    setAddOpen(true);
+  }
+
+  function populateAddFormFromInvoice(inv: InvoiceListRow) {
+    setClientId(inv.clientId);
+    setDueDate(new Date(inv.dueDate).toISOString().slice(0, 10));
+    setCurrency(inv.currency || defaultCurrency || CURRENCIES[0].code);
+    setTaxRate(String(Number.isFinite(inv.taxRate) ? inv.taxRate : 0));
+    setNotes(inv.notes ?? "");
+    setIsInternational(inv.isInternational);
+    const hasRoute = Boolean(
+      inv.fromCountry?.trim() ||
+        inv.toCountry?.trim() ||
+        inv.fromCity?.trim() ||
+        inv.toCity?.trim(),
+    );
+    setRouteEnabled(hasRoute);
+    setAddFromCountry(inv.fromCountry ?? "");
+    setAddFromCity(inv.fromCity ?? "");
+    setAddToCountry(inv.toCountry ?? "");
+    setAddToCity(inv.toCity ?? "");
+    setAddStoreId(inv.storeId ?? "");
+    setLines(
+      inv.items.length > 0
+        ? [...inv.items]
+            .sort((a, b) => a.sortOrder - b.sortOrder)
+            .map((it) => ({
+              key: it.id,
+              description: it.description,
+              hsCode: it.hsCode ?? "",
+              origin: it.origin ?? "",
+              quantity: String(it.quantity),
+              unitPrice: String(it.unitPrice),
+            }))
+        : [newLine()],
+    );
+    const sar = (inv.currency ?? "").trim().toUpperCase() === "SAR";
+    if (inv.isInternational) {
+      setAddInternationalWeight(String(inv.totalWeight ?? 0));
+      setAddTotalWeightKg("");
+    } else {
+      setAddInternationalWeight("");
+      setAddTotalWeightKg(sar ? String(inv.totalWeight ?? "") : "");
+    }
+  }
+
+  function openInvoiceFullEdit(inv: InvoiceListRow) {
+    if (inv.status === InvoiceStatus.CANCELLED) return;
+    if (inv.status !== InvoiceStatus.DRAFT) {
+      toast.error("يمكن تعديل بنود الفاتورة في المسودة فقط.");
+      return;
+    }
+    setAddSaveConfirmOpen(false);
+    populateAddFormFromInvoice(inv);
+    setEditingInvoiceId(inv.id);
+    setEditingInvoiceNumber(inv.invoiceNumber);
     setAddOpen(true);
   }
 
@@ -313,22 +531,21 @@ export function InvoicesPageClient({
   });
 
   async function handleQuickAddClient() {
-    setQuickAddError("");
     const name = quickAddName.trim();
     if (name.length < 2) {
-      setQuickAddError("اسم العميل يجب أن يكون حرفين على الأقل");
+      toast.error("اسم العميل يجب أن يكون حرفين على الأقل");
       return;
     }
     const contact = quickAddContact.trim();
     if (!contact) {
-      setQuickAddError("رقم التواصل مطلوب");
+      toast.error("رقم التواصل مطلوب");
       return;
     }
     setQuickAddSaving(true);
     try {
       const r = await createClient({ name, phone: contact, whatsapp: contact });
       if (!r.success) {
-        setQuickAddError(r.error);
+        toast.error(r.error);
         return;
       }
       setClients((prev) => [{ id: r.data.id, name: r.data.name, company: r.data.company ?? null }, ...prev]);
@@ -341,17 +558,40 @@ export function InvoicesPageClient({
     }
   }
 
-  async function handleAddSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setAddError("");
+  function validateAndBuildNewInvoice():
+    | { ok: false; message: string }
+    | {
+        ok: true;
+        payload: {
+          isInternational: boolean;
+          clientId: string;
+          dueDate: string;
+          currency: string;
+          taxRate: number;
+          notes: string | null;
+          totalWeight: number;
+          fromCountry: string;
+          fromCity: string;
+          toCountry: string;
+          toCity: string;
+          storeId?: string;
+          items: {
+            description: string;
+            hsCode: string;
+            origin: string;
+            quantity: number;
+            unitPrice: number;
+            total: number;
+            sortOrder: number;
+          }[];
+        };
+      } {
     if (!clientId) {
-      setAddError("اختر العميل");
-      return;
+      return { ok: false, message: "اختر العميل" };
     }
     const tr = parseFloat(taxRate);
     if (!Number.isFinite(tr) || tr < 0 || tr > 100) {
-      setAddError("نسبة الضريبة غير صالحة");
-      return;
+      return { ok: false, message: "نسبة الضريبة غير صالحة" };
     }
     const items = lines
       .map((l, index) => {
@@ -371,25 +611,21 @@ export function InvoicesPageClient({
       })
       .filter((it) => it.description.length > 0);
     if (items.length === 0 || items.some((it) => it.quantity <= 0)) {
-      setAddError("أضف بنداً واحداً على الأقل بكمية أكبر من صفر");
-      return;
+      return { ok: false, message: "أضف بنداً واحداً على الأقل بكمية أكبر من صفر" };
     }
     if (isInternational && items.some((it) => !it.hsCode || !it.origin)) {
-      setAddError("اكمل HS Code وأصل البضاعة لكل بند في الفاتورة الدولية.");
-      return;
+      return { ok: false, message: "اكمل HS Code وأصل البضاعة لكل بند في الفاتورة الدولية." };
     }
-    if (isInternational || routeEnabled) {
+    /** الفواتير المحلية لا تلزم باختيار دول؛ المسار الاختياري لا يفرض الدول. */
+    if (isInternational) {
       if (operatingCountries.length === 0) {
-        setAddError("أضف دولاً معتمدة من الإعدادات قبل إضافة مسار.");
-        return;
+        return { ok: false, message: "أضف دولاً معتمدة من الإعدادات قبل إنشاء فاتورة دولية." };
       }
       if (!addFromCountry || !addToCountry) {
-        setAddError("اختر الدولة لـ «من» و«إلى» من القائمة المعتمدة في الإعدادات.");
-        return;
+        return { ok: false, message: "اختر الدولة لـ «من» و«إلى» من القائمة المعتمدة في الإعدادات." };
       }
-      if (isInternational && addFromCountry === addToCountry) {
-        setAddError("الفاتورة الدولية يجب أن تكون لمسار دولي (من ≠ إلى).");
-        return;
+      if (addFromCountry === addToCountry) {
+        return { ok: false, message: "الفاتورة الدولية يجب أن تكون لمسار دولي (من ≠ إلى)." };
       }
     }
     const isSar = currency.trim().toUpperCase() === "SAR";
@@ -398,26 +634,23 @@ export function InvoicesPageClient({
       const rawW = addInternationalWeight.trim().replace(",", ".");
       const w = rawW === "" ? 0 : Number.parseFloat(rawW);
       if (internationalWeightRequired && rawW === "") {
-        setAddError("الوزن الإجمالي مطلوب للفواتير الدولية.");
-        return;
+        return { ok: false, message: "الوزن الإجمالي مطلوب للفواتير الدولية." };
       }
       if (!Number.isFinite(w) || w < 0) {
-        setAddError(`أدخل وزناً إجمالياً صالحاً (${internationalWeightUnit}).`);
-        return;
+        return { ok: false, message: `أدخل وزناً إجمالياً صالحاً (${internationalWeightUnit}).` };
       }
       totalWeightPayload = w;
     } else if (isSar) {
       const rawW = addTotalWeightKg.trim().replace(",", ".");
       const w = rawW === "" ? 0 : Number.parseFloat(rawW);
       if (!Number.isFinite(w) || w < 0) {
-        setAddError("أدخل وزناً إجمالياً صالحاً بالكيلوغرام (أو اتركه فارغاً للصفر).");
-        return;
+        return { ok: false, message: "أدخل وزناً إجمالياً صالحاً بالكيلوغرام (أو اتركه فارغاً للصفر)." };
       }
       totalWeightPayload = w;
     }
-    setAddSaving(true);
-    try {
-      const r = await createInvoice({
+    return {
+      ok: true,
+      payload: {
         isInternational,
         clientId,
         dueDate,
@@ -429,13 +662,50 @@ export function InvoicesPageClient({
         fromCity: isInternational || routeEnabled ? addFromCity.trim() : "",
         toCountry: isInternational || routeEnabled ? addToCountry : "",
         toCity: isInternational || routeEnabled ? addToCity.trim() : "",
+        ...(addStoreId.trim() ? { storeId: addStoreId.trim() } : {}),
         items,
-      });
-      if (!r.success) {
-        setAddError(r.error);
-        return;
+      },
+    };
+  }
+
+  function handleAddSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const built = validateAndBuildNewInvoice();
+    if (!built.ok) {
+      toast.error(built.message);
+      return;
+    }
+    setAddSaveConfirmOpen(true);
+  }
+
+  async function executeAddInvoiceSave() {
+    setAddSaveConfirmOpen(false);
+    const built = validateAndBuildNewInvoice();
+    if (!built.ok) {
+      toast.error(built.message);
+      return;
+    }
+    setAddSaving(true);
+    try {
+      if (editingInvoiceId) {
+        const r = await updateInvoice(editingInvoiceId, built.payload);
+        if (!r.success) {
+          toast.error(invoiceUiErrorMessage(r.error));
+          return;
+        }
+        toast.success("تم حفظ تعديلات الفاتورة");
+      } else {
+        const r = await createInvoice(built.payload);
+        if (!r.success) {
+          toast.error(r.error);
+          return;
+        }
+        toast.success("تم حفظ الفاتورة");
       }
       setAddOpen(false);
+      setAddSaveConfirmOpen(false);
+      setEditingInvoiceId(null);
+      setEditingInvoiceNumber(null);
       setListScope("all");
       await refreshList("all");
     } finally {
@@ -446,13 +716,25 @@ export function InvoicesPageClient({
   const sendDisabled = (s: InvoiceStatus) =>
     s === InvoiceStatus.PAID || s === InvoiceStatus.CANCELLED;
 
-  async function handleSendInvoice(inv: InvoiceListRow) {
+  function invoiceNeedsLockConfirm(inv: InvoiceListRow): boolean {
+    return inv.status === InvoiceStatus.DRAFT;
+  }
+
+  function requestSendInvoice(inv: InvoiceListRow) {
     if (sendDisabled(inv.status)) return;
+    if (invoiceNeedsLockConfirm(inv)) {
+      setLockDialog({ kind: "send", inv });
+      return;
+    }
+    void runSendInvoice(inv);
+  }
+
+  async function runSendInvoice(inv: InvoiceListRow) {
     setRowBusy({ id: inv.id, kind: "send" });
     try {
       const r = await sendInvoice(inv.id);
       if (!r.success) {
-        alert(invoiceUiErrorMessage(r.error));
+        toast.error(invoiceUiErrorMessage(r.error));
         return;
       }
       await refreshList(listScope);
@@ -465,29 +747,64 @@ export function InvoicesPageClient({
         );
         window.location.href = `mailto:${email}?subject=${subj}&body=${body}`;
       } else {
-        alert(
-          "تم تعيين الفاتورة كمرسلة وتنزيل ملف PDF. أضف بريد العميل في السجل ليفتح تطبيق البريد تلقائياً في المرة القادمة.",
-        );
+        toast.success("تم تعيين الفاتورة كمرسلة وتنزيل ملف PDF. أضف بريد العميل في السجل ليفتح البريد تلقائياً لاحقاً.");
       }
     } finally {
       setRowBusy(null);
     }
   }
 
-  async function handleDownloadPdf(inv: InvoiceListRow) {
+  function requestDownloadPdf(inv: InvoiceListRow) {
+    if (invoiceNeedsLockConfirm(inv)) {
+      setLockDialog({ kind: "pdf", inv });
+      return;
+    }
+    void runDownloadPdfPlain(inv);
+  }
+
+  /** تنزيل فقط — للفواتير غير المسودة أو بعد القفل. */
+  async function runDownloadPdfPlain(inv: InvoiceListRow) {
     setRowBusy({ id: inv.id, kind: "download" });
     try {
       await downloadInvoicePdf(inv.id, inv.invoiceNumber);
     } catch (e) {
-      alert(e instanceof Error ? e.message : "تعذر تنزيل الملف");
+      toast.error(e instanceof Error ? e.message : "تعذر تنزيل الملف");
     } finally {
       setRowBusy(null);
     }
   }
 
+  /** مسودة: بعد التأكيد — إصدار الفاتورة ثم التحميل (قفل التعديل/الحذف). */
+  async function confirmLockPdfAndIssue() {
+    if (!lockDialog || lockDialog.kind !== "pdf") return;
+    const inv = lockDialog.inv;
+    setLockDialog(null);
+    setRowBusy({ id: inv.id, kind: "download" });
+    try {
+      const r = await sendInvoice(inv.id);
+      if (!r.success) {
+        toast.error(invoiceUiErrorMessage(r.error));
+        return;
+      }
+      await refreshList(listScope);
+      await downloadInvoicePdf(inv.id, inv.invoiceNumber);
+      toast.success("تم التحميل وإصدار الفاتورة");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "تعذر تنزيل الملف");
+    } finally {
+      setRowBusy(null);
+    }
+  }
+
+  async function confirmLockSend() {
+    if (!lockDialog || lockDialog.kind !== "send") return;
+    const inv = lockDialog.inv;
+    setLockDialog(null);
+    await runSendInvoice(inv);
+  }
+
   function openEdit(inv: InvoiceListRow) {
     if (inv.status === InvoiceStatus.CANCELLED) return;
-    setEditError("");
     setEditTarget(inv);
     setEditDue(new Date(inv.dueDate).toISOString().slice(0, 10));
     setEditNotes(inv.notes ?? "");
@@ -508,7 +825,6 @@ export function InvoicesPageClient({
   async function handleEditSave(e: React.FormEvent) {
     e.preventDefault();
     if (!editTarget) return;
-    setEditError("");
 
     if (editCancelInvoice) {
       if (
@@ -527,12 +843,12 @@ export function InvoicesPageClient({
       const amtEmpty = !amtStr;
       if (dateEmpty && amtEmpty) continue;
       if (dateEmpty || amtEmpty) {
-        setEditError("أكمل تاريخ الاستحقاق والمبلغ لكل قسط، أو احذف الصف الفارغ.");
+        toast.error("أكمل تاريخ الاستحقاق والمبلغ لكل قسط، أو احذف الصف الفارغ.");
         return;
       }
       const amt = parseFloat(amtStr.replace(",", "."));
       if (!Number.isFinite(amt) || amt <= 0) {
-        setEditError("مبلغ كل قسط يجب أن يكون أكبر من صفر.");
+        toast.error("مبلغ كل قسط يجب أن يكون أكبر من صفر.");
         return;
       }
       installmentsPayload.push({ dueDate: row.dueDate, amount: amt });
@@ -543,7 +859,7 @@ export function InvoicesPageClient({
     if (payStr) {
       recordPaymentAmount = parseFloat(payStr.replace(",", "."));
       if (!Number.isFinite(recordPaymentAmount) || recordPaymentAmount < 0) {
-        setEditError("مبلغ الدفعة غير صالح.");
+        toast.error("مبلغ الدفعة غير صالح.");
         return;
       }
       if (recordPaymentAmount === 0) {
@@ -552,7 +868,7 @@ export function InvoicesPageClient({
     }
 
     if (editCancelInvoice && recordPaymentAmount > 0) {
-      setEditError("لا يمكن تسجيل دفعة مع إلغاء الفاتورة.");
+      toast.error("لا يمكن تسجيل دفعة مع إلغاء الفاتورة.");
       return;
     }
 
@@ -566,9 +882,10 @@ export function InvoicesPageClient({
         cancelInvoice: editCancelInvoice,
       });
       if (!r.success) {
-        setEditError(invoiceUiErrorMessage(r.error));
+        toast.error(invoiceUiErrorMessage(r.error));
         return;
       }
+      toast.success("تم حفظ التعديلات");
       setEditTarget(null);
       await refreshList(listScope);
     } finally {
@@ -737,11 +1054,16 @@ export function InvoicesPageClient({
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-xs text-gray-500">رقم الفاتورة</p>
-                        <p className="truncate text-base font-bold text-brand-dark" dir="ltr" lang="en">
-                          {inv.invoiceNumber}
-                        </p>
-                        <p className="mt-1 truncate text-sm text-gray-800">
-                          {inv.client.name}
+                          <p className="truncate text-base font-bold text-brand-dark" dir="ltr" lang="en">
+                            {inv.invoiceNumber}
+                          </p>
+                          {inv._count?.attachments ? (
+                            <p className="mt-0.5 text-[11px] text-gray-500">
+                              مرفقات: {inv._count.attachments}
+                            </p>
+                          ) : null}
+                          <p className="mt-1 truncate text-sm text-gray-800">
+                            {inv.client.name}
                           {inv.client.company?.trim() ? <span className="text-gray-500"> — {inv.client.company}</span> : null}
                         </p>
                       </div>
@@ -790,73 +1112,77 @@ export function InvoicesPageClient({
                       ) : null}
                     </div>
 
-                    <div className="mt-3 flex flex-wrap items-center justify-start gap-2.5">
-                      <button
-                        type="button"
-                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 shadow-sm ring-1 ring-emerald-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                        title="تحديث"
-                        aria-label="تحديث"
-                        disabled={archived || rowDisabled}
-                        onClick={() => openEdit(inv)}
-                      >
-                        <Pencil className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
-                      </button>
-                      <button
-                        type="button"
-                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-800 shadow-sm ring-1 ring-sky-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                        title="إرسال إيميل"
-                        aria-label="إرسال إيميل"
-                        disabled={sendDisabled(inv.status) || rowDisabled}
-                        onClick={() => void handleSendInvoice(inv)}
-                      >
-                        {busySend ? (
-                          <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
-                        ) : (
-                          <Mail className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-900 shadow-sm ring-1 ring-amber-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                        title="تحميل"
-                        aria-label="تحميل"
-                        disabled={rowDisabled}
-                        onClick={() => void handleDownloadPdf(inv)}
-                      >
-                        {busyDl ? (
-                          <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
-                        ) : (
-                          <FileDown className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-stone-200 text-stone-800 shadow-sm ring-1 ring-stone-300/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                        title="أرشيف"
-                        aria-label="أرشيف"
-                        disabled={archived || paid || rowDisabled}
-                        onClick={() => void handleArchive(inv)}
-                      >
-                        {busyArch ? (
-                          <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
-                        ) : (
-                          <Archive className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-800 shadow-sm ring-1 ring-red-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                        title="حذف (مسودة فقط)"
-                        aria-label="حذف"
-                        disabled={inv.status !== InvoiceStatus.DRAFT || rowDisabled}
-                        onClick={() => void handleDeleteInvoice(inv)}
-                      >
-                        {busyDel ? (
-                          <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
-                        ) : (
-                          <Trash2 className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
-                        )}
-                      </button>
+                    <div className="mt-3 flex justify-start">
+                      <DashboardActionsMenu
+                        items={[
+                          {
+                            id: "edit-body",
+                            label: "تعديل",
+                            icon: <Pencil className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
+                            onClick: () => openInvoiceFullEdit(inv),
+                            disabled: archived || rowDisabled || inv.status !== InvoiceStatus.DRAFT,
+                          },
+                          {
+                            id: "edit-settlement",
+                            label: "تحديث",
+                            icon: <RefreshCw className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
+                            onClick: () => openEdit(inv),
+                            disabled: archived || rowDisabled,
+                          },
+                          {
+                            id: "attachments",
+                            label: "مستندات مرافقة",
+                            icon: <Paperclip className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
+                            onClick: () => void openAttachmentsModal(inv),
+                            disabled: rowDisabled,
+                          },
+                          {
+                            id: "mail",
+                            label: "إرسال",
+                            icon: busySend ? (
+                              <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                            ) : (
+                              <Mail className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
+                            ),
+                            onClick: () => void requestSendInvoice(inv),
+                            disabled: sendDisabled(inv.status) || rowDisabled,
+                          },
+                          {
+                            id: "pdf",
+                            label: "تحميل PDF",
+                            icon: busyDl ? (
+                              <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                            ) : (
+                              <FileDown className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
+                            ),
+                            onClick: () => void requestDownloadPdf(inv),
+                            disabled: rowDisabled,
+                          },
+                          {
+                            id: "archive",
+                            label: "أرشيف",
+                            icon: busyArch ? (
+                              <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                            ) : (
+                              <Archive className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
+                            ),
+                            onClick: () => void handleArchive(inv),
+                            disabled: archived || paid || rowDisabled,
+                          },
+                          {
+                            id: "delete",
+                            label: "حذف (مسودة فقط)",
+                            icon: busyDel ? (
+                              <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                            ) : (
+                              <Trash2 className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
+                            ),
+                            onClick: () => void handleDeleteInvoice(inv),
+                            disabled: inv.status !== InvoiceStatus.DRAFT || rowDisabled,
+                            danger: true,
+                          },
+                        ]}
+                      />
                     </div>
                   </article>
                 );
@@ -866,10 +1192,10 @@ export function InvoicesPageClient({
       </div>
 
       <div
-        className="mt-6 hidden overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm md:block"
+        className="mt-6 hidden w-full min-w-0 overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-sm md:block"
         aria-busy={scopeListLoading}
       >
-        <table className="w-max min-w-[72rem] divide-y divide-gray-200 text-sm">
+        <table className="w-full min-w-0 table-fixed divide-y divide-gray-200 text-sm [&_th]:break-words [&_td]:break-words">
           <thead className="bg-gray-50">
             <tr>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">رقم الفاتورة</th>
@@ -902,7 +1228,14 @@ export function InvoicesPageClient({
                 const paid = inv.status === InvoiceStatus.PAID;
                 return (
                   <tr key={inv.id} className="hover:bg-gray-50/80">
-                    <td className="px-4 py-3 font-medium text-brand-dark">{inv.invoiceNumber}</td>
+                    <td className="px-4 py-3 font-medium text-brand-dark">
+                      <div>{inv.invoiceNumber}</div>
+                      {inv._count?.attachments ? (
+                        <div className="mt-0.5 text-[11px] font-normal text-gray-500">
+                          مرفقات: {inv._count.attachments}
+                        </div>
+                      ) : null}
+                    </td>
                     <td className="px-4 py-3 text-gray-700">
                       {inv.convertedFromQuote ? (
                         <span className="font-mono text-xs text-brand-dark">{inv.convertedFromQuote.quoteNumber}</span>
@@ -931,73 +1264,77 @@ export function InvoicesPageClient({
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex flex-wrap items-center justify-start gap-2.5">
-                        <button
-                          type="button"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 shadow-sm ring-1 ring-emerald-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-emerald-200 hover:text-emerald-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                          title="تحديث"
-                          aria-label="تحديث"
-                          disabled={archived || rowDisabled}
-                          onClick={() => openEdit(inv)}
-                        >
-                          <Pencil className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
-                        </button>
-                        <button
-                          type="button"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-800 shadow-sm ring-1 ring-sky-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-sky-200 hover:text-sky-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                          title="إرسال إيميل"
-                          aria-label="إرسال إيميل"
-                          disabled={sendDisabled(inv.status) || rowDisabled}
-                          onClick={() => void handleSendInvoice(inv)}
-                        >
-                          {busySend ? (
-                            <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
-                          ) : (
-                            <Mail className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-900 shadow-sm ring-1 ring-amber-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-amber-200 hover:text-amber-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                          title="تحميل"
-                          aria-label="تحميل"
-                          disabled={rowDisabled}
-                          onClick={() => void handleDownloadPdf(inv)}
-                        >
-                          {busyDl ? (
-                            <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
-                          ) : (
-                            <FileDown className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-stone-200 text-stone-800 shadow-sm ring-1 ring-stone-300/90 transition-[color,background-color,transform,box-shadow] hover:bg-stone-300 hover:text-stone-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                          title="أرشيف"
-                          aria-label="أرشيف"
-                          disabled={archived || paid || rowDisabled}
-                          onClick={() => void handleArchive(inv)}
-                        >
-                          {busyArch ? (
-                            <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
-                          ) : (
-                            <Archive className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-800 shadow-sm ring-1 ring-red-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-red-200 hover:text-red-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                          title="حذف (مسودة فقط)"
-                          aria-label="حذف"
-                          disabled={inv.status !== InvoiceStatus.DRAFT || rowDisabled}
-                          onClick={() => void handleDeleteInvoice(inv)}
-                        >
-                          {busyDel ? (
-                            <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
-                          ) : (
-                            <Trash2 className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
-                          )}
-                        </button>
+                      <div className="flex justify-start">
+                        <DashboardActionsMenu
+                          items={[
+                            {
+                              id: "edit-body",
+                              label: "تعديل",
+                              icon: <Pencil className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
+                              onClick: () => openInvoiceFullEdit(inv),
+                              disabled: archived || rowDisabled || inv.status !== InvoiceStatus.DRAFT,
+                            },
+                            {
+                              id: "edit-settlement",
+                              label: "تحديث",
+                              icon: <RefreshCw className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
+                              onClick: () => openEdit(inv),
+                              disabled: archived || rowDisabled,
+                            },
+                            {
+                              id: "attachments",
+                              label: "مستندات مرافقة",
+                              icon: <Paperclip className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
+                              onClick: () => void openAttachmentsModal(inv),
+                              disabled: rowDisabled,
+                            },
+                            {
+                              id: "mail",
+                              label: "إرسال",
+                              icon: busySend ? (
+                                <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                              ) : (
+                                <Mail className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
+                              ),
+                              onClick: () => void requestSendInvoice(inv),
+                              disabled: sendDisabled(inv.status) || rowDisabled,
+                            },
+                            {
+                              id: "pdf",
+                              label: "تحميل PDF",
+                              icon: busyDl ? (
+                                <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                              ) : (
+                                <FileDown className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
+                              ),
+                              onClick: () => void requestDownloadPdf(inv),
+                              disabled: rowDisabled,
+                            },
+                            {
+                              id: "archive",
+                              label: "أرشيف",
+                              icon: busyArch ? (
+                                <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                              ) : (
+                                <Archive className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
+                              ),
+                              onClick: () => void handleArchive(inv),
+                              disabled: archived || paid || rowDisabled,
+                            },
+                            {
+                              id: "delete",
+                              label: "حذف (مسودة فقط)",
+                              icon: busyDel ? (
+                                <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                              ) : (
+                                <Trash2 className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
+                              ),
+                              onClick: () => void handleDeleteInvoice(inv),
+                              disabled: inv.status !== InvoiceStatus.DRAFT || rowDisabled,
+                              danger: true,
+                            },
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -1037,11 +1374,18 @@ export function InvoicesPageClient({
                   >
                     <div className="flex shrink-0 items-center justify-between border-b border-gray-200 bg-gradient-to-l from-white to-gray-50/90 px-5 py-4">
                       <h2 id="add-invoice-title" className="text-lg font-bold text-brand-dark">
-                        إضافة فاتورة
+                        {editingInvoiceId && editingInvoiceNumber
+                          ? `تعديل فاتورة ${editingInvoiceNumber}`
+                          : "إضافة فاتورة"}
                       </h2>
                       <button
                         type="button"
-                        onClick={() => setAddOpen(false)}
+                        onClick={() => {
+                          setAddSaveConfirmOpen(false);
+                          setEditingInvoiceId(null);
+                          setEditingInvoiceNumber(null);
+                          setAddOpen(false);
+                        }}
                         className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100"
                         aria-label="إغلاق"
                       >
@@ -1141,7 +1485,6 @@ export function InvoicesPageClient({
                               onChange={(e) => {
                                 const v = e.target.value;
                                 if (v === "__add__") {
-                                  setQuickAddError("");
                                   setQuickAddName("");
                                   setQuickAddContact("");
                                   setQuickAddOpen(true);
@@ -1201,7 +1544,6 @@ export function InvoicesPageClient({
                                   />
                                 </div>
                               </div>
-                              {quickAddError ? <p className="mt-2 text-sm text-red-600">{quickAddError}</p> : null}
                               <div className="mt-3 flex flex-wrap items-center gap-2">
                                 <button
                                   type="button"
@@ -1219,6 +1561,28 @@ export function InvoicesPageClient({
                                   إلغاء
                                 </button>
                               </div>
+                            </div>
+                          ) : null}
+                          {warehouses.length > 0 ? (
+                            <div className="sm:col-span-2">
+                              <label className="mb-1 block text-sm font-medium text-gray-700">
+                                المستودع (اختياري)
+                              </label>
+                              <p className="mb-2 text-xs text-gray-500">
+                                لربط الفاتورة بموقع تخزين؛ يُعرض ضمن صفحة المستودعات ولاحقاً في خيارات الشحن.
+                              </p>
+                              <select
+                                value={addStoreId}
+                                onChange={(e) => setAddStoreId(e.target.value)}
+                                className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                              >
+                                <option value="">— بدون —</option>
+                                {warehouses.map((w) => (
+                                  <option key={w.id} value={w.id}>
+                                    {w.name} ({w.country} — {w.city})
+                                  </option>
+                                ))}
+                              </select>
                             </div>
                           ) : null}
                           <div>
@@ -1446,15 +1810,15 @@ export function InvoicesPageClient({
                           </p>
                         </div>
 
-                        <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-inner">
+                        <div className="w-full min-w-0 max-w-full overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-inner">
                           <table
                             lang="en"
-                            className={`w-full border-collapse text-sm ${isInternational ? "min-w-[56rem]" : "min-w-[44rem]"}`}
+                            className="w-full min-w-0 table-fixed border-collapse text-sm [&_th]:break-words [&_td]:break-words"
                           >
                             <thead>
                               <tr className="border-b border-gray-200 bg-gray-50 text-xs font-semibold text-gray-700">
                                 <th className="w-10 whitespace-nowrap px-2 py-2.5 text-center">#</th>
-                                <th className="min-w-[10rem] px-2 py-2.5 text-right">الوصف</th>
+                                <th className="min-w-0 px-2 py-2.5 text-right break-words">الوصف</th>
                       {isInternational ? (
                                   <>
                           <th className="w-40 whitespace-nowrap px-2 py-2.5 text-center">HS Code</th>
@@ -1477,12 +1841,17 @@ export function InvoicesPageClient({
                                   <td className="px-2 py-1.5">
                                     <input
                                       value={line.description}
+                                      data-line-item-nav="description"
+                                      data-line-item-row={idx}
                                       onChange={(e) => {
                                         const v = e.target.value;
                                         setLines((prev) =>
                                           prev.map((x) => (x.key === line.key ? { ...x, description: v } : x)),
                                         );
                                       }}
+                                      onKeyDown={(e) =>
+                                        onLineItemEnterKeyNavigate(e, idx, "description", lines.length, isInternational)
+                                      }
                                       className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
                                       placeholder="وصف البند"
                                     />
@@ -1492,12 +1861,17 @@ export function InvoicesPageClient({
                                       <td className="px-2 py-1.5">
                                         <input
                                           value={line.hsCode}
+                                          data-line-item-nav="hsCode"
+                                          data-line-item-row={idx}
                                           onChange={(e) => {
                                             const v = e.target.value;
                                             setLines((prev) =>
                                               prev.map((x) => (x.key === line.key ? { ...x, hsCode: v } : x)),
                                             );
                                           }}
+                                          onKeyDown={(e) =>
+                                            onLineItemEnterKeyNavigate(e, idx, "hsCode", lines.length, isInternational)
+                                          }
                                           className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
                                           placeholder="8544.42"
                                           dir="ltr"
@@ -1506,12 +1880,17 @@ export function InvoicesPageClient({
                                       <td className="px-2 py-1.5">
                                         <input
                                           value={line.origin}
+                                          data-line-item-nav="origin"
+                                          data-line-item-row={idx}
                                           onChange={(e) => {
                                             const v = e.target.value;
                                             setLines((prev) =>
                                               prev.map((x) => (x.key === line.key ? { ...x, origin: v } : x)),
                                             );
                                           }}
+                                          onKeyDown={(e) =>
+                                            onLineItemEnterKeyNavigate(e, idx, "origin", lines.length, isInternational)
+                                          }
                                 className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
                                           placeholder="الصين…"
                                         />
@@ -1525,12 +1904,17 @@ export function InvoicesPageClient({
                                       min={0}
                                       step="any"
                                       value={line.unitPrice}
+                                      data-line-item-nav="unitPrice"
+                                      data-line-item-row={idx}
                                       onChange={(e) => {
                                         const v = e.target.value;
                                         setLines((prev) =>
                                           prev.map((x) => (x.key === line.key ? { ...x, unitPrice: v } : x)),
                                         );
                                       }}
+                                      onKeyDown={(e) =>
+                                        onLineItemEnterKeyNavigate(e, idx, "unitPrice", lines.length, isInternational)
+                                      }
                                       className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
                                       dir="ltr"
                                     />
@@ -1542,12 +1926,17 @@ export function InvoicesPageClient({
                                       min={0}
                                       step="any"
                                       value={line.quantity}
+                                      data-line-item-nav="quantity"
+                                      data-line-item-row={idx}
                                       onChange={(e) => {
                                         const v = e.target.value;
                                         setLines((prev) =>
                                           prev.map((x) => (x.key === line.key ? { ...x, quantity: v } : x)),
                                         );
                                       }}
+                                      onKeyDown={(e) =>
+                                        onLineItemEnterKeyNavigate(e, idx, "quantity", lines.length, isInternational)
+                                      }
                                       className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
                                       dir="ltr"
                                     />
@@ -1649,13 +2038,17 @@ export function InvoicesPageClient({
                           + إضافة بند
                         </button>
 
-                        {addError ? <p className="text-center text-sm text-red-600">{addError}</p> : null}
                       </div>
 
                       <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-gray-200 bg-white px-5 py-4">
                         <button
                           type="button"
-                          onClick={() => setAddOpen(false)}
+                          onClick={() => {
+                            setAddSaveConfirmOpen(false);
+                            setEditingInvoiceId(null);
+                            setEditingInvoiceNumber(null);
+                            setAddOpen(false);
+                          }}
                           className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
                         >
                           إلغاء
@@ -1665,10 +2058,44 @@ export function InvoicesPageClient({
                           disabled={addSaving}
                           className="rounded-lg bg-brand-light px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
                         >
-                          {addSaving ? "جاري الحفظ…" : "حفظ"}
+                          {addSaving ? "جاري الحفظ…" : editingInvoiceId ? "حفظ التعديلات" : "حفظ"}
                         </button>
                       </div>
                     </form>
+                    {addSaveConfirmOpen ? (
+                      <div
+                        className="absolute inset-0 z-[300] flex items-center justify-center rounded-2xl bg-slate-900/55 px-4 py-6"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="invoice-save-confirm-title"
+                      >
+                        <div
+                          className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-xl"
+                          onMouseDown={(e) => e.stopPropagation()}
+                        >
+                          <h3 id="invoice-save-confirm-title" className="text-lg font-semibold text-brand-dark">
+                            تأكيد الحفظ
+                          </h3>
+                          <p className="mt-3 text-sm text-gray-700">هل أنت متأكد من بيانات الفاتورة؟</p>
+                          <div className="mt-6 flex flex-wrap justify-end gap-2">
+                            <button
+                              type="button"
+                              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                              onClick={() => setAddSaveConfirmOpen(false)}
+                            >
+                              إلغاء
+                            </button>
+                            <button
+                              type="button"
+                              className="rounded-lg bg-brand-light px-4 py-2 text-sm font-semibold text-white hover:bg-brand-accent"
+                              onClick={() => void executeAddInvoiceSave()}
+                            >
+                              تأكيد الحفظ
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -1878,7 +2305,6 @@ export function InvoicesPageClient({
                             ) : null}
                           </span>
                         </label>
-                        {editError ? <p className="text-sm text-red-600">{editError}</p> : null}
                       </div>
                       <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-gray-200 px-6 py-5">
                         <button
@@ -1904,6 +2330,159 @@ export function InvoicesPageClient({
             portalTarget,
           )
         : null}
+
+      {attachmentsInvoice && attachmentPortalTarget
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[2147483646] flex items-center justify-center p-4"
+              style={{ zIndex: 2147483646 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="invoice-attachments-title"
+            >
+              <button
+                type="button"
+                className="absolute inset-0 bg-black/45"
+                aria-label="إغلاق"
+                onClick={closeAttachmentsModal}
+              />
+              <div className="relative z-10 max-h-[min(90vh,40rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-gray-200 bg-white p-6 shadow-xl">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 id="invoice-attachments-title" className="text-lg font-semibold text-brand-dark">
+                      مستندات مرافقة
+                    </h3>
+                    <p className="mt-1 font-mono text-sm text-gray-600" dir="ltr" lang="en">
+                      {attachmentsInvoice.invoiceNumber}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeAttachmentsModal}
+                    className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                    aria-label="إغلاق"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+                <p className="mt-4 text-xs leading-relaxed text-gray-600">
+                  صور أو PDF بسيطة مرافقة للفاتورة. الحد:{" "}
+                  <strong>{Math.round(INVOICE_ATTACHMENT_MAX_BYTES / (1024 * 1024))} ميجابايت</strong> لكل ملف،
+                  وإجمالي{" "}
+                  <strong>{INVOICE_ATTACHMENT_MAX_PER_INVOICE}</strong> ملفات كحد أقصى. التخزين حالياً على
+                  الخادم؛ يمكن لاحقاً ربط تخزين S3 دون تغيير واجهة الاستخدام.
+                </p>
+                <input
+                  ref={attachmentFileInputRef}
+                  type="file"
+                  multiple
+                  accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  tabIndex={-1}
+                  onChange={(e) => void uploadAttachmentFiles(e.target.files)}
+                />
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => attachmentFileInputRef.current?.click()}
+                    disabled={
+                      attachmentsBusy ||
+                      attachmentsLoading ||
+                      attachmentRows.length >= INVOICE_ATTACHMENT_MAX_PER_INVOICE
+                    }
+                    className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-50"
+                  >
+                    {attachmentsBusy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                    ) : (
+                      <Paperclip className="h-4 w-4" aria-hidden />
+                    )}
+                    إضافة ملفات
+                  </button>
+                  <span className="self-center text-xs text-gray-500">
+                    {attachmentRows.length} / {INVOICE_ATTACHMENT_MAX_PER_INVOICE}
+                  </span>
+                </div>
+                <div className="mt-5">
+                  {attachmentsLoading ? (
+                    <div className="flex justify-center py-10">
+                      <Loader2 className="h-8 w-8 animate-spin text-brand-light" aria-hidden />
+                    </div>
+                  ) : attachmentRows.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-8 text-center text-sm text-gray-600">
+                      لا توجد مرفقات بعد.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200">
+                      {attachmentRows.map((a) => (
+                        <li
+                          key={a.id}
+                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-medium text-gray-900" title={a.originalName}>
+                              {a.originalName}
+                            </p>
+                            <p className="text-[11px] text-gray-500">
+                              {formatAttachmentSize(a.sizeBytes)} ·{" "}
+                              {formatDate(typeof a.createdAt === "string" ? new Date(a.createdAt) : a.createdAt)}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <a
+                              href={`/api/invoices/${attachmentsInvoice.id}/attachments/${a.id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs font-medium text-brand-light hover:underline"
+                            >
+                              عرض
+                            </a>
+                            <a
+                              href={`/api/invoices/${attachmentsInvoice.id}/attachments/${a.id}?download=1`}
+                              className="text-xs font-medium text-gray-600 hover:underline"
+                              download
+                            >
+                              تنزيل
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteInvoiceAttachment(a.id)}
+                              disabled={attachmentsBusy}
+                              className="rounded p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                              title="حذف"
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden />
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </div>,
+            attachmentPortalTarget,
+          )
+        : null}
+
+      {lockDialog ? (
+        <ConfirmLockActionDialog
+          open
+          kind={lockDialog.kind}
+          documentLabel="الفاتورة"
+          busy={Boolean(rowBusy && rowBusy.id === lockDialog.inv.id)}
+          onCancel={() => setLockDialog(null)}
+          onEdit={() => {
+            const inv = lockDialog.inv;
+            setLockDialog(null);
+            openInvoiceFullEdit(inv);
+          }}
+          onConfirm={() => {
+            if (lockDialog.kind === "send") void confirmLockSend();
+            else void confirmLockPdfAndIssue();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

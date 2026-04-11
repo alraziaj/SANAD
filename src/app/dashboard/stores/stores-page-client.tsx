@@ -3,16 +3,21 @@
 import {
   createStore,
   deleteStore,
+  getInvoicesForStore,
   getStores,
   updateStore,
 } from "@/backend/actions/store-actions";
 import type { Store } from "@/generated/prisma/browser";
+import { InvoiceStatus } from "@/generated/prisma/enums";
+import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
-import { Loader2, MapPin, Pencil, Plus, Trash2, Warehouse, X } from "lucide-react";
+import { formatDate, formatDecimal } from "@/frontend/format";
+import { FileText, Loader2, MapPin, Pencil, Plus, Trash2, Warehouse, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
 type FormDraft = {
+  name: string;
   country: string;
   city: string;
   googleMapsUrl: string;
@@ -20,11 +25,12 @@ type FormDraft = {
 };
 
 function emptyDraft(): FormDraft {
-  return { country: "", city: "", googleMapsUrl: "", notes: "" };
+  return { name: "", country: "", city: "", googleMapsUrl: "", notes: "" };
 }
 
 function draftFromStore(s: Store): FormDraft {
   return {
+    name: s.name,
     country: s.country,
     city: s.city,
     googleMapsUrl: s.googleMapsUrl,
@@ -32,15 +38,40 @@ function draftFromStore(s: Store): FormDraft {
   };
 }
 
+type StoreWithCount = Store & {
+  _count: { invoices: number };
+};
+
 type Props = {
-  initialStores: Store[];
+  initialStores: StoreWithCount[];
   operatingCountries: string[];
 };
+
+function invoiceStatusLabelAr(s: InvoiceStatus): string {
+  switch (s) {
+    case InvoiceStatus.PAID:
+      return "مدفوعة";
+    case InvoiceStatus.CANCELLED:
+      return "ملغاة";
+    case InvoiceStatus.OVERDUE:
+      return "متأخرة";
+    case InvoiceStatus.DRAFT:
+      return "مسودة";
+    case InvoiceStatus.SENT:
+      return "مرسلة";
+    case InvoiceStatus.VIEWED:
+      return "تمت المشاهدة";
+    case InvoiceStatus.PARTIALLY_PAID:
+      return "مدفوعة جزئياً";
+    default:
+      return s;
+  }
+}
 
 export function StoresPageClient({ initialStores, operatingCountries }: Props) {
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
-  const [stores, setStores] = useState(initialStores);
+  const [stores, setStores] = useState<StoreWithCount[]>(initialStores);
   const [countryFilter, setCountryFilter] = useState<string>("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -48,6 +79,20 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [rowBusy, setRowBusy] = useState<string | null>(null);
+  const [invoicesModal, setInvoicesModal] = useState<null | {
+    title: string;
+    loading: boolean;
+    rows: Array<{
+      id: string;
+      invoiceNumber: string;
+      issueDate: Date;
+      status: InvoiceStatus;
+      total: number;
+      currency: string;
+      amountPaid: number;
+      client: { name: string; company: string | null };
+    }>;
+  }>(null);
 
   const actionIcon = "h-5 w-5 shrink-0";
 
@@ -70,7 +115,18 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
 
   async function refreshList() {
     const r = await getStores();
-    if (r.success) setStores(r.data);
+    if (r.success) setStores(r.data as StoreWithCount[]);
+  }
+
+  async function openStoreInvoices(s: StoreWithCount) {
+    setInvoicesModal({ title: s.name, loading: true, rows: [] });
+    const r = await getInvoicesForStore(s.id);
+    if (!r.success) {
+      alert(r.error);
+      setInvoicesModal(null);
+      return;
+    }
+    setInvoicesModal({ title: s.name, loading: false, rows: r.data.invoices });
   }
 
   const filteredStores = useMemo(() => {
@@ -79,14 +135,15 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
     return stores.filter((s) => s.country.trim() === c);
   }, [countryFilter, stores]);
 
+  /** فلتر الجدول: الدول المعتمدة + أي دولة ظهرت في سجلات قديمة */
   const availableCountries = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(operatingCountries);
     for (const s of stores) {
       const co = (s.country ?? "").trim();
       if (co) set.add(co);
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b, "ar"));
-  }, [stores]);
+  }, [stores, operatingCountries]);
 
   function openCreate() {
     setEditingId(null);
@@ -95,7 +152,7 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
     setModalOpen(true);
   }
 
-  function openEdit(s: Store) {
+  function openEdit(s: StoreWithCount) {
     setEditingId(s.id);
     setDraft(draftFromStore(s));
     setFormError("");
@@ -115,6 +172,10 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
       setFormError("أضف دولاً معتمدة من الإعدادات قبل إضافة مستودع.");
       return;
     }
+    if (!draft.name.trim()) {
+      setFormError("أدخل اسم المستودع.");
+      return;
+    }
     if (!draft.country.trim()) {
       setFormError("اختر الدولة.");
       return;
@@ -129,6 +190,7 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
     }
 
     const payload = {
+      name: draft.name.trim(),
       country: draft.country.trim(),
       city: draft.city.trim(),
       googleMapsUrl: draft.googleMapsUrl.trim(),
@@ -157,8 +219,8 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
     }
   }
 
-  async function handleDelete(s: Store) {
-    if (!window.confirm(`حذف المستودع في «${s.city}»؟ لا يمكن التراجع.`)) return;
+  async function handleDelete(s: StoreWithCount) {
+    if (!window.confirm(`حذف المستودع «${s.name}» (${s.city})؟ لا يمكن التراجع.`)) return;
     setRowBusy(s.id);
     try {
       const r = await deleteStore(s.id);
@@ -214,10 +276,11 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
       ) : null}
 
       {/* Desktop: table */}
-      <div className="mt-6 hidden overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm md:block">
-        <table className="w-max min-w-[52rem] divide-y divide-gray-200 text-sm">
+      <div className="mt-6 hidden w-full min-w-0 overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-sm md:block">
+        <table className="w-full min-w-0 table-fixed divide-y divide-gray-200 text-sm [&_th]:break-words [&_td]:break-words">
           <thead className="bg-gray-50">
             <tr>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">اسم المستودع</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">الدولة</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">المدينة</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">خرائط Google</th>
@@ -228,7 +291,7 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
           <tbody className="divide-y divide-gray-100">
             {filteredStores.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-10 text-center text-gray-500">
+                <td colSpan={6} className="px-4 py-10 text-center text-gray-500">
                   لا توجد مستودعات بعد. اضغط «إضافة مستودع» للبدء.
                 </td>
               </tr>
@@ -237,6 +300,13 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
                 const busy = rowBusy === s.id;
                 return (
                   <tr key={s.id} className="hover:bg-gray-50/80">
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-gray-900">{s.name}</div>
+                      <div className="mt-0.5 text-[11px] text-gray-500">
+                        فواتير مرتبطة:{" "}
+                        <span className="tabular-nums font-medium text-gray-700">{s._count.invoices}</span>
+                      </div>
+                    </td>
                     <td className="px-4 py-3 text-gray-900">{s.country}</td>
                     <td className="px-4 py-3 font-medium text-gray-900">{s.city}</td>
                     <td className="px-4 py-3">
@@ -262,31 +332,45 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex flex-wrap items-center justify-start gap-2.5">
-                        <button
-                          type="button"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 shadow-sm ring-1 ring-emerald-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-emerald-200 hover:text-emerald-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400"
-                          title="تعديل"
-                          aria-label="تعديل"
-                          disabled={busy}
-                          onClick={() => openEdit(s)}
-                        >
-                          <Pencil className={actionIcon} strokeWidth={2.25} aria-hidden />
-                        </button>
-                        <button
-                          type="button"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-800 shadow-sm ring-1 ring-red-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-red-200 hover:text-red-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400"
-                          title="حذف"
-                          aria-label="حذف"
-                          disabled={busy}
-                          onClick={() => void handleDelete(s)}
-                        >
-                          {busy ? (
-                            <Loader2 className={`${actionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
-                          ) : (
-                            <Trash2 className={actionIcon} strokeWidth={2.25} aria-hidden />
-                          )}
-                        </button>
+                      <div className="flex justify-start">
+                        <DashboardActionsMenu
+                          items={[
+                            {
+                              id: "invoices",
+                              label: "فواتير المستودع",
+                              icon: <FileText className={actionIcon} strokeWidth={2.25} aria-hidden />,
+                              onClick: () => void openStoreInvoices(s),
+                              disabled: busy,
+                            },
+                            {
+                              id: "map",
+                              label: "فتح الخريطة",
+                              icon: <MapPin className={actionIcon} strokeWidth={2.25} aria-hidden />,
+                              onClick: () => {
+                                window.open(s.googleMapsUrl, "_blank", "noopener,noreferrer");
+                              },
+                            },
+                            {
+                              id: "edit",
+                              label: "تعديل",
+                              icon: <Pencil className={actionIcon} strokeWidth={2.25} aria-hidden />,
+                              onClick: () => openEdit(s),
+                              disabled: busy,
+                            },
+                            {
+                              id: "delete",
+                              label: "حذف",
+                              icon: busy ? (
+                                <Loader2 className={`${actionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                              ) : (
+                                <Trash2 className={actionIcon} strokeWidth={2.25} aria-hidden />
+                              ),
+                              onClick: () => void handleDelete(s),
+                              disabled: busy,
+                              danger: true,
+                            },
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -327,23 +411,17 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
               const busy = rowBusy === s.id;
               return (
                 <article key={s.id} className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-xs text-gray-500">الدولة</p>
-                          <p className="truncate text-base font-bold text-brand-dark">{s.country}</p>
-                          <p className="mt-1 text-xs text-gray-500">المدينة</p>
-                          <p className="truncate text-sm font-semibold text-gray-900">{s.city}</p>
-                        </div>
-                        <a
-                          href={s.googleMapsUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-800 shadow-sm ring-1 ring-sky-200/90"
-                          title="فتح الخريطة"
-                          aria-label="فتح الخريطة"
-                        >
-                          <MapPin className="h-5 w-5" aria-hidden />
-                        </a>
+                      <div className="min-w-0">
+                        <p className="text-xs text-gray-500">اسم المستودع</p>
+                        <p className="truncate text-base font-bold text-brand-dark">{s.name}</p>
+                        <p className="mt-1 text-[11px] text-gray-500">
+                          فواتير مرتبطة:{" "}
+                          <span className="font-semibold tabular-nums text-gray-800">{s._count.invoices}</span>
+                        </p>
+                        <p className="mt-2 text-xs text-gray-500">الدولة</p>
+                        <p className="truncate text-sm font-semibold text-gray-900">{s.country}</p>
+                        <p className="mt-1 text-xs text-gray-500">المدينة</p>
+                        <p className="truncate text-sm font-semibold text-gray-900">{s.city}</p>
                       </div>
 
                       <div className="mt-3 rounded-xl bg-gray-50 px-3 py-2">
@@ -351,31 +429,45 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
                         <p className="mt-0.5 line-clamp-3 text-sm text-gray-900">{s.notes?.trim() ? s.notes : "—"}</p>
                       </div>
 
-                      <div className="mt-3 flex flex-wrap items-center justify-start gap-2.5">
-                        <button
-                          type="button"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 shadow-sm ring-1 ring-emerald-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400"
-                          title="تعديل"
-                          aria-label="تعديل"
-                          disabled={busy}
-                          onClick={() => openEdit(s)}
-                        >
-                          <Pencil className={actionIcon} strokeWidth={2.25} aria-hidden />
-                        </button>
-                        <button
-                          type="button"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-800 shadow-sm ring-1 ring-red-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400"
-                          title="حذف"
-                          aria-label="حذف"
-                          disabled={busy}
-                          onClick={() => void handleDelete(s)}
-                        >
-                          {busy ? (
-                            <Loader2 className={`${actionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
-                          ) : (
-                            <Trash2 className={actionIcon} strokeWidth={2.25} aria-hidden />
-                          )}
-                        </button>
+                      <div className="mt-3 flex justify-start">
+                        <DashboardActionsMenu
+                          items={[
+                            {
+                              id: "invoices",
+                              label: "فواتير المستودع",
+                              icon: <FileText className={actionIcon} strokeWidth={2.25} aria-hidden />,
+                              onClick: () => void openStoreInvoices(s),
+                              disabled: busy,
+                            },
+                            {
+                              id: "map",
+                              label: "فتح الخريطة",
+                              icon: <MapPin className={actionIcon} strokeWidth={2.25} aria-hidden />,
+                              onClick: () => {
+                                window.open(s.googleMapsUrl, "_blank", "noopener,noreferrer");
+                              },
+                            },
+                            {
+                              id: "edit",
+                              label: "تعديل",
+                              icon: <Pencil className={actionIcon} strokeWidth={2.25} aria-hidden />,
+                              onClick: () => openEdit(s),
+                              disabled: busy,
+                            },
+                            {
+                              id: "delete",
+                              label: "حذف",
+                              icon: busy ? (
+                                <Loader2 className={`${actionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                              ) : (
+                                <Trash2 className={actionIcon} strokeWidth={2.25} aria-hidden />
+                              ),
+                              onClick: () => void handleDelete(s),
+                              disabled: busy,
+                              danger: true,
+                            },
+                          ]}
+                        />
                       </div>
                 </article>
               );
@@ -431,8 +523,21 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
                       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 py-5 [scrollbar-gutter:stable]">
                         <div>
                           <label className="mb-1 block text-sm font-medium text-gray-700">
+                            اسم المستودع <span className="text-red-500">*</span>
+                          </label>
+                          <input
+                            value={draft.name}
+                            onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            placeholder="مثال: مستودع الرياض الرئيسي"
+                            maxLength={120}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-sm font-medium text-gray-700">
                             الدولة <span className="text-red-500">*</span>
                           </label>
+                          <p className="mb-1.5 text-xs text-gray-500">من الدول المعتمدة في الإعدادات فقط.</p>
                           <select
                             value={draft.country}
                             onChange={(e) => setDraft((d) => ({ ...d, country: e.target.value }))}
@@ -440,7 +545,7 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
                             disabled={operatingCountries.length === 0}
                           >
                             <option value="">— اختر الدولة —</option>
-            {availableCountries.map((c) => (
+                            {operatingCountries.map((c) => (
                               <option key={c} value={c}>
                                 {c}
                               </option>
@@ -503,6 +608,99 @@ export function StoresPageClient({ initialStores, operatingCountries }: Props) {
                         </button>
                       </div>
                     </form>
+                  </div>
+                </div>
+              </div>
+            </div>,
+            portalTarget,
+          )
+        : null}
+
+      {invoicesModal && portalTarget
+        ? createPortal(
+            <div
+              className="fixed inset-0"
+              style={{ zIndex: 2147483647 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="store-invoices-title"
+              dir="rtl"
+              lang="ar"
+            >
+              <div
+                className="fixed inset-0 z-0"
+                style={{
+                  backgroundColor: "rgba(15, 23, 42, 0.58)",
+                  backdropFilter: "blur(8px)",
+                }}
+                aria-hidden
+                onClick={() => setInvoicesModal(null)}
+              />
+              <div className="fixed inset-0 z-10 flex items-center justify-center overflow-y-auto p-4">
+                <div
+                  className="relative w-full max-w-3xl overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl"
+                  onMouseDown={(e) => e.stopPropagation()}
+                >
+                  <div className="flex shrink-0 items-center justify-between border-b border-gray-200 bg-gradient-to-l from-white to-gray-50/90 px-5 py-4">
+                    <div>
+                      <h2 id="store-invoices-title" className="text-lg font-bold text-brand-dark">
+                        فواتير المستودع
+                      </h2>
+                      <p className="mt-0.5 text-sm text-gray-600">{invoicesModal.title}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setInvoicesModal(null)}
+                      className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                      aria-label="إغلاق"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  </div>
+                  <div className="max-h-[min(70dvh,calc(100dvh-8rem))] overflow-auto px-4 py-4">
+                    {invoicesModal.loading ? (
+                      <div className="flex justify-center py-12">
+                        <Loader2 className="size-8 animate-spin text-brand-light" aria-hidden />
+                      </div>
+                    ) : invoicesModal.rows.length === 0 ? (
+                      <p className="py-8 text-center text-sm text-gray-600">
+                        لا توجد فواتير مرتبطة بهذا المستودع. اربط الفاتورة من نموذج إضافة / تعديل الفاتورة (حقل «المستودع»).
+                      </p>
+                    ) : (
+                      <div className="overflow-x-auto rounded-lg border border-gray-200">
+                        <table className="w-full min-w-[640px] text-sm">
+                          <thead className="bg-gray-50">
+                            <tr>
+                              <th className="px-3 py-2 text-start font-semibold text-gray-700">رقم الفاتورة</th>
+                              <th className="px-3 py-2 text-start font-semibold text-gray-700">التاريخ</th>
+                              <th className="px-3 py-2 text-start font-semibold text-gray-700">العميل</th>
+                              <th className="px-3 py-2 text-start font-semibold text-gray-700">الحالة</th>
+                              <th className="px-3 py-2 text-start font-semibold text-gray-700">الإجمالي</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100">
+                            {invoicesModal.rows.map((inv) => (
+                              <tr key={inv.id} className="hover:bg-gray-50/80">
+                                <td className="px-3 py-2 font-mono font-medium text-gray-900" dir="ltr" lang="en">
+                                  {inv.invoiceNumber}
+                                </td>
+                                <td className="px-3 py-2 text-gray-800">{formatDate(inv.issueDate)}</td>
+                                <td className="px-3 py-2 text-gray-800">
+                                  {inv.client.name}
+                                  {inv.client.company?.trim() ? (
+                                    <span className="text-gray-500"> — {inv.client.company}</span>
+                                  ) : null}
+                                </td>
+                                <td className="px-3 py-2 text-gray-800">{invoiceStatusLabelAr(inv.status)}</td>
+                                <td className="px-3 py-2 tabular-nums text-gray-900" dir="ltr" lang="en">
+                                  {formatDecimal(inv.total, 2)} {inv.currency}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

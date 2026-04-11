@@ -38,6 +38,9 @@ Thumbs.db
 # Claude Code
 CLAUDE.md
 
+# Local invoice attachments (until S3)
+uploads/
+
 # TypeScript
 tsconfig.tsbuildinfo
 

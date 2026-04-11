@@ -18,17 +18,25 @@ function parseOptionalPieces(v: unknown): number | undefined {
 /**
  * متوافق مع Zod 4: بدون `z.preprocess` على حقول اختيارية (كان يسبب فشل التحقق مع القيم الفارغة).
  */
+function parseOptionalPickupDate(v: unknown): Date | undefined {
+  if (v === undefined || v === null || v === "") return undefined;
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? undefined : v;
+  const d = new Date(typeof v === "string" || typeof v === "number" ? v : String(v));
+  return Number.isNaN(d.getTime()) ? undefined : d;
+}
+
 export const websiteOrderRequestSchema = z
   .object({
     fullName: z.string().trim().min(1, "الاسم مطلوب").max(200),
     whatsapp: z.string().trim().min(1, "رقم الواتساب مطلوب").max(80),
     email: z.string().trim().max(200).optional().default(""),
-    clientKind: z.nativeEnum(ClientType),
+    /** عند التخطي يُستخدم INDIVIDUAL افتراضياً */
+    clientKind: z.nativeEnum(ClientType).default(ClientType.INDIVIDUAL),
     cargoDescription: z.string().trim().min(1, "صف الشحنة").max(4000),
     weightKg: z.any().optional(),
     pieceCount: z.any().optional(),
     totalVolume: z.string().trim().max(500).optional(),
-    pickupDate: z.coerce.date(),
+    pickupDate: z.any().optional(),
     fromCountry: z.string().trim().min(1, "اختر دولة الاستلام").max(200),
     fromCity: z.string().trim().min(1, "أدخل مدينة الاستلام").max(200),
     toCountry: z.string().trim().min(1, "اختر دولة التسليم").max(200),
@@ -49,7 +57,7 @@ export const websiteOrderRequestSchema = z
     weightKg: parseOptionalWeight(data.weightKg),
     pieceCount: parseOptionalPieces(data.pieceCount),
     totalVolume: data.totalVolume?.trim() ? data.totalVolume.trim() : undefined,
-    pickupDate: data.pickupDate,
+    pickupDate: parseOptionalPickupDate(data.pickupDate),
     fromCountry: data.fromCountry,
     fromCity: data.fromCity,
     toCountry: data.toCountry,

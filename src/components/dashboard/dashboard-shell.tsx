@@ -172,7 +172,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
       <main
-        className={`min-h-screen flex-1 transition-[padding] duration-200 md:ps-60 ${
+        className={`min-h-screen min-w-0 flex-1 transition-[padding] duration-200 md:ps-[calc(15rem+0.75rem)] ${
           fullscreenModalOpen ? "p-0 md:ps-0" : "p-3 sm:p-6 md:p-8"
         }`}
       >
@@ -202,7 +202,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           </div>
         ) : null}
         <div
-          className={`mx-auto text-gray-900 transition-[max-width] duration-200 ${fullscreenModalOpen ? "max-w-none" : "max-w-6xl"}`}
+          className={`mx-auto min-w-0 max-w-full text-gray-900 transition-[max-width] duration-200 ${fullscreenModalOpen ? "max-w-none" : "max-w-6xl"}`}
         >
           {children}
         </div>

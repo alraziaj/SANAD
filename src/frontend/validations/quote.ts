@@ -30,11 +30,6 @@ export const quoteSchema = z.object({
 }).superRefine((data, ctx) => {
   const fc = (data.fromCountry ?? "").trim();
   const tc = (data.toCountry ?? "").trim();
-  const anyRouteProvided =
-    fc.length > 0 ||
-    tc.length > 0 ||
-    (data.fromCity ?? "").trim().length > 0 ||
-    (data.toCity ?? "").trim().length > 0;
 
   if (data.isInternational) {
     if (!fc) ctx.addIssue({ code: "custom", path: ["fromCountry"], message: "من: الدولة مطلوبة" });
@@ -55,10 +50,6 @@ export const quoteSchema = z.object({
         ctx.addIssue({ code: "custom", path: ["items", i, "origin"], message: "أصل البضاعة مطلوب" });
       }
     }
-  } else if (anyRouteProvided) {
-    // محلي مع مسار اختياري: إن بدأ المستخدم إدخال المسار نطلب الدول على الأقل.
-    if (!fc) ctx.addIssue({ code: "custom", path: ["fromCountry"], message: "من: الدولة مطلوبة" });
-    if (!tc) ctx.addIssue({ code: "custom", path: ["toCountry"], message: "إلى: الدولة مطلوبة" });
   }
 });
 

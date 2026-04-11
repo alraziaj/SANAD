@@ -22,6 +22,18 @@ export function formatDate(date: Date | string): string {
   });
 }
 
+/** تاريخ + وقت (للملاحظات والسجلات). */
+export function formatDateTime(date: Date | string): string {
+  return new Date(date).toLocaleString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
 /** Western digits 0-9 only (avoids Arabic-Indic numerals under `ar` UI locale). */
 export function formatNumber(n: number): string {
   return new Intl.NumberFormat("en-US").format(n);

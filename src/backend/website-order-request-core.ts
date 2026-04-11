@@ -18,7 +18,7 @@ function websiteOrderRequestDb(client: PrismaClient) {
 /** منطق مشترك: تحقق + إنشاء سجل (إجراء خادم أو API عام). */
 export async function createWebsiteOrderRequestFromPayload(
   data: unknown,
-): Promise<{ success: true } | { success: false; error: string }> {
+): Promise<{ success: true; id: string } | { success: false; error: string }> {
   const parsed = websiteOrderRequestSchema.safeParse(data);
   if (!parsed.success) {
     const msg = parsed.error.issues[0]?.message ?? "بيانات غير صالحة";
@@ -33,7 +33,7 @@ export async function createWebsiteOrderRequestFromPayload(
   }
 
   try {
-    await db.create({
+    const created = (await db.create({
       data: {
         fullName: p.fullName,
         whatsapp: p.whatsapp,
@@ -43,14 +43,15 @@ export async function createWebsiteOrderRequestFromPayload(
         weightKg: p.weightKg ?? null,
         pieceCount: p.pieceCount ?? null,
         totalVolume: p.totalVolume ?? null,
-        pickupDate: p.pickupDate,
+        pickupDate: p.pickupDate ?? null,
+        imageStorageKeys: [],
         fromCountry: p.fromCountry,
         fromCity: p.fromCity,
         toCountry: p.toCountry,
         toCity: p.toCity,
       },
-    });
-    return { success: true as const };
+    })) as { id: string };
+    return { success: true as const, id: created.id };
   } catch (e) {
     console.error("createWebsiteOrderRequestFromPayload", e);
     const code = e && typeof e === "object" && "code" in e ? String((e as { code: string }).code) : "";

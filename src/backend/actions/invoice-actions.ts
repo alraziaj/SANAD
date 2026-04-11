@@ -2,12 +2,28 @@
 
 import { prisma } from "@/backend/prisma";
 import { invoiceSchema } from "@/frontend/validations/invoice";
-import { assignInvoiceTripSchema } from "@/frontend/validations/shipment-trip";
+import {
+  assignInvoiceTripSchema,
+  updateInvoiceLogisticsRouteSchema,
+} from "@/frontend/validations/shipment-trip";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import { requireSession } from "@/backend/auth-utils";
 import { generateNumber } from "./numbering";
-import { InvoiceStatus } from "@/generated/prisma";
+import { InvoiceStatus, ShipmentTripStatus } from "@/generated/prisma";
 import { isSarCurrency } from "@/frontend/sar-zatca-route";
+
+async function resolveInvoiceStoreId(
+  userId: string,
+  raw: string | undefined,
+): Promise<{ ok: true; storeId: string | null } | { ok: false; error: string }> {
+  const id = (raw ?? "").trim();
+  if (!id) return { ok: true, storeId: null };
+  const st = await prisma.store.findFirst({ where: { id, userId } });
+  if (!st) {
+    return { ok: false, error: "المستودع المحدد غير موجود أو لا يخص حسابك." };
+  }
+  return { ok: true, storeId: st.id };
+}
 
 export async function checkOverdueInvoices() {
   const now = new Date();
@@ -62,6 +78,7 @@ export async function getInvoices(params?: {
         items: true,
         installments: { orderBy: { sortOrder: "asc" } },
         convertedFromQuote: { select: { id: true, quoteNumber: true } },
+        _count: { select: { attachments: true } },
       },
       orderBy: { createdAt: "desc" },
       skip,
@@ -132,6 +149,18 @@ export async function assignInvoiceToTrip(data: unknown) {
     };
   }
 
+  if (invoice.tripId) {
+    const currentTrip = await prisma.shipmentTrip.findFirst({
+      where: { id: invoice.tripId, userId: session.user.id },
+    });
+    if (currentTrip?.status === ShipmentTripStatus.ARRIVED) {
+      return {
+        success: false as const,
+        error: "لا يمكن تغيير تعيين الرحلة: الشحنة وصلت ضمن هذه الرحلة.",
+      };
+    }
+  }
+
   if (tripId === null) {
     await prisma.invoice.update({
       where: { id: invoiceId },
@@ -154,9 +183,85 @@ export async function assignInvoiceToTrip(data: unknown) {
     };
   }
 
+  if (trip.status !== ShipmentTripStatus.SCHEDULED && trip.status !== ShipmentTripStatus.POSTPONED) {
+    return {
+      success: false as const,
+      error: "لا يمكن تعيين فاتورة إلا لرحلة مجدولة أو مؤجلة.",
+    };
+  }
+
   await prisma.invoice.update({
     where: { id: invoiceId },
     data: { tripId },
+  });
+
+  return { success: true as const };
+}
+
+/** تحديث مسار الشحن (من/إلى) من لوحة الشحنات — يعمل مع الفواتير المرسلة أيضاً. */
+export async function updateInvoiceLogisticsRoute(data: unknown) {
+  const session = await requireSession();
+
+  const parsed = updateInvoiceLogisticsRouteSchema.safeParse(data);
+  if (!parsed.success) {
+    return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
+  }
+
+  const { invoiceId, fromCountry, fromCity, toCountry, toCity } = parsed.data;
+
+  const invoice = await prisma.invoice.findFirst({
+    where: { id: invoiceId, userId: session.user.id },
+    include: { trip: true },
+  });
+  if (!invoice) {
+    return { success: false as const, error: "الفاتورة غير موجودة." };
+  }
+
+  if (invoice.trip?.status === ShipmentTripStatus.ARRIVED) {
+    return {
+      success: false as const,
+      error:
+        "لا يمكن تعديل المسار بعد وصول الرحلة الحالية. استخدم «إضافة رحلة مواصلة» لوجبة شحن تالية.",
+    };
+  }
+
+  const settings = await prisma.companySettings.findFirst();
+  const allowed = new Set(parseOperatingCountries(settings?.operatingCountries));
+  if (allowed.size > 0 && invoice.isInternational) {
+    const fc = fromCountry.trim();
+    const tc = toCountry.trim();
+    if (!fc || !tc) {
+      return {
+        success: false as const,
+        error: "أدخل من وإلى (الدولة) — القيم من القائمة المعتمدة في الإعدادات.",
+      };
+    }
+    if (!allowed.has(fc) || !allowed.has(tc)) {
+      return {
+        success: false as const,
+        error: "الدولة (من / إلى) يجب أن تكون من القائمة المعتمدة في الإعدادات.",
+      };
+    }
+  }
+
+  const newFc = fromCountry.trim();
+  const newTc = toCountry.trim();
+  let clearTrip = false;
+  if (invoice.tripId && invoice.trip) {
+    if (!tripRouteMatchesInvoice(invoice.trip, { fromCountry: newFc, toCountry: newTc })) {
+      clearTrip = true;
+    }
+  }
+
+  await prisma.invoice.update({
+    where: { id: invoiceId },
+    data: {
+      fromCountry: newFc,
+      fromCity: fromCity.trim(),
+      toCountry: newTc,
+      toCity: toCity.trim(),
+      ...(clearTrip ? { tripId: null } : {}),
+    },
   });
 
   return { success: true as const };
@@ -189,16 +294,18 @@ export async function createInvoice(data: unknown) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  const { items, taxRate: parsedTaxRate, notes: parsedNotes, ...invoiceRest } = parsed.data;
+  const { items, taxRate: parsedTaxRate, notes: parsedNotes, storeId: incomingStoreId, ...invoiceRest } =
+    parsed.data;
+
+  const storeRes = await resolveInvoiceStoreId(session.user.id, incomingStoreId);
+  if (!storeRes.ok) {
+    return { success: false as const, error: storeRes.error };
+  }
 
   const settings = await prisma.companySettings.findFirst();
   const allowed = new Set(parseOperatingCountries(settings?.operatingCountries));
-  const anyRouteProvided =
-    (invoiceRest.fromCountry ?? "").trim().length > 0 ||
-    (invoiceRest.toCountry ?? "").trim().length > 0 ||
-    (invoiceRest.fromCity ?? "").trim().length > 0 ||
-    (invoiceRest.toCity ?? "").trim().length > 0;
-  if (allowed.size > 0 && (invoiceRest.isInternational || anyRouteProvided)) {
+  /** الفواتير المحلية لا تتطلب دولاً؛ التحقق من القائمة المعتمدة للفواتير الدولية فقط. */
+  if (allowed.size > 0 && invoiceRest.isInternational) {
     const fc = (invoiceRest.fromCountry ?? "").trim();
     const tc = (invoiceRest.toCountry ?? "").trim();
     if (!fc || !tc) {
@@ -237,6 +344,7 @@ export async function createInvoice(data: unknown) {
   const invoice = await prisma.invoice.create({
     data: {
       ...invoiceRest,
+      storeId: storeRes.storeId,
       taxRate: taxRateToUse,
       notes: notesToUse,
       ...trimmedRoute,
@@ -266,23 +374,44 @@ export async function createInvoice(data: unknown) {
 }
 
 export async function updateInvoice(id: string, data: unknown) {
-  await requireSession();
+  const session = await requireSession();
+
+  const existingInv = await prisma.invoice.findFirst({
+    where: { id, userId: session.user.id },
+  });
+  if (!existingInv) {
+    return { success: false as const, error: "Invoice not found" };
+  }
+  if (existingInv.status !== InvoiceStatus.DRAFT) {
+    return {
+      success: false as const,
+      error: "يمكن تعديل بنود الفاتورة والحقول الأساسية في حالة المسودة فقط.",
+    };
+  }
 
   const parsed = invoiceSchema.safeParse(data);
   if (!parsed.success) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  const { items, taxRate: parsedTaxRate, notes: parsedNotes, ...invoiceRest } = parsed.data;
+  /** لا نغيّر تاريخ الإصدار من نموذج التعديل — يُحدَّد عند الإرسال. */
+  const {
+    items,
+    taxRate: parsedTaxRate,
+    notes: parsedNotes,
+    issueDate: _omitIssue,
+    storeId: incomingStoreId,
+    ...invoiceRest
+  } = parsed.data;
+
+  const storeRes = await resolveInvoiceStoreId(session.user.id, incomingStoreId);
+  if (!storeRes.ok) {
+    return { success: false as const, error: storeRes.error };
+  }
 
   const settings = await prisma.companySettings.findFirst();
   const allowed = new Set(parseOperatingCountries(settings?.operatingCountries));
-  const anyRouteProvided =
-    (invoiceRest.fromCountry ?? "").trim().length > 0 ||
-    (invoiceRest.toCountry ?? "").trim().length > 0 ||
-    (invoiceRest.fromCity ?? "").trim().length > 0 ||
-    (invoiceRest.toCity ?? "").trim().length > 0;
-  if (allowed.size > 0 && (invoiceRest.isInternational || anyRouteProvided)) {
+  if (allowed.size > 0 && invoiceRest.isInternational) {
     const fc = (invoiceRest.fromCountry ?? "").trim();
     const tc = (invoiceRest.toCountry ?? "").trim();
     if (!fc || !tc) {
@@ -325,6 +454,7 @@ export async function updateInvoice(id: string, data: unknown) {
       where: { id },
       data: {
         ...invoiceRest,
+        storeId: storeRes.storeId,
         taxRate: taxRateToUse,
         notes: notesToUse,
         ...trimmedRoute,

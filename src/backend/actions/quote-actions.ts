@@ -13,18 +13,32 @@ import {
   resolvedSarVatPercentForRoute,
 } from "@/frontend/sar-zatca-route";
 
-async function validateQuoteCountriesAgainstSettings(fromCountry: string, toCountry: string) {
+async function validateQuoteCountriesAgainstSettings(
+  isInternational: boolean,
+  fromCountry: string,
+  toCountry: string,
+) {
+  /** العروض المحلية لا تتطلب دولاً؛ التحقق للعروض الدولية فقط. */
+  if (!isInternational) {
+    return { ok: true as const };
+  }
   const settings = await prisma.companySettings.findFirst();
   const allowed = new Set(parseOperatingCountries(settings?.operatingCountries));
   if (allowed.size === 0) {
     return {
       ok: false as const,
       error:
-        "أضف دولة واحدة على الأقل في الإعدادات ← «الدول المعتمدة» قبل إنشاء أو تعديل عرض سعر.",
+        "أضف دولة واحدة على الأقل في الإعدادات ← «الدول المعتمدة» قبل إنشاء أو تعديل عرض سعر دولي.",
     };
   }
   const f = fromCountry.trim();
   const t = toCountry.trim();
+  if (!f || !t) {
+    return {
+      ok: false as const,
+      error: "أدخل من وإلى (الدولة) — القيم من القائمة المعتمدة في الإعدادات.",
+    };
+  }
   if (!allowed.has(f) || !allowed.has(t)) {
     return {
       ok: false as const,
@@ -94,6 +108,7 @@ export async function createQuote(data: unknown) {
   }
 
   const countryCheck = await validateQuoteCountriesAgainstSettings(
+    parsed.data.isInternational,
     parsed.data.fromCountry,
     parsed.data.toCountry,
   );
@@ -154,7 +169,20 @@ export async function createQuote(data: unknown) {
 }
 
 export async function updateQuote(id: string, data: unknown) {
-  await requireSession();
+  const session = await requireSession();
+
+  const existingQ = await prisma.quote.findFirst({
+    where: { id, userId: session.user.id },
+  });
+  if (!existingQ) {
+    return { success: false as const, error: "Quote not found" };
+  }
+  if (existingQ.status !== QuoteStatus.DRAFT) {
+    return {
+      success: false as const,
+      error: "يمكن تعديل بنود عرض السعر والحقول الأساسية في حالة المسودة فقط.",
+    };
+  }
 
   const parsed = quoteSchema.safeParse(data);
   if (!parsed.success) {
@@ -162,6 +190,7 @@ export async function updateQuote(id: string, data: unknown) {
   }
 
   const countryCheck = await validateQuoteCountriesAgainstSettings(
+    parsed.data.isInternational,
     parsed.data.fromCountry,
     parsed.data.toCountry,
   );

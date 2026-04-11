@@ -19,6 +19,7 @@ export function isGoogleMapsUrl(url: string): boolean {
 }
 
 export const storeSchema = z.object({
+  name: z.string().trim().min(1, "أدخل اسم المستودع.").max(120),
   country: z.string().trim().min(1, "اختر الدولة من القائمة المعتمدة."),
   city: z.string().trim().min(1, "أدخل المدينة."),
   googleMapsUrl: z

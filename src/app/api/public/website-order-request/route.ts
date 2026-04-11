@@ -1,8 +1,109 @@
 import { createWebsiteOrderRequestFromPayload } from "@/backend/website-order-request-core";
+import { fsPathForOrderImageKey } from "@/backend/website-order-requests/paths";
+import { prisma } from "@/backend/prisma";
 import { revalidatePath } from "next/cache";
+import { randomUUID } from "crypto";
+import { mkdir, writeFile } from "fs/promises";
+import path from "path";
 import { NextResponse } from "next/server";
 
+const MAX_ORDER_IMAGES = 6;
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const ALLOWED_IMAGE = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+function extForMime(mime: string): string {
+  switch (mime) {
+    case "image/jpeg":
+      return ".jpg";
+    case "image/png":
+      return ".png";
+    case "image/webp":
+      return ".webp";
+    default:
+      return "";
+  }
+}
+
+async function saveOrderImages(orderId: string, files: File[]): Promise<string[]> {
+  const keys: string[] = [];
+  for (const file of files) {
+    if (!file || typeof file !== "object" || !("arrayBuffer" in file)) continue;
+    if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) continue;
+    const mime = (file.type || "").trim().toLowerCase();
+    if (!ALLOWED_IMAGE.has(mime)) continue;
+    const ext = extForMime(mime);
+    if (!ext) continue;
+    const id = randomUUID();
+    const storageKey = `${orderId}/${id}${ext}`;
+    const full = fsPathForOrderImageKey(storageKey);
+    await mkdir(path.dirname(full), { recursive: true });
+    const buf = Buffer.from(await file.arrayBuffer());
+    await writeFile(full, buf);
+    keys.push(storageKey);
+  }
+  return keys;
+}
+
 export async function POST(req: Request) {
+  const ct = req.headers.get("content-type") || "";
+
+  if (ct.includes("multipart/form-data")) {
+    let form: FormData;
+    try {
+      form = await req.formData();
+    } catch {
+      return NextResponse.json({ success: false, error: "طلب غير صالح" }, { status: 400 });
+    }
+
+    const rawPayload = form.get("payload");
+    if (typeof rawPayload !== "string") {
+      return NextResponse.json({ success: false, error: "بيانات مفقودة" }, { status: 400 });
+    }
+
+    let body: unknown;
+    try {
+      body = JSON.parse(rawPayload) as unknown;
+    } catch {
+      return NextResponse.json({ success: false, error: "بيانات غير صالحة" }, { status: 400 });
+    }
+
+    const imageEntries = form.getAll("images");
+    const files = imageEntries.filter((x): x is File => x instanceof File && x.size > 0);
+    if (files.length > MAX_ORDER_IMAGES) {
+      return NextResponse.json(
+        { success: false, error: `يمكن رفع ${MAX_ORDER_IMAGES} صور كحد أقصى.` },
+        { status: 400 },
+      );
+    }
+
+    const r = await createWebsiteOrderRequestFromPayload(body);
+    if (!r.success) {
+      return NextResponse.json({ success: false, error: r.error }, { status: 400 });
+    }
+
+    const orderId = r.id;
+    try {
+      const keys = await saveOrderImages(orderId, files);
+      if (keys.length > 0) {
+        await prisma.websiteOrderRequest.update({
+          where: { id: orderId },
+          data: { imageStorageKeys: keys },
+        });
+      }
+    } catch (e) {
+      console.error("website-order-request images", e);
+      try {
+        await prisma.websiteOrderRequest.delete({ where: { id: orderId } });
+      } catch {
+        /* ignore */
+      }
+      return NextResponse.json({ success: false, error: "تعذر حفظ الصور." }, { status: 500 });
+    }
+
+    revalidatePath("/dashboard/orders");
+    return NextResponse.json({ success: true, id: orderId });
+  }
+
   let body: unknown;
   try {
     body = await req.json();
@@ -15,5 +116,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ success: false, error: r.error }, { status: 400 });
   }
   revalidatePath("/dashboard/orders");
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true, id: r.id });
 }
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";

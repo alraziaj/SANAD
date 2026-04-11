@@ -526,3 +526,11 @@ html[dir="rtl"] .flip-card-back {
     border-radius: 1.25rem;
   }
 }
+
+/**
+ * Sonner ships with z-index ~1e9; dashboard fullscreen modals use 2147483647.
+ * Ensure toasts paint above modal backdrops (and stay clickable).
+ */
+[data-sonner-toaster] {
+  z-index: 2147483647 !important;
+}

@@ -6,16 +6,21 @@ import {
   deleteQuote,
   getQuotes,
   sendQuote,
+  updateQuote,
   updateQuoteStatus,
 } from "@/backend/actions/quote-actions";
 import { createClient } from "@/backend/actions/client-actions";
 import type { Client, Quote, QuoteItem } from "@/generated/prisma/browser";
 import { QuoteStatus } from "@/generated/prisma/enums";
+import { ConfirmLockActionDialog } from "@/components/dashboard/confirm-lock-action-dialog";
+import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { startDashboardRouteTransition } from "@/components/dashboard/dashboard-route-transition";
 import { QUOTE_CURRENCY_OPTIONS, normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { formatDate, formatDecimal, formatNumber } from "@/frontend/format";
-import { FileDown, FileText, Loader2, Mail, Pencil, Plus, Receipt, Trash2, X } from "lucide-react";
+import { onLineItemEnterKeyNavigate } from "@/frontend/line-item-enter-navigation";
+import { FileDown, FileText, Loader2, Mail, Pencil, Plus, Receipt, RefreshCw, Trash2, X } from "lucide-react";
+import { toast } from "sonner";
 import type { QuotePrefillFromWebsiteOrder } from "@/frontend/types/quote-from-order";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -77,6 +82,8 @@ function quoteUiErrorMessage(msg: string): string {
     "Cannot delete a quotation that was converted to an invoice":
       "لا يمكن حذف عرض تم تحويله إلى فاتورة",
     "Quote has already been converted": "تم تحويل هذا العرض إلى فاتورة مسبقاً",
+    "يمكن تعديل بنود عرض السعر والحقول الأساسية في حالة المسودة فقط.":
+      "يمكن تعديل بنود عرض السعر والحقول الأساسية في حالة المسودة فقط.",
   };
   return known[msg] ?? msg;
 }
@@ -166,7 +173,6 @@ export function QuotationsPageClient({
   const [clients, setClients] = useState(() => [...initialClients]);
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState("");
   const [statusEdit, setStatusEdit] = useState<QuoteWithRelations | null>(null);
   const [nextQuoteStatus, setNextQuoteStatus] = useState<QuoteStatus>(QuoteStatus.DRAFT);
   const [statusSaving, setStatusSaving] = useState(false);
@@ -193,7 +199,6 @@ export function QuotationsPageClient({
   const [quickAddName, setQuickAddName] = useState("");
   const [quickAddContact, setQuickAddContact] = useState("");
   const [quickAddSaving, setQuickAddSaving] = useState(false);
-  const [quickAddError, setQuickAddError] = useState("");
   const [totalWeight, setTotalWeight] = useState("");
   const [validUntil, setValidUntil] = useState(() => {
     const d = new Date();
@@ -206,6 +211,9 @@ export function QuotationsPageClient({
   const [toCity, setToCity] = useState("");
   const [lines, setLines] = useState<LineDraft[]>(() => [newLine()]);
   const [pendingWebsiteOrderRequestId, setPendingWebsiteOrderRequestId] = useState<string | null>(null);
+  const [editingQuoteId, setEditingQuoteId] = useState<string | null>(null);
+  const [editingQuoteNumber, setEditingQuoteNumber] = useState<string | null>(null);
+  const [lockDialog, setLockDialog] = useState<null | { kind: "send" | "pdf"; q: QuoteWithRelations }>(null);
   const prefillAppliedRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -255,7 +263,6 @@ export function QuotationsPageClient({
       })),
     );
     setPendingWebsiteOrderRequestId(key);
-    setFormError("");
     setModalOpen(true);
     router.replace("/dashboard/quotations", { scroll: false });
   }, [quotePrefillFromOrder, router]);
@@ -327,13 +334,65 @@ export function QuotationsPageClient({
     setToCountry("");
     setToCity("");
     setLines([newLine()]);
-    setFormError("");
     setPendingWebsiteOrderRequestId(null);
+    setEditingQuoteId(null);
+    setEditingQuoteNumber(null);
+  }
+
+  function populateFormFromQuote(q: QuoteWithRelations) {
+    setCurrency(normalizeQuoteCurrencyCode(q.currency));
+    setTaxRate(String(Number.isFinite(q.taxRate) ? q.taxRate : 0));
+    setClientId(q.clientId);
+    setIsInternational(q.isInternational);
+    const hasRoute = Boolean(
+      q.fromCountry?.trim() ||
+        q.toCountry?.trim() ||
+        q.fromCity?.trim() ||
+        q.toCity?.trim(),
+    );
+    setRouteEnabled(hasRoute);
+    setTotalWeight(q.isInternational ? String(q.totalWeight ?? "") : "");
+    setValidUntil(new Date(q.validUntil).toISOString().slice(0, 10));
+    setFromCountry(q.fromCountry ?? "");
+    setFromCity(q.fromCity ?? "");
+    setToCountry(q.toCountry ?? "");
+    setToCity(q.toCity ?? "");
+    setLines(
+      q.items.length > 0
+        ? [...q.items]
+            .sort((a, b) => a.sortOrder - b.sortOrder)
+            .map((it) => ({
+              key: it.id,
+              description: it.description,
+              hsCode: it.hsCode ?? "",
+              origin: it.origin ?? "",
+              quantity: String(it.quantity),
+              unitPrice: String(it.unitPrice),
+            }))
+        : [newLine()],
+    );
+  }
+
+  function openQuoteFullEdit(q: QuoteWithRelations) {
+    if (q.status === QuoteStatus.CONVERTED) return;
+    if (q.status !== QuoteStatus.DRAFT) {
+      toast.error("يمكن تعديل بنود العرض في المسودة فقط.");
+      return;
+    }
+    populateFormFromQuote(q);
+    setEditingQuoteId(q.id);
+    setEditingQuoteNumber(q.quoteNumber);
+    setModalOpen(true);
   }
 
   function openModal() {
     resetForm();
     setModalOpen(true);
+  }
+
+  function closeQuoteModal() {
+    setModalOpen(false);
+    resetForm();
   }
 
   const filteredClients = clients.filter((c) => {
@@ -345,22 +404,21 @@ export function QuotationsPageClient({
   });
 
   async function handleQuickAddClient() {
-    setQuickAddError("");
     const name = quickAddName.trim();
     if (name.length < 2) {
-      setQuickAddError("اسم العميل يجب أن يكون حرفين على الأقل");
+      toast.error("اسم العميل يجب أن يكون حرفين على الأقل");
       return;
     }
     const contact = quickAddContact.trim();
     if (!contact) {
-      setQuickAddError("رقم التواصل مطلوب");
+      toast.error("رقم التواصل مطلوب");
       return;
     }
     setQuickAddSaving(true);
     try {
       const r = await createClient({ name, phone: contact, whatsapp: contact });
       if (!r.success) {
-        setQuickAddError(r.error);
+        toast.error(r.error);
         return;
       }
       setClients((prev) => [{ id: r.data.id, name: r.data.name, company: r.data.company ?? null }, ...prev]);
@@ -375,22 +433,22 @@ export function QuotationsPageClient({
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    setFormError("");
     if (!clientId) {
-      setFormError("اختر العميل");
+      toast.error("اختر العميل");
       return;
     }
-    if (isInternational || routeEnabled) {
+    /** العروض المحلية لا تلزم باختيار دول؛ المسار الاختياري لا يفرض الدول. */
+    if (isInternational) {
       if (operatingCountries.length === 0) {
-        setFormError("أضف دولاً معتمدة من الإعدادات قبل إنشاء عرض سعر.");
+        toast.error("أضف دولاً معتمدة من الإعدادات قبل إنشاء عرض سعر دولي.");
         return;
       }
       if (!fromCountry || !toCountry) {
-        setFormError("اختر الدولة لـ «من» و«إلى» من القائمة المعتمدة.");
+        toast.error("اختر الدولة لـ «من» و«إلى» من القائمة المعتمدة.");
         return;
       }
-      if (isInternational && fromCountry === toCountry) {
-        setFormError("العرض الدولي يجب أن يكون لمسار دولي (من ≠ إلى).");
+      if (fromCountry === toCountry) {
+        toast.error("العرض الدولي يجب أن يكون لمسار دولي (من ≠ إلى).");
         return;
       }
     }
@@ -398,18 +456,18 @@ export function QuotationsPageClient({
     if (isInternational) {
       const parsedW = parseFloat(totalWeight);
       if (!Number.isFinite(parsedW) || parsedW < 0) {
-        setFormError("أدخل الوزن الإجمالي (رقم صحيح أو عشري)");
+        toast.error("أدخل الوزن الإجمالي (رقم صحيح أو عشري)");
         return;
       }
       if (internationalWeightRequired && totalWeight.trim() === "") {
-        setFormError("الوزن الإجمالي مطلوب للعروض الدولية.");
+        toast.error("الوزن الإجمالي مطلوب للعروض الدولية.");
         return;
       }
       w = Number.isFinite(parsedW) ? parsedW : 0;
     }
     const tr = parseFloat(taxRate);
     if (!Number.isFinite(tr) || tr < 0 || tr > 100) {
-      setFormError("نسبة الضريبة غير صالحة (0 إلى 100)");
+      toast.error("نسبة الضريبة غير صالحة (0 إلى 100)");
       return;
     }
     const items = lines.map((l, i) => ({
@@ -422,25 +480,25 @@ export function QuotationsPageClient({
     }));
     for (const it of items) {
       if (!it.description) {
-        setFormError("اكمل الوصف لكل سطر");
+        toast.error("اكمل الوصف لكل سطر");
         return;
       }
       if (isInternational && (!it.hsCode || !it.origin)) {
-        setFormError("اكمل الوصف ورمز HS وأصل البضاعة لكل سطر");
+        toast.error("اكمل الوصف ورمز HS وأصل البضاعة لكل سطر");
         return;
       }
       if (!Number.isFinite(it.quantity) || it.quantity <= 0) {
-        setFormError("الكمية يجب أن تكون أكبر من صفر في كل سطر");
+        toast.error("الكمية يجب أن تكون أكبر من صفر في كل سطر");
         return;
       }
       if (!Number.isFinite(it.unitPrice) || it.unitPrice < 0) {
-        setFormError("سعر الوحدة غير صالح");
+        toast.error("سعر الوحدة غير صالح");
         return;
       }
     }
     setSaving(true);
     try {
-      const res = await createQuote({
+      const basePayload = {
         isInternational,
         clientId,
         currency: normalizeQuoteCurrencyCode(currency),
@@ -454,16 +512,21 @@ export function QuotationsPageClient({
         notes: null,
         terms: null,
         items,
-        ...(pendingWebsiteOrderRequestId
-          ? { websiteOrderRequestId: pendingWebsiteOrderRequestId }
-          : {}),
-      });
+      };
+      const res = editingQuoteId
+        ? await updateQuote(editingQuoteId, basePayload)
+        : await createQuote({
+            ...basePayload,
+            ...(pendingWebsiteOrderRequestId
+              ? { websiteOrderRequestId: pendingWebsiteOrderRequestId }
+              : {}),
+          });
       if (!res.success) {
-        setFormError(res.error);
+        toast.error(quoteUiErrorMessage(res.error));
         return;
       }
-      setModalOpen(false);
-      resetForm();
+      toast.success(editingQuoteId ? "تم حفظ تعديلات عرض السعر" : "تم حفظ عرض السعر");
+      closeQuoteModal();
       await refreshList();
     } finally {
       setSaving(false);
@@ -511,8 +574,20 @@ export function QuotationsPageClient({
     }
   }
 
-  async function handleSendQuote(q: QuoteWithRelations) {
+  function quoteNeedsLockConfirm(q: QuoteWithRelations): boolean {
+    return q.status === QuoteStatus.DRAFT;
+  }
+
+  function requestSendQuote(q: QuoteWithRelations) {
     if (q.status === QuoteStatus.CONVERTED) return;
+    if (quoteNeedsLockConfirm(q)) {
+      setLockDialog({ kind: "send", q });
+      return;
+    }
+    void runSendQuote(q);
+  }
+
+  async function runSendQuote(q: QuoteWithRelations) {
     setRowBusy({ id: q.id, kind: "send" });
     try {
       await sendQuote(q.id);
@@ -526,27 +601,55 @@ export function QuotationsPageClient({
         );
         window.location.href = `mailto:${email}?subject=${subj}&body=${body}`;
       } else {
-        alert(
-          "تم تعيين العرض كمرسل وتنزيل ملف PDF. أضف بريد العميل في السجل ليفتح تطبيق البريد تلقائياً في المرة القادمة.",
+        toast.success(
+          "تم تعيين العرض كمرسلاً وتنزيل ملف PDF. أضف بريد العميل في السجل ليفتح البريد تلقائياً لاحقاً.",
         );
       }
     } catch (e) {
-      alert(
-        e instanceof Error ? quoteUiErrorMessage(e.message) : "تعذر الإرسال",
-      );
+      toast.error(e instanceof Error ? quoteUiErrorMessage(e.message) : "تعذر الإرسال");
     } finally {
       setRowBusy(null);
     }
   }
 
-  async function handleDownloadQuote(q: QuoteWithRelations) {
+  function requestDownloadQuote(q: QuoteWithRelations) {
+    if (quoteNeedsLockConfirm(q)) {
+      setLockDialog({ kind: "pdf", q });
+      return;
+    }
+    void runDownloadQuotePlain(q);
+  }
+
+  async function runDownloadQuotePlain(q: QuoteWithRelations) {
     setRowBusy({ id: q.id, kind: "download" });
     try {
       await downloadQuotePdf(q.id, q.quoteNumber);
     } catch (e) {
-      alert(
-        e instanceof Error ? quoteUiErrorMessage(e.message) : "تعذر تنزيل الملف",
-      );
+      toast.error(e instanceof Error ? quoteUiErrorMessage(e.message) : "تعذر تنزيل الملف");
+    } finally {
+      setRowBusy(null);
+    }
+  }
+
+  async function confirmLockQuoteSend() {
+    if (!lockDialog || lockDialog.kind !== "send") return;
+    const q = lockDialog.q;
+    setLockDialog(null);
+    await runSendQuote(q);
+  }
+
+  async function confirmLockQuotePdf() {
+    if (!lockDialog || lockDialog.kind !== "pdf") return;
+    const q = lockDialog.q;
+    setLockDialog(null);
+    setRowBusy({ id: q.id, kind: "download" });
+    try {
+      await sendQuote(q.id);
+      await refreshList();
+      await downloadQuotePdf(q.id, q.quoteNumber);
+      toast.success("تم التحميل وإصدار عرض السعر");
+    } catch (e) {
+      toast.error(e instanceof Error ? quoteUiErrorMessage(e.message) : "تعذر تنزيل الملف");
     } finally {
       setRowBusy(null);
     }
@@ -708,73 +811,70 @@ export function QuotationsPageClient({
                       </p>
                     </div>
 
-                    <div className="mt-3 flex flex-wrap items-center justify-start gap-2.5">
-                      <button
-                        type="button"
-                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 shadow-sm ring-1 ring-emerald-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                        title="تحديث الحالة"
-                        aria-label="تحديث الحالة"
-                        disabled={converted || rowActionsDisabled}
-                        onClick={() => openStatusEdit(q)}
-                      >
-                        <Pencil className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
-                      </button>
-                      <button
-                        type="button"
-                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-900 shadow-sm ring-1 ring-violet-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                        title="تحويل إلى فاتورة"
-                        aria-label="تحويل إلى فاتورة"
-                        disabled={converted || rowActionsDisabled}
-                        onClick={() => void handleConvertToInvoice(q)}
-                      >
-                        {busyConv ? (
-                          <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
-                        ) : (
-                          <FileText className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-800 shadow-sm ring-1 ring-sky-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                        title="إرسال بالبريد"
-                        aria-label="إرسال بالبريد"
-                        disabled={converted || rowActionsDisabled}
-                        onClick={() => void handleSendQuote(q)}
-                      >
-                        {busySend ? (
-                          <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
-                        ) : (
-                          <Mail className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-900 shadow-sm ring-1 ring-amber-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                        title="تنزيل PDF"
-                        aria-label="تنزيل PDF"
-                        disabled={rowActionsDisabled}
-                        onClick={() => void handleDownloadQuote(q)}
-                      >
-                        {busyDl ? (
-                          <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
-                        ) : (
-                          <FileDown className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-800 shadow-sm ring-1 ring-red-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                        title="حذف"
-                        aria-label="حذف"
-                        disabled={converted || rowActionsDisabled}
-                        onClick={() => void handleDeleteQuote(q)}
-                      >
-                        {busyDel ? (
-                          <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
-                        ) : (
-                          <Trash2 className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
-                        )}
-                      </button>
+                    <div className="mt-3 flex justify-start">
+                      <DashboardActionsMenu
+                        items={[
+                          {
+                            id: "edit-body",
+                            label: "تعديل",
+                            icon: <Pencil className={quoteActionIcon} strokeWidth={2.25} aria-hidden />,
+                            onClick: () => openQuoteFullEdit(q),
+                            disabled: converted || rowActionsDisabled || q.status !== QuoteStatus.DRAFT,
+                          },
+                          {
+                            id: "status",
+                            label: "تحديث",
+                            icon: <RefreshCw className={quoteActionIcon} strokeWidth={2.25} aria-hidden />,
+                            onClick: () => openStatusEdit(q),
+                            disabled: converted || rowActionsDisabled,
+                          },
+                          {
+                            id: "mail",
+                            label: "إرسال",
+                            icon: busySend ? (
+                              <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                            ) : (
+                              <Mail className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                            ),
+                            onClick: () => void requestSendQuote(q),
+                            disabled: converted || rowActionsDisabled,
+                          },
+                          {
+                            id: "pdf",
+                            label: "تحميل PDF",
+                            icon: busyDl ? (
+                              <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                            ) : (
+                              <FileDown className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                            ),
+                            onClick: () => void requestDownloadQuote(q),
+                            disabled: rowActionsDisabled,
+                          },
+                          {
+                            id: "convert",
+                            label: "تحويل إلى فاتورة",
+                            icon: busyConv ? (
+                              <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                            ) : (
+                              <FileText className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                            ),
+                            onClick: () => void handleConvertToInvoice(q),
+                            disabled: converted || rowActionsDisabled,
+                          },
+                          {
+                            id: "delete",
+                            label: "حذف",
+                            icon: busyDel ? (
+                              <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                            ) : (
+                              <Trash2 className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                            ),
+                            onClick: () => void handleDeleteQuote(q),
+                            disabled: converted || rowActionsDisabled,
+                            danger: true,
+                          },
+                        ]}
+                      />
                     </div>
                   </article>
                 );
@@ -783,8 +883,8 @@ export function QuotationsPageClient({
         )}
       </div>
 
-      <div className="mt-6 hidden overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm md:block">
-        <table className="w-max min-w-[60rem] divide-y divide-gray-200 text-sm">
+      <div className="mt-6 hidden w-full min-w-0 overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-sm md:block">
+        <table className="w-full min-w-0 table-fixed divide-y divide-gray-200 text-sm [&_th]:break-words [&_td]:break-words">
           <thead className="bg-gray-50">
             <tr>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">رقم العرض</th>
@@ -834,89 +934,70 @@ export function QuotationsPageClient({
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex flex-wrap items-center justify-start gap-2.5">
-                        <button
-                          type="button"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 shadow-sm ring-1 ring-emerald-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-emerald-200 hover:text-emerald-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                          title="تحديث الحالة"
-                          aria-label="تحديث الحالة"
-                          disabled={q.status === QuoteStatus.CONVERTED || rowActionsDisabled}
-                          onClick={() => openStatusEdit(q)}
-                        >
-                          <Pencil className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
-                        </button>
-                        <button
-                          type="button"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-900 shadow-sm ring-1 ring-violet-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-violet-200 hover:text-violet-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                          title="تحويل إلى فاتورة"
-                          aria-label="تحويل إلى فاتورة"
-                          disabled={q.status === QuoteStatus.CONVERTED || rowActionsDisabled}
-                          onClick={() => void handleConvertToInvoice(q)}
-                        >
-                          {busyConv ? (
-                            <Loader2
-                              className={`${quoteActionIcon} animate-spin`}
-                              strokeWidth={2.25}
-                              aria-hidden
-                            />
-                          ) : (
-                            <FileText className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-800 shadow-sm ring-1 ring-sky-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-sky-200 hover:text-sky-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                          title="إرسال بالبريد"
-                          aria-label="إرسال بالبريد"
-                          disabled={q.status === QuoteStatus.CONVERTED || rowActionsDisabled}
-                          onClick={() => void handleSendQuote(q)}
-                        >
-                          {busySend ? (
-                            <Loader2
-                              className={`${quoteActionIcon} animate-spin`}
-                              strokeWidth={2.25}
-                              aria-hidden
-                            />
-                          ) : (
-                            <Mail className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-900 shadow-sm ring-1 ring-amber-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-amber-200 hover:text-amber-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                          title="تنزيل PDF"
-                          aria-label="تنزيل PDF"
-                          disabled={rowActionsDisabled}
-                          onClick={() => void handleDownloadQuote(q)}
-                        >
-                          {busyDl ? (
-                            <Loader2
-                              className={`${quoteActionIcon} animate-spin`}
-                              strokeWidth={2.25}
-                              aria-hidden
-                            />
-                          ) : (
-                            <FileDown className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-800 shadow-sm ring-1 ring-red-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-red-200 hover:text-red-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                          title="حذف"
-                          aria-label="حذف"
-                          disabled={q.status === QuoteStatus.CONVERTED || rowActionsDisabled}
-                          onClick={() => void handleDeleteQuote(q)}
-                        >
-                          {busyDel ? (
-                            <Loader2
-                              className={`${quoteActionIcon} animate-spin`}
-                              strokeWidth={2.25}
-                              aria-hidden
-                            />
-                          ) : (
-                            <Trash2 className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
-                          )}
-                        </button>
+                      <div className="flex justify-start">
+                        <DashboardActionsMenu
+                          items={[
+                            {
+                              id: "edit-body",
+                              label: "تعديل",
+                              icon: <Pencil className={quoteActionIcon} strokeWidth={2.25} aria-hidden />,
+                              onClick: () => openQuoteFullEdit(q),
+                              disabled: q.status === QuoteStatus.CONVERTED || rowActionsDisabled || q.status !== QuoteStatus.DRAFT,
+                            },
+                            {
+                              id: "status",
+                              label: "تحديث",
+                              icon: <RefreshCw className={quoteActionIcon} strokeWidth={2.25} aria-hidden />,
+                              onClick: () => openStatusEdit(q),
+                              disabled: q.status === QuoteStatus.CONVERTED || rowActionsDisabled,
+                            },
+                            {
+                              id: "mail",
+                              label: "إرسال",
+                              icon: busySend ? (
+                                <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                              ) : (
+                                <Mail className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                              ),
+                              onClick: () => void requestSendQuote(q),
+                              disabled: q.status === QuoteStatus.CONVERTED || rowActionsDisabled,
+                            },
+                            {
+                              id: "pdf",
+                              label: "تحميل PDF",
+                              icon: busyDl ? (
+                                <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                              ) : (
+                                <FileDown className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                              ),
+                              onClick: () => void requestDownloadQuote(q),
+                              disabled: rowActionsDisabled,
+                            },
+                            {
+                              id: "convert",
+                              label: "تحويل إلى فاتورة",
+                              icon: busyConv ? (
+                                <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                              ) : (
+                                <FileText className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                              ),
+                              onClick: () => void handleConvertToInvoice(q),
+                              disabled: q.status === QuoteStatus.CONVERTED || rowActionsDisabled,
+                            },
+                            {
+                              id: "delete",
+                              label: "حذف",
+                              icon: busyDel ? (
+                                <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                              ) : (
+                                <Trash2 className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                              ),
+                              onClick: () => void handleDeleteQuote(q),
+                              disabled: q.status === QuoteStatus.CONVERTED || rowActionsDisabled,
+                              danger: true,
+                            },
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -1049,11 +1130,13 @@ export function QuotationsPageClient({
                 >
               <div className="flex shrink-0 items-center justify-between border-b border-gray-200 bg-gradient-to-l from-white to-gray-50/90 px-5 py-4">
                 <h2 id="quotation-modal-title" className="text-lg font-bold text-brand-dark">
-                  عرض سعر جديد
+                  {editingQuoteId && editingQuoteNumber
+                    ? `تعديل عرض السعر ${editingQuoteNumber}`
+                    : "عرض سعر جديد"}
                 </h2>
                 <button
                   type="button"
-                  onClick={() => setModalOpen(false)}
+                  onClick={closeQuoteModal}
                   className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100"
                   aria-label="إغلاق"
                 >
@@ -1150,7 +1233,6 @@ export function QuotationsPageClient({
                     onChange={(e) => {
                       const v = e.target.value;
                       if (v === "__add__") {
-                        setQuickAddError("");
                         setQuickAddName("");
                         setQuickAddContact("");
                         setQuickAddOpen(true);
@@ -1210,7 +1292,6 @@ export function QuotationsPageClient({
                         />
                       </div>
                     </div>
-                    {quickAddError ? <p className="mt-2 text-sm text-red-600">{quickAddError}</p> : null}
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -1462,15 +1543,15 @@ export function QuotationsPageClient({
                 </p>
               </div>
 
-              <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-inner">
+              <div className="w-full min-w-0 max-w-full overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-inner">
                 <table
                   lang="en"
-                  className={`w-full border-collapse text-sm ${isInternational ? "min-w-[56rem]" : "min-w-[44rem]"}`}
+                  className="w-full min-w-0 table-fixed border-collapse text-sm [&_th]:break-words [&_td]:break-words"
                 >
                   <thead>
                     <tr className="border-b border-gray-200 bg-gray-50 text-xs font-semibold text-gray-700">
                       <th className="w-10 whitespace-nowrap px-2 py-2.5 text-center">#</th>
-                      <th className="min-w-[10rem] px-2 py-2.5 text-right">الوصف</th>
+                      <th className="min-w-0 px-2 py-2.5 text-right break-words">الوصف</th>
                       {isInternational ? (
                         <>
                           <th className="w-40 whitespace-nowrap px-2 py-2.5 text-center">HS Code</th>
@@ -1495,12 +1576,17 @@ export function QuotationsPageClient({
                         <td className="px-2 py-1.5">
                           <input
                             value={line.description}
+                            data-line-item-nav="description"
+                            data-line-item-row={idx}
                             onChange={(e) => {
                               const v = e.target.value;
                               setLines((prev) =>
                                 prev.map((x) => (x.key === line.key ? { ...x, description: v } : x)),
                               );
                             }}
+                            onKeyDown={(e) =>
+                              onLineItemEnterKeyNavigate(e, idx, "description", lines.length, isInternational)
+                            }
                             className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
                             placeholder="وصف البند"
                           />
@@ -1510,12 +1596,17 @@ export function QuotationsPageClient({
                             <td className="px-2 py-1.5">
                               <input
                                 value={line.hsCode}
+                                data-line-item-nav="hsCode"
+                                data-line-item-row={idx}
                                 onChange={(e) => {
                                   const v = e.target.value;
                                   setLines((prev) =>
                                     prev.map((x) => (x.key === line.key ? { ...x, hsCode: v } : x)),
                                   );
                                 }}
+                                onKeyDown={(e) =>
+                                  onLineItemEnterKeyNavigate(e, idx, "hsCode", lines.length, isInternational)
+                                }
                                 className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
                                 placeholder="8544.42"
                                 dir="ltr"
@@ -1524,12 +1615,17 @@ export function QuotationsPageClient({
                             <td className="px-2 py-1.5">
                               <input
                                 value={line.origin}
+                                data-line-item-nav="origin"
+                                data-line-item-row={idx}
                                 onChange={(e) => {
                                   const v = e.target.value;
                                   setLines((prev) =>
                                     prev.map((x) => (x.key === line.key ? { ...x, origin: v } : x)),
                                   );
                                 }}
+                                onKeyDown={(e) =>
+                                  onLineItemEnterKeyNavigate(e, idx, "origin", lines.length, isInternational)
+                                }
                                 className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
                                 placeholder="الصين…"
                               />
@@ -1543,10 +1639,15 @@ export function QuotationsPageClient({
                             min={0}
                             step="any"
                             value={line.unitPrice}
+                            data-line-item-nav="unitPrice"
+                            data-line-item-row={idx}
                             onChange={(e) => {
                               const v = e.target.value;
                               setLines((prev) => prev.map((x) => (x.key === line.key ? { ...x, unitPrice: v } : x)));
                             }}
+                            onKeyDown={(e) =>
+                              onLineItemEnterKeyNavigate(e, idx, "unitPrice", lines.length, isInternational)
+                            }
                             className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
                             dir="ltr"
                           />
@@ -1558,10 +1659,15 @@ export function QuotationsPageClient({
                             min={0}
                             step="any"
                             value={line.quantity}
+                            data-line-item-nav="quantity"
+                            data-line-item-row={idx}
                             onChange={(e) => {
                               const v = e.target.value;
                               setLines((prev) => prev.map((x) => (x.key === line.key ? { ...x, quantity: v } : x)));
                             }}
+                            onKeyDown={(e) =>
+                              onLineItemEnterKeyNavigate(e, idx, "quantity", lines.length, isInternational)
+                            }
                             className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
                             dir="ltr"
                           />
@@ -1604,13 +1710,12 @@ export function QuotationsPageClient({
                 + إضافة بند
               </button>
 
-              {formError ? <p className="text-center text-sm text-red-600">{formError}</p> : null}
                 </div>
 
                 <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-gray-200 bg-white px-5 py-4">
                   <button
                     type="button"
-                    onClick={() => setModalOpen(false)}
+                    onClick={closeQuoteModal}
                     className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
                   >
                     إلغاء
@@ -1620,7 +1725,7 @@ export function QuotationsPageClient({
                     disabled={saving}
                     className="rounded-lg bg-brand-light px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
                   >
-                    {saving ? "جاري الحفظ…" : "حفظ"}
+                    {saving ? "جاري الحفظ…" : editingQuoteId ? "حفظ التعديلات" : "حفظ"}
                   </button>
                 </div>
               </form>
@@ -1631,6 +1736,25 @@ export function QuotationsPageClient({
             portalTarget,
           )
         : null}
+
+      {lockDialog ? (
+        <ConfirmLockActionDialog
+          open
+          kind={lockDialog.kind}
+          documentLabel="عرض السعر"
+          busy={Boolean(rowBusy && rowBusy.id === lockDialog.q.id)}
+          onCancel={() => setLockDialog(null)}
+          onEdit={() => {
+            const q = lockDialog.q;
+            setLockDialog(null);
+            openQuoteFullEdit(q);
+          }}
+          onConfirm={() => {
+            if (lockDialog.kind === "send") void confirmLockQuoteSend();
+            else void confirmLockQuotePdf();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

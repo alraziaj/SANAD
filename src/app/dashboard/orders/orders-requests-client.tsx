@@ -3,11 +3,14 @@
 import { rejectWebsiteOrderRequest } from "@/backend/actions/website-order-request-actions";
 import type { WebsiteOrderRequest } from "@/generated/prisma/browser";
 import { ClientType } from "@/generated/prisma/enums";
+import {
+  DashboardActionsMenu,
+  type DashboardActionMenuItem,
+} from "@/components/dashboard/dashboard-actions-menu";
 import { formatDate } from "@/frontend/format";
-import { Loader2 } from "lucide-react";
-import Link from "next/link";
+import { ClipboardList, Images, Loader2, MessageCircle, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const KIND_AR: Record<ClientType, string> = {
   [ClientType.COMPANY]: "شركة",
@@ -15,6 +18,69 @@ const KIND_AR: Record<ClientType, string> = {
   [ClientType.GOVERNMENT]: "جهة حكومية",
   [ClientType.ORGANIZATION]: "مؤسسة",
 };
+
+const actionIcon = "h-4 w-4 shrink-0 text-gray-600";
+
+/** رابط واتساب للعميل (أرقام محلية سعودية شائعة + صيغة دولية). */
+function whatsappChatUrl(raw: string): string | null {
+  let d = raw.replace(/\D/g, "");
+  if (!d) return null;
+  if (d.length === 10 && d.startsWith("05")) {
+    d = `966${d.slice(1)}`;
+  } else if (d.length === 9 && d.startsWith("5")) {
+    d = `966${d}`;
+  }
+  if (d.length < 8) return null;
+  return `https://wa.me/${d}`;
+}
+
+function orderRequestMenuItems(p: {
+  countriesOk: boolean;
+  busy: boolean;
+  imageCount: number;
+  onAcceptQuote: () => void;
+  onMessage: () => void;
+  onViewImages: () => void;
+  onReject: () => void;
+  whatsapp: string;
+}): DashboardActionMenuItem[] {
+  const wa = whatsappChatUrl(p.whatsapp);
+  return [
+    {
+      id: "quote",
+      label: "قبول ← عرض سعر",
+      icon: <ClipboardList className={actionIcon} strokeWidth={2.25} aria-hidden />,
+      onClick: p.onAcceptQuote,
+      disabled: !p.countriesOk,
+    },
+    {
+      id: "message",
+      label: "مراسلة العميل",
+      icon: <MessageCircle className={actionIcon} strokeWidth={2.25} aria-hidden />,
+      onClick: p.onMessage,
+      disabled: !wa,
+    },
+    {
+      id: "images",
+      label: p.imageCount > 0 ? `عرض الصور (${p.imageCount})` : "عرض الصور",
+      icon: <Images className={actionIcon} strokeWidth={2.25} aria-hidden />,
+      onClick: p.onViewImages,
+      disabled: p.imageCount === 0,
+    },
+    {
+      id: "reject",
+      label: "رفض",
+      icon: p.busy ? (
+        <Loader2 className={`${actionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+      ) : (
+        <XCircle className={actionIcon} strokeWidth={2.25} aria-hidden />
+      ),
+      onClick: p.onReject,
+      disabled: p.busy,
+      danger: true,
+    },
+  ];
+}
 
 type Props = {
   initial: WebsiteOrderRequest[];
@@ -26,6 +92,16 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
   const allowed = useMemo(() => new Set(operatingCountries), [operatingCountries]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [countryFilter, setCountryFilter] = useState<string>("");
+  const [imageViewer, setImageViewer] = useState<null | { orderId: string; keys: string[] }>(null);
+
+  useEffect(() => {
+    if (!imageViewer) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setImageViewer(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [imageViewer]);
 
   const filtered = useMemo(() => {
     const c = countryFilter.trim();
@@ -129,6 +205,24 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
                     <p className="mt-0.5 line-clamp-3 text-sm text-gray-900">{row.cargoDescription}</p>
                   </div>
 
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-gray-100 bg-white px-3 py-2">
+                    <p className="text-[11px] text-gray-500">الصور</p>
+                    {row.imageStorageKeys.length === 0 ? (
+                      <span className="text-sm text-gray-400">—</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setImageViewer({ orderId: row.id, keys: [...row.imageStorageKeys] })
+                        }
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-dark hover:underline"
+                      >
+                        <Images className="h-4 w-4 shrink-0" aria-hidden />
+                        {row.imageStorageKeys.length}
+                      </button>
+                    )}
+                  </div>
+
                   <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
                     <div className="rounded-xl bg-gray-50 px-3 py-2" dir="ltr" lang="en">
                       <p className="text-[11px] text-gray-500" dir="rtl" lang="ar">
@@ -138,7 +232,9 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
                     </div>
                     <div className="rounded-xl bg-gray-50 px-3 py-2">
                       <p className="text-[11px] text-gray-500">استلام</p>
-                      <p className="font-semibold text-gray-900">{formatDate(row.pickupDate)}</p>
+                      <p className="font-semibold text-gray-900">
+                        {row.pickupDate ? formatDate(row.pickupDate) : "—"}
+                      </p>
                     </div>
                   </div>
 
@@ -150,36 +246,26 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
                     ) : null}
                   </div>
 
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {countriesOk ? (
-                      <Link
-                        href={`/dashboard/quotations?fromOrder=${encodeURIComponent(row.id)}`}
-                        title="فتح عرض سعر جديد مع تعبئة مبدئية من الطلب"
-                        className="inline-flex flex-1 items-center justify-center rounded-xl bg-brand-dark px-3 py-2 text-sm font-semibold text-white hover:bg-brand-accent"
-                      >
-                        قبول → عرض سعر
-                      </Link>
-                    ) : (
-                      <span
-                        title={
-                          allowed.size === 0
-                            ? "أضف دولاً معتمدة من الإعدادات أولاً"
-                            : "دول الطلب يجب أن تكون ضمن القائمة المعتمدة في الإعدادات"
-                        }
-                        className="inline-flex flex-1 cursor-not-allowed items-center justify-center rounded-xl bg-gray-200 px-3 py-2 text-sm font-semibold text-gray-500"
-                      >
-                        قبول → عرض سعر
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void onReject(row.id)}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
-                    >
-                      {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                      رفض
-                    </button>
+                  <div className="mt-3 flex justify-end">
+                    <DashboardActionsMenu
+                      items={orderRequestMenuItems({
+                        countriesOk,
+                        busy,
+                        imageCount: row.imageStorageKeys.length,
+                        whatsapp: row.whatsapp,
+                        onAcceptQuote: () =>
+                          router.push(
+                            `/dashboard/quotations?fromOrder=${encodeURIComponent(row.id)}`,
+                          ),
+                        onMessage: () => {
+                          const u = whatsappChatUrl(row.whatsapp);
+                          if (u) window.open(u, "_blank", "noopener,noreferrer");
+                        },
+                        onViewImages: () =>
+                          setImageViewer({ orderId: row.id, keys: [...row.imageStorageKeys] }),
+                        onReject: () => void onReject(row.id),
+                      })}
+                    />
                   </div>
                 </article>
               );
@@ -187,8 +273,8 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
         </div>
       </div>
 
-      <div className="mt-6 hidden overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm md:block">
-        <table className="w-max min-w-[80rem] divide-y divide-gray-200 text-sm">
+      <div className="mt-6 hidden w-full min-w-0 overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-sm md:block">
+        <table className="w-full min-w-0 table-fixed divide-y divide-gray-200 text-sm [&_th]:break-words [&_td]:break-words">
         <thead className="bg-gray-50">
           <tr>
             <th className="px-3 py-3 text-start font-semibold text-gray-700">التاريخ</th>
@@ -197,6 +283,7 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
             <th className="px-3 py-3 text-start font-semibold text-gray-700">البريد</th>
             <th className="px-3 py-3 text-start font-semibold text-gray-700">النوع</th>
             <th className="px-3 py-3 text-start font-semibold text-gray-700">الشحنة</th>
+            <th className="w-[5.5rem] px-2 py-3 text-center font-semibold text-gray-700">الصور</th>
             <th className="px-3 py-3 text-start font-semibold text-gray-700">وزن / قطع / حجم</th>
             <th className="px-3 py-3 text-start font-semibold text-gray-700">استلام</th>
             <th className="px-3 py-3 text-start font-semibold text-gray-700">من ← إلى</th>
@@ -222,50 +309,57 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
                 </td>
                 <td className="whitespace-nowrap px-3 py-3 text-gray-800">{KIND_AR[row.clientKind]}</td>
                 <td className="max-w-xs px-3 py-3 text-gray-800">{row.cargoDescription}</td>
+                <td className="px-2 py-3 text-center align-middle">
+                  {row.imageStorageKeys.length === 0 ? (
+                    <span className="text-gray-400">—</span>
+                  ) : (
+                    <button
+                      type="button"
+                      title="عرض الصور المرفقة"
+                      onClick={() =>
+                        setImageViewer({ orderId: row.id, keys: [...row.imageStorageKeys] })
+                      }
+                      className="inline-flex items-center justify-center gap-1 rounded-lg bg-gray-100 px-2 py-1 text-xs font-semibold text-brand-dark ring-1 ring-gray-200/80 hover:bg-gray-200"
+                    >
+                      <Images className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                      {row.imageStorageKeys.length}
+                    </button>
+                  )}
+                </td>
                 <td className="whitespace-nowrap px-3 py-3 text-gray-700" dir="ltr">
                   {[row.weightKg != null ? `${row.weightKg} kg` : "—", row.pieceCount ?? "—", row.totalVolume ?? "—"].join(
                     " · ",
                   )}
                 </td>
-                <td className="whitespace-nowrap px-3 py-3 text-gray-700">{formatDate(row.pickupDate)}</td>
+                <td className="whitespace-nowrap px-3 py-3 text-gray-700">
+                  {row.pickupDate ? formatDate(row.pickupDate) : "—"}
+                </td>
                 <td className="max-w-[14rem] px-3 py-3 text-xs leading-snug text-gray-800">
                   {row.fromCity}, {row.fromCountry} ← {row.toCity}, {row.toCountry}
                   {!countriesOk && allowed.size > 0 ? (
                     <span className="mt-1 block text-amber-700">⚠ الدول غير ضمن القائمة المعتمدة في الإعدادات</span>
                   ) : null}
                 </td>
-                <td className="whitespace-nowrap px-3 py-3">
-                  <div className="flex flex-col gap-1.5">
-                    {countriesOk ? (
-                      <Link
-                        href={`/dashboard/quotations?fromOrder=${encodeURIComponent(row.id)}`}
-                        title="فتح عرض سعر جديد مع تعبئة مبدئية من الطلب"
-                        className="inline-flex items-center justify-center rounded-lg bg-brand-dark px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-accent"
-                      >
-                        قبول → عرض سعر
-                      </Link>
-                    ) : (
-                      <span
-                        title={
-                          allowed.size === 0
-                            ? "أضف دولاً معتمدة من الإعدادات أولاً"
-                            : "دول الطلب يجب أن تكون ضمن القائمة المعتمدة في الإعدادات"
-                        }
-                        className="inline-flex cursor-not-allowed items-center justify-center rounded-lg bg-gray-200 px-2.5 py-1.5 text-xs font-semibold text-gray-500"
-                      >
-                        قبول → عرض سعر
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void onReject(row.id)}
-                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
-                    >
-                      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
-                      رفض
-                    </button>
-                  </div>
+                <td className="whitespace-nowrap px-2 py-3">
+                  <DashboardActionsMenu
+                    items={orderRequestMenuItems({
+                      countriesOk,
+                      busy,
+                      imageCount: row.imageStorageKeys.length,
+                      whatsapp: row.whatsapp,
+                      onAcceptQuote: () =>
+                        router.push(
+                          `/dashboard/quotations?fromOrder=${encodeURIComponent(row.id)}`,
+                        ),
+                      onMessage: () => {
+                        const u = whatsappChatUrl(row.whatsapp);
+                        if (u) window.open(u, "_blank", "noopener,noreferrer");
+                      },
+                      onViewImages: () =>
+                        setImageViewer({ orderId: row.id, keys: [...row.imageStorageKeys] }),
+                      onReject: () => void onReject(row.id),
+                    })}
+                  />
                 </td>
               </tr>
             );
@@ -273,6 +367,44 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
         </tbody>
       </table>
       </div>
+
+      {imageViewer ? (
+        <div
+          className="fixed inset-0 z-[220] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-label="صور الطلب"
+          onClick={() => setImageViewer(null)}
+        >
+          <div
+            className="flex max-h-[min(90vh,48rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
+              <p className="text-sm font-semibold text-gray-900">صور الطلب</p>
+              <button
+                type="button"
+                onClick={() => setImageViewer(null)}
+                className="rounded-lg px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100"
+              >
+                إغلاق
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              <div className="flex flex-col gap-4">
+                {imageViewer.keys.map((key) => (
+                  <img
+                    key={key}
+                    src={`/api/dashboard/website-order-requests/${encodeURIComponent(imageViewer.orderId)}/image?key=${encodeURIComponent(key)}`}
+                    alt=""
+                    className="w-full rounded-xl border border-gray-200 bg-gray-50 object-contain"
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }

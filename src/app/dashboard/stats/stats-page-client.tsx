@@ -17,10 +17,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { StatsExcelExportDialog } from "@/components/dashboard/stats-excel-export-dialog";
 import {
   Banknote,
   CalendarRange,
   ClipboardList,
+  FileDown,
   Globe2,
   Loader2,
   MapPin,
@@ -115,6 +117,7 @@ export function StatsPageClient({ initial }: Props) {
   const [currencyFilter, setCurrencyFilter] = useState<string>(initial.currencyFilter || "ALL");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
 
   const rangeLabel = `${formatDate(data.range.startIso)} – ${formatDate(data.range.endIso)}`;
 
@@ -226,6 +229,16 @@ export function StatsPageClient({ initial }: Props) {
               <RefreshCw className="size-3.5" aria-hidden />
             )}
             تحديث
+          </button>
+          <button
+            type="button"
+            onClick={() => setExportDialogOpen(true)}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-brand-light/40 bg-brand-light/10 px-2.5 py-1.5 text-xs font-semibold text-brand-dark hover:bg-brand-light/20 disabled:opacity-50"
+            title="تصدير تقرير Excel"
+          >
+            <FileDown className="size-3.5 shrink-0" aria-hidden />
+            تصدير Excel
           </button>
         </div>
       </div>
@@ -535,6 +548,16 @@ export function StatsPageClient({ initial }: Props) {
           </div>
         </div>
       </div>
+
+      <StatsExcelExportDialog
+        open={exportDialogOpen}
+        onClose={() => setExportDialogOpen(false)}
+        availableCurrencies={data.availableCurrencies}
+        defaultCurrency={currencyFilter}
+        defaultPreset={preset}
+        defaultCustomFrom={customFrom}
+        defaultCustomTo={customTo}
+      />
     </div>
   );
 }

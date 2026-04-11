@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { Plus_Jakarta_Sans, Readex_Pro } from "next/font/google";
 import { cookies } from "next/headers";
 import "./globals.css";
+import { DashboardToaster } from "@/components/dashboard/dashboard-toaster";
 
 const jakartaLatin = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -59,6 +60,8 @@ export default async function RootLayout({
         <LocaleProvider initialLocale={locale}>{children}</LocaleProvider>
         {/* Dashboard modals portal here so `position:fixed` overlays stack above the app (body flex + overflow can confuse siblings). */}
         <div id="dashboard-modal-root" />
+        {/* After modal root so fixed toasts stack above fullscreen overlays; z-index in globals.css */}
+        <DashboardToaster />
       </body>
     </html>
   );

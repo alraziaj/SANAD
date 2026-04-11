@@ -8,6 +8,7 @@ import {
 } from "@/backend/actions/client-actions";
 import type { Client } from "@/generated/prisma/browser";
 import { ClientType } from "@/generated/prisma/enums";
+import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { formatNumber } from "@/frontend/format";
 import { Loader2, Pencil, Plus, Trash2, Users, X } from "lucide-react";
@@ -283,8 +284,8 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
       </div>
 
       {/* Desktop: table */}
-      <div className="mt-6 hidden overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl border border-gray-200 bg-white shadow-sm md:block">
-        <table className="w-max min-w-[60rem] divide-y divide-gray-200 text-sm">
+      <div className="mt-6 hidden w-full min-w-0 overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-sm md:block">
+        <table className="w-full min-w-0 table-fixed divide-y divide-gray-200 text-sm [&_th]:break-words [&_td]:break-words">
           <thead className="bg-gray-50">
             <tr>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">الاسم</th>
@@ -342,31 +343,30 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
                     </td>
                     <td className="px-4 py-3 text-gray-700">{c.country?.trim() ? c.country : "—"}</td>
                     <td className="px-4 py-3">
-                      <div className="flex flex-wrap items-center justify-start gap-2.5">
-                        <button
-                          type="button"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 shadow-sm ring-1 ring-emerald-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-emerald-200 hover:text-emerald-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                          title="تعديل"
-                          aria-label="تعديل"
-                          disabled={busy}
-                          onClick={() => openEdit(c)}
-                        >
-                          <Pencil className={actionIcon} strokeWidth={2.25} aria-hidden />
-                        </button>
-                        <button
-                          type="button"
-                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-800 shadow-sm ring-1 ring-red-200/90 transition-[color,background-color,transform,box-shadow] hover:bg-red-200 hover:text-red-950 hover:shadow-md active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:ring-gray-200"
-                          title="حذف"
-                          aria-label="حذف"
-                          disabled={busy}
-                          onClick={() => void handleDelete(c)}
-                        >
-                          {busy ? (
-                            <Loader2 className={`${actionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
-                          ) : (
-                            <Trash2 className={actionIcon} strokeWidth={2.25} aria-hidden />
-                          )}
-                        </button>
+                      <div className="flex justify-start">
+                        <DashboardActionsMenu
+                          items={[
+                            {
+                              id: "edit",
+                              label: "تعديل",
+                              icon: <Pencil className={actionIcon} strokeWidth={2.25} aria-hidden />,
+                              onClick: () => openEdit(c),
+                              disabled: busy,
+                            },
+                            {
+                              id: "delete",
+                              label: "حذف",
+                              icon: busy ? (
+                                <Loader2 className={`${actionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                              ) : (
+                                <Trash2 className={actionIcon} strokeWidth={2.25} aria-hidden />
+                              ),
+                              onClick: () => void handleDelete(c),
+                              disabled: busy,
+                              danger: true,
+                            },
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -446,31 +446,30 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
                     </div>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center justify-start gap-2.5">
-                    <button
-                      type="button"
-                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 shadow-sm ring-1 ring-emerald-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400"
-                      title="تعديل"
-                      aria-label="تعديل"
-                      disabled={busy}
-                      onClick={() => openEdit(c)}
-                    >
-                      <Pencil className={actionIcon} strokeWidth={2.25} aria-hidden />
-                    </button>
-                    <button
-                      type="button"
-                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-800 shadow-sm ring-1 ring-red-200/90 disabled:pointer-events-none disabled:bg-gray-100 disabled:text-gray-400"
-                      title="حذف"
-                      aria-label="حذف"
-                      disabled={busy}
-                      onClick={() => void handleDelete(c)}
-                    >
-                      {busy ? (
-                        <Loader2 className={`${actionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
-                      ) : (
-                        <Trash2 className={actionIcon} strokeWidth={2.25} aria-hidden />
-                      )}
-                    </button>
+                  <div className="mt-3 flex justify-start">
+                    <DashboardActionsMenu
+                      items={[
+                        {
+                          id: "edit",
+                          label: "تعديل",
+                          icon: <Pencil className={actionIcon} strokeWidth={2.25} aria-hidden />,
+                          onClick: () => openEdit(c),
+                          disabled: busy,
+                        },
+                        {
+                          id: "delete",
+                          label: "حذف",
+                          icon: busy ? (
+                            <Loader2 className={`${actionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                          ) : (
+                            <Trash2 className={actionIcon} strokeWidth={2.25} aria-hidden />
+                          ),
+                          onClick: () => void handleDelete(c),
+                          disabled: busy,
+                          danger: true,
+                        },
+                      ]}
+                    />
                   </div>
                 </article>
               );
