@@ -1,9 +1,11 @@
 import { getStores } from "@/backend/actions/store-actions";
 import { getSettings } from "@/backend/actions/settings-actions";
+import { requirePermissionOrRedirect } from "@/backend/auth-utils";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import { StoresPageClient } from "./stores-page-client";
 
 export default async function DashboardStoresPage() {
+  await requirePermissionOrRedirect("stores");
   const [storesRes, settingsRes] = await Promise.all([getStores(), getSettings()]);
 
   if (!storesRes.success || !settingsRes.success) {

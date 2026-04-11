@@ -1,14 +1,16 @@
 "use client";
 
 import { updateSettings } from "@/backend/actions/settings-actions";
+import type { EmployeeListRow } from "@/backend/actions/employee-actions";
 import type { Vehicle } from "@/generated/prisma/browser";
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES, normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SettingsResetSection } from "./settings-reset-section";
 import { SettingsVehiclesSection } from "./settings-vehicles-section";
+import { EmployeesPageClient } from "@/app/dashboard/employees/employees-page-client";
 
-type SettingsTab = "countries" | "vat" | "stats" | "vehicles" | "reset";
+type SettingsTab = "countries" | "vat" | "stats" | "vehicles" | "employees" | "reset";
 
 type Props = {
   initialCountries: string[];
@@ -20,6 +22,8 @@ type Props = {
   initialInternationalWeightUnit: string;
   initialStatsBaseCurrency: string;
   initialCurrencyRates: Record<string, unknown>;
+  isAdmin: boolean;
+  initialEmployees: EmployeeListRow[];
 };
 
 function toFiniteNumber(value: unknown, fallback = 0) {
@@ -32,13 +36,15 @@ function toFiniteNumber(value: unknown, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
-const TABS: { id: SettingsTab; label: string }[] = [
+const BASE_TABS: { id: SettingsTab; label: string }[] = [
   { id: "countries", label: "الدول المعتمدة" },
   { id: "vat", label: "إعدادات الضريبة" },
   { id: "stats", label: "إعدادات الإحصائيات" },
   { id: "vehicles", label: "المركبات والسائقون" },
   { id: "reset", label: "إعادة ضبط" },
 ];
+
+const EMPLOYEES_TAB: { id: SettingsTab; label: string } = { id: "employees", label: "الموظفون" };
 
 export function SettingsPageClient({
   initialCountries,
@@ -50,7 +56,12 @@ export function SettingsPageClient({
   initialInternationalWeightUnit,
   initialStatsBaseCurrency,
   initialCurrencyRates,
+  isAdmin,
+  initialEmployees,
 }: Props) {
+  const TABS = isAdmin
+    ? [...BASE_TABS.slice(0, 4), EMPLOYEES_TAB, ...BASE_TABS.slice(4)]
+    : BASE_TABS;
   const [activeTab, setActiveTab] = useState<SettingsTab>("countries");
   const [countries, setCountries] = useState<string[]>(() => [...initialCountries]);
   const [newCountry, setNewCountry] = useState("");
@@ -643,6 +654,13 @@ export function SettingsPageClient({
 
         {activeTab === "vehicles" ? (
           <SettingsVehiclesSection initialVehicles={initialVehicles} approvedCountries={countries} />
+        ) : null}
+
+        {activeTab === "employees" && isAdmin ? (
+          <EmployeesPageClient
+            initialEmployees={initialEmployees}
+            operatingCountries={countries}
+          />
         ) : null}
 
         {activeTab === "reset" ? (

@@ -1,7 +1,9 @@
 import { getDashboardStats } from "@/backend/actions/stats-actions";
+import { requirePermissionOrRedirect } from "@/backend/auth-utils";
 import { StatsPageClient } from "./stats-page-client";
 
 export default async function DashboardStatsPage() {
+  await requirePermissionOrRedirect("stats");
   const res = await getDashboardStats({ preset: "month" });
 
   if (!res.success) {

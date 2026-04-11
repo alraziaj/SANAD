@@ -1,8 +1,10 @@
 import { getClients } from "@/backend/actions/client-actions";
 import { getOperatingCountriesList } from "@/backend/actions/settings-actions";
+import { requirePermissionOrRedirect } from "@/backend/auth-utils";
 import { ClientsPageClient } from "./clients-page-client";
 
 export default async function DashboardClientsPage() {
+  await requirePermissionOrRedirect("clients");
   const [res, countriesRes] = await Promise.all([getClients({ limit: 500 }), getOperatingCountriesList()]);
 
   if (!res.success || !countriesRes.success) {

@@ -21,17 +21,43 @@ import { DashboardModalProvider, useDashboardModalOverlay } from "@/components/d
 import { DASHBOARD_ROUTE_TRANSITION_START } from "@/components/dashboard/dashboard-route-transition";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-const NAV = [
+type NavItem = {
+  href: string;
+  label: string;
+  icon: typeof Home;
+  /** "admin" → admins only, a permission key → admin OR has permission, undefined → everyone authenticated. */
+  gate?:
+    | "admin"
+    | "stats"
+    | "clients"
+    | "orders"
+    | "quotations"
+    | "invoices"
+    | "shipments"
+    | "stores"
+    | "settings";
+};
+
+const NAV: readonly NavItem[] = [
   { href: "/dashboard", label: "الرئيسية", icon: Home },
-  { href: "/dashboard/stats", label: "الإحصائيات", icon: BarChart3 },
-  { href: "/dashboard/clients", label: "العملاء", icon: Users },
-  { href: "/dashboard/orders", label: "الطلبات", icon: ClipboardList },
-  { href: "/dashboard/quotations", label: "عروض الأسعار", icon: FileSpreadsheet },
-  { href: "/dashboard/invoices", label: "الفواتير", icon: FileText },
-  { href: "/dashboard/shipments", label: "الشحنات", icon: Truck },
-  { href: "/dashboard/stores", label: "المستودعات", icon: Warehouse },
-  { href: "/dashboard/settings", label: "الإعدادات", icon: Settings },
+  { href: "/dashboard/stats", label: "الإحصائيات", icon: BarChart3, gate: "stats" },
+  { href: "/dashboard/clients", label: "العملاء", icon: Users, gate: "clients" },
+  { href: "/dashboard/orders", label: "الطلبات", icon: ClipboardList, gate: "orders" },
+  { href: "/dashboard/quotations", label: "عروض الأسعار", icon: FileSpreadsheet, gate: "quotations" },
+  { href: "/dashboard/invoices", label: "الفواتير", icon: FileText, gate: "invoices" },
+  { href: "/dashboard/shipments", label: "الشحنات", icon: Truck, gate: "shipments" },
+  { href: "/dashboard/stores", label: "المستودعات", icon: Warehouse, gate: "stores" },
+  { href: "/dashboard/settings", label: "الإعدادات", icon: Settings, gate: "settings" },
 ] as const;
+
+function filterNav(role: "ADMIN" | "USER", permissions: string[]): readonly NavItem[] {
+  if (role === "ADMIN") return NAV;
+  return NAV.filter((item) => {
+    if (!item.gate) return true;
+    if (item.gate === "admin") return false;
+    return permissions.includes(item.gate);
+  });
+}
 
 let dashboardNavPending = false;
 const dashboardNavPendingListeners = new Set<() => void>();
@@ -63,13 +89,22 @@ function navTargetMatchesPath(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function DashboardShellInner({ children }: { children: React.ReactNode }) {
+function DashboardShellInner({
+  children,
+  role,
+  permissions,
+}: {
+  children: React.ReactNode;
+  role: "ADMIN" | "USER";
+  permissions: string[];
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const { data: session, isPending } = useSession();
   const { fullscreenModalOpen } = useDashboardModalOverlay();
   const navPending = useSyncExternalStore(subscribeNavPending, getNavPendingSnapshot, getNavPendingServerSnapshot);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const visibleNav = filterNav(role, permissions);
 
   useEffect(() => {
     setDashboardNavPending(false);
@@ -109,24 +144,30 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             : "w-60 border-s opacity-100"
         }`}
       >
-        <div className="border-b border-white/10 px-3 py-3">
+        <div className="border-b border-white/10 px-3 py-4">
           <Link
             href="/dashboard"
-            className="flex w-full items-center justify-center"
+            className="group block w-full"
             onClick={(e) => onDashboardNavClick(e, "/dashboard")}
           >
-            <Image
-              src="/Logo-Ar&En-White.png"
-              alt="Al Tamayoz | التميز"
-              width={520}
-              height={200}
-              className="h-20 w-auto object-contain brightness-0 invert md:h-24"
-              priority
-            />
+            <div className="relative mx-auto flex w-full items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-b from-white/10 via-white/[0.06] to-white/[0.03] px-4 py-3 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.55)] ring-1 ring-white/10 backdrop-blur-sm transition-[transform,box-shadow,background] duration-300 group-hover:from-white/15 group-hover:to-white/5 group-hover:shadow-[0_12px_28px_-12px_rgba(0,0,0,0.6)]">
+              <span
+                aria-hidden
+                className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent"
+              />
+              <Image
+                src="/Logo-Ar&En-White.png"
+                alt="Al Tamayoz | التميز"
+                width={520}
+                height={200}
+                className="h-14 w-auto object-contain brightness-0 invert md:h-16"
+                priority
+              />
+            </div>
           </Link>
         </div>
         <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-3">
-          {NAV.map(({ href, label, icon: Icon }) => {
+          {visibleNav.map(({ href, label, icon: Icon }) => {
             const active =
               href === "/dashboard"
                 ? pathname === "/dashboard"
@@ -244,7 +285,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 
             <nav className="p-4">
               <div className="grid grid-cols-2 gap-3">
-                {NAV.map(({ href, label, icon: Icon }) => {
+                {visibleNav.map(({ href, label, icon: Icon }) => {
                   const active =
                     href === "/dashboard"
                       ? pathname === "/dashboard"
@@ -322,10 +363,20 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function DashboardShell({ children }: { children: React.ReactNode }) {
+export function DashboardShell({
+  children,
+  role,
+  permissions,
+}: {
+  children: React.ReactNode;
+  role: "ADMIN" | "USER";
+  permissions: string[];
+}) {
   return (
     <DashboardModalProvider>
-      <DashboardShellInner>{children}</DashboardShellInner>
+      <DashboardShellInner role={role} permissions={permissions}>
+        {children}
+      </DashboardShellInner>
     </DashboardModalProvider>
   );
 }

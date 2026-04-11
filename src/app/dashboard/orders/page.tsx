@@ -1,9 +1,11 @@
 import { getSettings } from "@/backend/actions/settings-actions";
 import { getWebsiteOrderRequests } from "@/backend/actions/website-order-request-actions";
+import { requirePermissionOrRedirect } from "@/backend/auth-utils";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import { OrdersRequestsClient } from "./orders-requests-client";
 
 export default async function DashboardOrdersPage() {
+  await requirePermissionOrRedirect("orders");
   const [res, settingsRes] = await Promise.all([
     getWebsiteOrderRequests({ limit: 500 }),
     getSettings(),

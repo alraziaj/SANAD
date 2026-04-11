@@ -4,6 +4,7 @@ import { useState } from "react";
 import { FileDown, Loader2 } from "lucide-react";
 import { useLocale } from "@/i18n/locale-context";
 import { InvoiceStatus } from "@/generated/prisma/enums";
+import { formatDate } from "@/frontend/format";
 
 export type PreviewInvoice = {
   id: string;
@@ -43,16 +44,8 @@ function fmtMoney(n: number, cur: string) {
   return `${n.toFixed(2)} ${cur}`;
 }
 
-function fmtDate(iso: string, locale: string) {
-  try {
-    return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    }).format(new Date(iso));
-  } catch {
-    return iso.slice(0, 10);
-  }
+function fmtDate(iso: string) {
+  return formatDate(iso);
 }
 
 function routeText(inv: PreviewInvoice): string {
@@ -202,11 +195,11 @@ export function InvoicePreviewClient({ invoice }: { invoice: PreviewInvoice }) {
         <div className="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
           <div className="rounded-xl bg-gray-50 px-3 py-2">
             <p className="text-[11px] text-gray-500">{t.issueDate}</p>
-            <p className="font-semibold text-gray-900">{fmtDate(invoice.issueDate, locale)}</p>
+            <p className="font-semibold text-gray-900" dir="ltr" lang="en">{fmtDate(invoice.issueDate)}</p>
           </div>
           <div className="rounded-xl bg-gray-50 px-3 py-2">
             <p className="text-[11px] text-gray-500">{t.dueDate}</p>
-            <p className="font-semibold text-gray-900">{fmtDate(invoice.dueDate, locale)}</p>
+            <p className="font-semibold text-gray-900" dir="ltr" lang="en">{fmtDate(invoice.dueDate)}</p>
           </div>
           <div className="rounded-xl bg-gray-50 px-3 py-2">
             <p className="text-[11px] text-gray-500">{t.total}</p>
@@ -334,7 +327,7 @@ export function InvoicePreviewClient({ invoice }: { invoice: PreviewInvoice }) {
                 key={ins.id}
                 className="flex items-center justify-between rounded-xl bg-gray-50 px-3 py-2"
               >
-                <span className="text-gray-700">{fmtDate(ins.dueDate, locale)}</span>
+                <span className="text-gray-700" dir="ltr" lang="en">{fmtDate(ins.dueDate)}</span>
                 <span className="font-semibold tabular-nums text-gray-900" dir="ltr">
                   {fmtMoney(ins.amount, invoice.currency)}
                 </span>

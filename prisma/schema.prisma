@@ -67,6 +67,12 @@ model User {
   emailVerified Boolean   @default(false)
   image         String?
   role          UserRole  @default(USER)
+  /** Employee-only fields. Null for the main admin or legacy users. */
+  username      String?   @unique
+  position      String?
+  placeOfWork   String?
+  /** Comma-separated permission keys (e.g. "quotations,shipments"). Empty for admin — ADMIN role grants all. */
+  permissions   String    @default("")
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 

@@ -85,6 +85,22 @@ export const auth = betterAuth({
         type: "string",
         defaultValue: "USER",
       },
+      permissions: {
+        type: "string",
+        defaultValue: "",
+      },
+      username: {
+        type: "string",
+        required: false,
+      },
+      position: {
+        type: "string",
+        required: false,
+      },
+      placeOfWork: {
+        type: "string",
+        required: false,
+      },
     },
   },
 });

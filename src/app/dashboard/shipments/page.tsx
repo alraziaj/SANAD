@@ -3,10 +3,12 @@ import { getSettings } from "@/backend/actions/settings-actions";
 import { getShipmentTrips } from "@/backend/actions/shipment-trip-actions";
 import { getStores } from "@/backend/actions/store-actions";
 import { getVehicles } from "@/backend/actions/vehicle-actions";
+import { requirePermissionOrRedirect } from "@/backend/auth-utils";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import { ShipmentsPageClient } from "./shipments-page-client";
 
 export default async function DashboardShipmentsPage() {
+  await requirePermissionOrRedirect("shipments");
   const [invRes, tripRes, vehRes, settingsRes, storesRes] = await Promise.all([
     getInvoicesWithTripForLogistics({ limit: 80 }),
     getShipmentTrips(),

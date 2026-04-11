@@ -2,6 +2,7 @@ import { ensureGeneralClient, getClientOptions } from "@/backend/actions/client-
 import { getQuotes } from "@/backend/actions/quote-actions";
 import { getSettings } from "@/backend/actions/settings-actions";
 import { prepareQuoteDraftFromWebsiteOrder } from "@/backend/actions/website-order-request-actions";
+import { requirePermissionOrRedirect } from "@/backend/auth-utils";
 import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import type { QuotePrefillFromWebsiteOrder } from "@/frontend/types/quote-from-order";
@@ -22,6 +23,7 @@ function toFiniteNumber(value: unknown, fallback = 0) {
 }
 
 export default async function DashboardQuotationsPage({ searchParams }: PageProps) {
+  await requirePermissionOrRedirect("quotations");
   const sp = searchParams ? await searchParams : {};
   const fromOrderRaw = sp.fromOrder;
   const fromOrderId = typeof fromOrderRaw === "string" && fromOrderRaw.trim() ? fromOrderRaw.trim() : undefined;

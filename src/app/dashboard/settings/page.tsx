@@ -1,7 +1,10 @@
 import { getSettings } from "@/backend/actions/settings-actions";
 import { getVehicles } from "@/backend/actions/vehicle-actions";
+import { listEmployees } from "@/backend/actions/employee-actions";
+import { getDashboardAccess, requirePermissionOrRedirect } from "@/backend/auth-utils";
 import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
+import { UserRole } from "@/generated/prisma/client";
 import { SettingsPageClient } from "./settings-page-client";
 
 function toFiniteNumber(value: unknown, fallback = 0) {
@@ -15,6 +18,7 @@ function toFiniteNumber(value: unknown, fallback = 0) {
 }
 
 export default async function DashboardSettingsPage() {
+  await requirePermissionOrRedirect("settings");
   const res = await getSettings();
 
   if (!res.success) {
@@ -50,6 +54,11 @@ export default async function DashboardSettingsPage() {
   const vehiclesRes = await getVehicles();
   const initialVehicles = vehiclesRes.success ? vehiclesRes.data : [];
 
+  const access = await getDashboardAccess();
+  const isAdmin = access?.role === UserRole.ADMIN;
+  const employeesRes = isAdmin ? await listEmployees() : null;
+  const initialEmployees = employeesRes && employeesRes.success ? employeesRes.data : [];
+
   return (
     <SettingsPageClient
       initialCountries={initialCountries}
@@ -61,6 +70,8 @@ export default async function DashboardSettingsPage() {
       initialInternationalWeightUnit={initialInternationalWeightUnit}
       initialStatsBaseCurrency={initialStatsBaseCurrency}
       initialCurrencyRates={initialCurrencyRates}
+      isAdmin={isAdmin}
+      initialEmployees={initialEmployees}
     />
   );
 }
