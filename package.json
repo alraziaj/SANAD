@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "node ./node_modules/next/dist/bin/next dev",
+    "dev": "node ./node_modules/next/dist/bin/next dev -p 2000",
     "build": "prisma migrate deploy && prisma db seed && next build",
-    "start": "next start",
+    "start": "next start -p 2000",
     "lint": "eslint",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
@@ -25,12 +25,13 @@
     "lucide-react": "^1.6.0",
     "next": "16.2.1",
     "pg": "^8.20.0",
-    "qrcode": "^1.5.4",
     "prisma": "^7.5.0",
+    "qrcode": "^1.5.4",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-hook-form": "^7.72.0",
     "recharts": "^3.8.1",
+    "resend": "^6.10.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {

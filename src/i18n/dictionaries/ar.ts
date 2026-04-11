@@ -199,7 +199,7 @@ export const ar = {
       title: "تواصل معنا",
       metaDescription: "راسل Tamayoz للاستفسارات وعروض الأسعار.",
       intro:
-        "نسعد باستقبال رسالتك أو يمكنك الاتصال بالبريد info@tamayoz.com أو الهاتف",
+        "نسعد باستقبال رسالتك أو يمكنك الاتصال بالبريد info@tamayozline.com أو الهاتف",
     },
     orderRequest: {
       title: "طلب شحن",
@@ -248,7 +248,10 @@ export const ar = {
     email: "البريد الإلكتروني",
     message: "الرسالة",
     submit: "إرسال",
+    sendWhatsapp: "إرسال عبر واتساب",
+    sending: "جارِ الإرسال...",
     thanks: "شكراً لتواصلك معنا.",
+    errorSend: "تعذّر إرسال الرسالة، حاول مرة أخرى.",
     whatsappLead: "تفضّل واتساب؟",
     whatsapp: "تحدث معنا",
     validation: {

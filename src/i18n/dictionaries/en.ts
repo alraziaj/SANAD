@@ -203,7 +203,7 @@ export const en: Messages = {
     contact: {
       title: "Contact us",
       metaDescription: "Reach Tamayoz for inquiries and quotes.",
-      intro: "We’d love to hear from you—email info@tamayoz.com or call",
+      intro: "We’d love to hear from you—email info@tamayozline.com or call",
     },
     orderRequest: {
       title: "Shipping request",
@@ -252,7 +252,10 @@ export const en: Messages = {
     email: "Email",
     message: "Message",
     submit: "Send",
+    sendWhatsapp: "Send via WhatsApp",
+    sending: "Sending...",
     thanks: "Thank you for reaching out.",
+    errorSend: "Couldn't send your message. Please try again.",
     whatsappLead: "Prefer WhatsApp?",
     whatsapp: "Chat with us",
     validation: {
