@@ -4,6 +4,7 @@ import { updateSettings } from "@/backend/actions/settings-actions";
 import type { EmployeeListRow } from "@/backend/actions/employee-actions";
 import type { Vehicle } from "@/generated/prisma/browser";
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES, normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
+import { PREDEFINED_COUNTRIES } from "@/frontend/constants/predefined-countries";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SettingsResetSection } from "./settings-reset-section";
@@ -14,6 +15,7 @@ type SettingsTab = "countries" | "vat" | "stats" | "vehicles" | "employees" | "r
 
 type Props = {
   initialCountries: string[];
+  initialCountryCurrencyMap: Record<string, string>;
   initialVehicles: Vehicle[];
   initialDefaultCurrency: string;
   initialVatPercent: number;
@@ -48,6 +50,7 @@ const EMPLOYEES_TAB: { id: SettingsTab; label: string } = { id: "employees", lab
 
 export function SettingsPageClient({
   initialCountries,
+  initialCountryCurrencyMap,
   initialVehicles,
   initialDefaultCurrency,
   initialVatPercent,
@@ -63,8 +66,23 @@ export function SettingsPageClient({
     ? [...BASE_TABS.slice(0, 4), EMPLOYEES_TAB, ...BASE_TABS.slice(4)]
     : BASE_TABS;
   const [activeTab, setActiveTab] = useState<SettingsTab>("countries");
-  const [countries, setCountries] = useState<string[]>(() => [...initialCountries]);
-  const [newCountry, setNewCountry] = useState("");
+  /** Toggle map: country name → active */
+  const [countryActive, setCountryActive] = useState<Record<string, boolean>>(() => {
+    const map: Record<string, boolean> = {};
+    const activeSet = new Set(initialCountries);
+    for (const c of PREDEFINED_COUNTRIES) {
+      map[c.name] = activeSet.has(c.name);
+    }
+    return map;
+  });
+  /** Currency map: country name → currency code */
+  const [countryCurrency, setCountryCurrency] = useState<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    for (const c of PREDEFINED_COUNTRIES) {
+      map[c.name] = initialCountryCurrencyMap[c.name] || c.defaultCurrency;
+    }
+    return map;
+  });
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [defaultCurrency, setDefaultCurrency] = useState(() => normalizeQuoteCurrencyCode(initialDefaultCurrency));
@@ -97,9 +115,27 @@ export function SettingsPageClient({
     return rows;
   });
 
+  /** Derived list of active country names (for vehicles/employees sections). */
+  const countries = PREDEFINED_COUNTRIES.filter((c) => countryActive[c.name]).map((c) => c.name);
+
   useEffect(() => {
-    setCountries([...initialCountries]);
+    const activeSet = new Set(initialCountries);
+    setCountryActive((prev) => {
+      const next: Record<string, boolean> = {};
+      for (const c of PREDEFINED_COUNTRIES) next[c.name] = activeSet.has(c.name);
+      return next;
+    });
   }, [initialCountries]);
+
+  useEffect(() => {
+    setCountryCurrency((prev) => {
+      const next: Record<string, string> = {};
+      for (const c of PREDEFINED_COUNTRIES) {
+        next[c.name] = initialCountryCurrencyMap[c.name] || prev[c.name] || c.defaultCurrency;
+      }
+      return next;
+    });
+  }, [initialCountryCurrencyMap]);
 
   useEffect(() => {
     setDefaultCurrency(normalizeQuoteCurrencyCode(initialDefaultCurrency));
@@ -127,20 +163,13 @@ export function SettingsPageClient({
     setRateRows(rows);
   }, [initialDefaultCurrency, initialVatPercent, initialStatsBaseCurrency, initialCurrencyRates]);
 
-  function addCountry() {
-    const t = newCountry.trim();
-    if (!t) return;
-    if (countries.includes(t)) {
-      setMessage({ kind: "err", text: "هذه الدولة موجودة بالفعل في القائمة." });
-      return;
-    }
-    setCountries((prev) => [...prev, t]);
-    setNewCountry("");
+  function toggleCountry(name: string) {
+    setCountryActive((prev) => ({ ...prev, [name]: !prev[name] }));
     setMessage(null);
   }
 
-  function removeCountry(name: string) {
-    setCountries((prev) => prev.filter((c) => c !== name));
+  function setCountryCurrencyCode(name: string, code: string) {
+    setCountryCurrency((prev) => ({ ...prev, [name]: code }));
     setMessage(null);
   }
 
@@ -148,12 +177,22 @@ export function SettingsPageClient({
     setSaving(true);
     setMessage(null);
     try {
-      const r = await updateSettings({ operatingCountries: countries });
+      const activeNames = PREDEFINED_COUNTRIES
+        .filter((c) => countryActive[c.name])
+        .map((c) => c.name);
+      const currencyMap: Record<string, string> = {};
+      for (const c of PREDEFINED_COUNTRIES) {
+        currencyMap[c.name] = countryCurrency[c.name] || c.defaultCurrency;
+      }
+      const r = await updateSettings({
+        operatingCountries: activeNames,
+        countryCurrencyMap: currencyMap,
+      });
       if (!r.success) {
         setMessage({ kind: "err", text: r.error });
         return;
       }
-      setMessage({ kind: "ok", text: "تم حفظ الدول المعتمدة." });
+      setMessage({ kind: "ok", text: "تم ��فظ الدول المعتمدة." });
     } finally {
       setSaving(false);
     }
@@ -309,61 +348,115 @@ export function SettingsPageClient({
 
       <div className="mt-6">
         {activeTab === "countries" ? (
-          <section className="max-w-xl rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+          <section className="max-w-2xl rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <h2 className="text-lg font-semibold text-brand-dark">الدول المعتمدة</h2>
+            <p className="mt-1 text-sm text-gray-600">
+              فعّل الدول التي تعمل بها واختر العملة لكل دولة.
+            </p>
 
-            <div className="mt-4 flex flex-wrap gap-2">
-              <input
-                type="text"
-                value={newCountry}
-                onChange={(e) => setNewCountry(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addCountry())}
-                placeholder="مثال: المملكة العربية السعودية"
-                className="min-w-[12rem] flex-1 rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-              />
-              <button
-                type="button"
-                onClick={addCountry}
-                className="inline-flex items-center gap-2 rounded-lg bg-brand-light px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent"
-              >
-                <Plus className="h-4 w-4" aria-hidden />
-                إضافة
-              </button>
-            </div>
-
-            <ul className="mt-4 space-y-2">
-              {countries.length === 0 ? (
-                <li className="rounded-lg border border-dashed border-gray-200 bg-gray-50 px-3 py-4 text-center text-sm text-gray-500">
-                  لا توجد دول بعد. أضف دولة واحدة على الأقل لتفعيل عروض الأسعار.
-                </li>
-              ) : (
-                countries.map((c) => (
-                  <li
-                    key={c}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-gray-100 bg-gray-50/80 px-3 py-2.5"
+            {/* Gulf countries */}
+            <div className="mt-5">
+              <h3 className="text-sm font-semibold text-gray-700">دول الخليج</h3>
+              <div className="mt-2 space-y-2">
+                {PREDEFINED_COUNTRIES.filter((c) => c.group === "gulf").map((c) => (
+                  <div
+                    key={c.name}
+                    className={`flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 transition-colors ${
+                      countryActive[c.name]
+                        ? "border-brand-light/40 bg-brand-light/5"
+                        : "border-gray-200 bg-gray-50/60"
+                    }`}
                   >
-                    <span className="text-sm font-medium text-gray-900">{c}</span>
+                    {/* Toggle */}
                     <button
                       type="button"
-                      onClick={() => removeCountry(c)}
-                      className="rounded-md p-1.5 text-red-600 hover:bg-red-50"
-                      aria-label={`حذف ${c}`}
+                      role="switch"
+                      aria-checked={!!countryActive[c.name]}
+                      onClick={() => toggleCountry(c.name)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                        countryActive[c.name] ? "bg-brand-light" : "bg-gray-300"
+                      }`}
                     >
-                      <Trash2 className="h-4 w-4" aria-hidden />
+                      <span
+                        className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                          countryActive[c.name] ? "-translate-x-5" : "translate-x-0"
+                        }`}
+                      />
                     </button>
-                  </li>
-                ))
-              )}
-            </ul>
 
-            <div className="mt-5 flex flex-wrap items-center gap-3">
+                    {/* Country name */}
+                    <span className="min-w-[5rem] text-sm font-medium text-gray-900">{c.name}</span>
+
+                    {/* Currency dropdown */}
+                    <select
+                      value={countryCurrency[c.name] || c.defaultCurrency}
+                      onChange={(e) => setCountryCurrencyCode(c.name, e.target.value)}
+                      className="h-9 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+                    >
+                      {CURRENCIES.map((cur) => (
+                        <option key={cur.code} value={cur.code}>
+                          {cur.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Other countries */}
+            <div className="mt-5">
+              <h3 className="text-sm font-semibold text-gray-700">دول أخرى</h3>
+              <div className="mt-2 space-y-2">
+                {PREDEFINED_COUNTRIES.filter((c) => c.group === "other").map((c) => (
+                  <div
+                    key={c.name}
+                    className={`flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 transition-colors ${
+                      countryActive[c.name]
+                        ? "border-brand-light/40 bg-brand-light/5"
+                        : "border-gray-200 bg-gray-50/60"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={!!countryActive[c.name]}
+                      onClick={() => toggleCountry(c.name)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                        countryActive[c.name] ? "bg-brand-light" : "bg-gray-300"
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                          countryActive[c.name] ? "-translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                    <span className="min-w-[5rem] text-sm font-medium text-gray-900">{c.name}</span>
+                    <select
+                      value={countryCurrency[c.name] || c.defaultCurrency}
+                      onChange={(e) => setCountryCurrencyCode(c.name, e.target.value)}
+                      className="h-9 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+                    >
+                      {CURRENCIES.map((cur) => (
+                        <option key={cur.code} value={cur.code}>
+                          {cur.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => void handleSaveCountries()}
-                className="rounded-lg bg-brand-dark px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
+                className="rounded-lg bg-brand-dark px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
               >
-                {saving ? "جاري الحفظ…" : "حفظ الدول"}
+                {saving ? "جاري الحفظ…" : "حفظ التغييرات"}
               </button>
             </div>
 
@@ -666,7 +759,9 @@ export function SettingsPageClient({
         {activeTab === "reset" ? (
           <SettingsResetSection
             onResetSuccess={() => {
-              setCountries([]);
+              const reset: Record<string, boolean> = {};
+              for (const c of PREDEFINED_COUNTRIES) reset[c.name] = false;
+              setCountryActive(reset);
               setMessage(null);
             }}
           />

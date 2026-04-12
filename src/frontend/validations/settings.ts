@@ -30,6 +30,8 @@ export const settingsSchema = z.object({
     .array(z.string().min(1, "اسم الدولة لا يمكن أن يكون فارغاً"))
     .max(80)
     .optional(),
+  /** خريطة اسم الدولة → رمز العملة. */
+  countryCurrencyMap: z.record(z.string(), z.string()).optional(),
 });
 
 export type SettingsFormData = z.infer<typeof settingsSchema>;

@@ -31,6 +31,11 @@ export default async function DashboardSettingsPage() {
   }
 
   const initialCountries = parseOperatingCountries(res.data.operatingCountries);
+  const initialCountryCurrencyMap: Record<string, string> = (() => {
+    const raw = (res.data as unknown as { countryCurrencyMap?: unknown }).countryCurrencyMap;
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw as Record<string, string>;
+    return {};
+  })();
   const initialDefaultCurrency = normalizeQuoteCurrencyCode(res.data.defaultCurrency);
   const initialVatPercent = toFiniteNumber(res.data.defaultTaxRate, 0);
   const statsBaseRaw = (res.data as unknown as { statsBaseCurrency?: unknown }).statsBaseCurrency;
@@ -62,6 +67,7 @@ export default async function DashboardSettingsPage() {
   return (
     <SettingsPageClient
       initialCountries={initialCountries}
+      initialCountryCurrencyMap={initialCountryCurrencyMap}
       initialVehicles={initialVehicles}
       initialDefaultCurrency={initialDefaultCurrency}
       initialVatPercent={initialVatPercent}

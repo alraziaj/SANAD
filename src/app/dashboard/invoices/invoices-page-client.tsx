@@ -186,8 +186,6 @@ type Props = {
   internationalWeightRequired: boolean;
   internationalWeightUnit: string;
   warehouses: Array<{ id: string; name: string; country: string; city: string }>;
-  /** When set (non-admin employee), auto-lock the currency filter to the employee's place-of-work currency. */
-  employeeCurrency?: string | null;
 };
 
 export function InvoicesPageClient({
@@ -202,14 +200,13 @@ export function InvoicesPageClient({
   internationalWeightRequired,
   internationalWeightUnit,
   warehouses,
-  employeeCurrency,
 }: Props) {
   const router = useRouter();
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [invoices, setInvoices] = useState(initialInvoices);
   const [listScope, setListScope] = useState<ListScope>(initialListScope);
-  const [currencyFilter, setCurrencyFilter] = useState<string>(employeeCurrency ?? "");
+  const [currencyFilter, setCurrencyFilter] = useState<string>("");
   const [clients, setClients] = useState(() => [...initialClients]);
   const scopeEffectSkip = useRef(true);
   const scopeFetchGen = useRef(0);
@@ -1079,8 +1076,7 @@ export function InvoicesPageClient({
         <select
           value={currencyFilter}
           onChange={(e) => setCurrencyFilter(e.target.value)}
-          disabled={!!employeeCurrency}
-          className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:bg-gray-100 disabled:cursor-not-allowed"
+          className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
         >
           <option value="">الكل</option>
           {availableCurrencies.map((cur) => (
@@ -1089,9 +1085,6 @@ export function InvoicesPageClient({
             </option>
           ))}
         </select>
-        {employeeCurrency ? (
-          <span className="text-xs text-gray-500">مقيّد حسب مكان العمل</span>
-        ) : null}
         </div>
       </div>
 

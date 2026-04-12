@@ -3,9 +3,8 @@ import { getInvoices } from "@/backend/actions/invoice-actions";
 import { getStores } from "@/backend/actions/store-actions";
 import { getSettings } from "@/backend/actions/settings-actions";
 import { requirePermissionOrRedirect } from "@/backend/auth-utils";
-import { normalizeQuoteCurrencyCode, countryCurrencyCode } from "@/frontend/constants/quote-currencies";
+import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
-import { UserRole } from "@/generated/prisma/client";
 import { InvoicesPageClient } from "./invoices-page-client";
 
 function toFiniteNumber(value: unknown, fallback = 0) {
@@ -19,9 +18,7 @@ function toFiniteNumber(value: unknown, fallback = 0) {
 }
 
 export default async function DashboardInvoicesPage() {
-  const access = await requirePermissionOrRedirect("invoices");
-  const isAdmin = access.role === UserRole.ADMIN;
-  const employeeCurrency = !isAdmin ? countryCurrencyCode(access.placeOfWork) : null;
+  await requirePermissionOrRedirect("invoices");
   const [general, invRes, clientsRes, settingsRes, storesRes] = await Promise.all([
     ensureGeneralClient(),
     // Default to showing all invoices so newly created manual invoices don't "disappear" after refresh.
@@ -76,7 +73,6 @@ export default async function DashboardInvoicesPage() {
       internationalWeightRequired={internationalWeightRequired}
       internationalWeightUnit={internationalWeightUnit}
       warehouses={warehouses}
-      employeeCurrency={employeeCurrency}
     />
   );
 }
