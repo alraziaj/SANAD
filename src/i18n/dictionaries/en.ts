@@ -39,20 +39,20 @@ export const en: Messages = {
     packaging: "Packaging",
     customServices: "Custom services",
     featuredLinks: "Quick links",
-    partners: "Partners",
+    partners: "Why choose us",
     trackShipment: "Track shipment",
     stayInTouch: "Stay in touch",
-    region: "GCC",
+    region: "Arabian Gulf & Egypt",
     blurb:
       "Tamayoz offers full logistics solutions covering freight, warehousing, and distribution—getting your shipments where they need to go, safely and on time.",
     copyright: "All rights reserved",
   },
   landing: {
-    heroBadge: "Integrated logistics solutions",
-    heroSubtitle: "Shipping, warehousing & distribution",
+    heroSubtitle: "Shipping, freight & import",
     heroDesc:
-      "Tamayoz Line Logistics offers integrated solutions for transporting and importing goods locally and internationally, with full commitment to speed, safety, and efficiency. We streamline shipping and clearance operations to ensure your goods arrive smoothly and on time.",
+      "Tamayoz Logistics offers integrated solutions for transporting and importing goods locally and internationally, with full commitment to speed, safety, and efficiency. We streamline shipping and clearance operations to ensure your goods arrive smoothly and on time.",
     heroCta: "Track your shipment",
+    heroQuoteCta: "Request a quote",
     servicesTitleBefore: "What integrated",
     servicesTitleHighlight: "logistics services",
     servicesTitleAfter: "do we offer?",
@@ -64,32 +64,22 @@ export const en: Messages = {
     cardTrackingDesc: "Advanced tracking so you can follow your shipment from start to finish.",
     cardCustomsTitle: "Customs clearance",
     cardCustomsDesc: "Professional clearance services to streamline import and export.",
-    featuresTitleBefore: "Why work with",
-    featuresTitleAfter: "",
+    cardFurnitureTitle: "Furniture moving",
+    cardFurnitureDesc:
+      "Careful packing, moving, and reassembly for home or office furniture—local and intercity—with trained crews and optional coverage.",
+    whyChooseUsTitle: "Why choose us",
     featureBullets: [
       "24/7 customer support for your shipments",
       "A broad partner network covering global destinations",
       "Competitive, transparent pricing—no hidden fees",
       "Tailored logistics for your business needs",
     ],
-    partnersKicker: "Our freight & shipping partners",
-    partnersTitleBefore: "We’re proud to partner with",
-    partnersHighlight: "leading global carriers",
-    partnersTitleAfter: "",
-    partnerRoad: "Road freight",
-    partnerAir: "Air freight",
-    partnerSea: "Sea freight",
-    partnerSmart: "Smart tracking",
-    partnerWarehouses: "Warehouses",
-    partnerCustoms: "Customs",
     faqKicker: "Q&A",
     faqTitleLine1: "Have questions?",
     faqTitleHighlight: "Answers to",
     faqSubtitle: "frequently asked questions",
     faqHelp: "Can’t find your answer? Send us a message—we’ll help as soon as we can.",
     faqContact: "Contact us",
-    testimonialsTitle: "What our customers say worldwide",
-    testimonialsSub: "Feedback on the logistics services we provide",
     ctaTitle: "Get a free quote today",
     ctaSub:
       "Reach out now for competitive rates and exclusive offers on shipping and warehousing.",
@@ -118,43 +108,6 @@ export const en: Messages = {
     coverageHq: "Headquarters",
     coverageLocations: "locations",
   },
-  testimonials: [
-    {
-      text: "Excellent, professional service! The Tamayoz team stayed on top of the shipment from start to finish.",
-      name: "Ahmed Mohamed",
-      country: "Egypt",
-    },
-    {
-      text: "The best logistics company I’ve used—on-time delivery and goods in perfect condition.",
-      name: "Fatima Ali",
-      country: "Morocco",
-    },
-    {
-      text: "Truly professional logistics—fair prices and fast execution.",
-      name: "Khalid Abdullah",
-      country: "UAE",
-    },
-    {
-      text: "Outstanding team—they shipped my goods safely and quickly.",
-      name: "Sara Ahmad",
-      country: "Lebanon",
-    },
-    {
-      text: "A seamless experience from start to finish.",
-      name: "Mohammad Hassan",
-      country: "Iraq",
-    },
-    {
-      text: "Thanks to Tamayoz for helping ship my cargo safely.",
-      name: "Noureddine",
-      country: "Algeria",
-    },
-    {
-      text: "Full-service logistics—shipping, storage, and distribution in one place.",
-      name: "Layla Mahmoud",
-      country: "Tunisia",
-    },
-  ],
   faqs: [
     {
       q: "How long does shipping take?",
@@ -178,7 +131,7 @@ export const en: Messages = {
       title: "About us",
       metaDescription: "Learn about Tamayoz and our logistics mission.",
       p1:
-        "Tamayoz Line Logistics offers integrated solutions for transporting and importing goods locally and internationally, with full commitment to speed, safety, and efficiency. We streamline shipping and clearance operations to ensure your goods arrive smoothly and on time.",
+        "Tamayoz Logistics offers integrated solutions for transporting and importing goods locally and internationally, with full commitment to speed, safety, and efficiency. We streamline shipping and clearance operations to ensure your goods arrive smoothly and on time.",
       p2:
         "We believe in transparent pricing, real-time tracking, and round-the-clock support so your goods arrive safely with less admin overhead.",
       services: "Our services",
@@ -206,10 +159,10 @@ export const en: Messages = {
       intro: "We’d love to hear from you—email info@tamayozline.com or call",
     },
     orderRequest: {
-      title: "Shipping request",
-      metaDescription: "Submit a shipping request—our team will reach out.",
+      title: "Quote request",
+      metaDescription: "Submit a quote request—our team will reach out.",
       backHome: "Back to home",
-      heading: "Shipping request",
+      heading: "Quote request",
       successTitle: "We received your request.",
       successSub: "Our team will contact you soon via WhatsApp.",
       newRequest: "New request",
@@ -234,6 +187,8 @@ export const en: Messages = {
         email: "Email (optional)",
         clientKind: "Client type",
         cargo: "Cargo description",
+        cargoCategory: "Shipment type | نوع الشحنة",
+        cargoOther: "Extra details | تفاصيل إضافية",
         weightKg: "Weight (kg) — optional",
         pieceCount: "Piece count — optional",
         totalVolume: "Total volume — optional",
@@ -243,7 +198,63 @@ export const en: Messages = {
         fromCity: "From city",
         toCountry: "To country",
         toCity: "To city",
+        pickupArea: "Pickup area | منطقة الاستلام",
+        deliveryArea: "Delivery area | منطقة التسليم",
+        itemOrigin: "Item origin / industry | منشأ البضاعة / الصناعة",
+        declaredPrice: "Declared value | القيمة المعلنة",
+        scopeLocal: "Local | محلي (within one country)",
+        scopeIntl: "International | دولي",
         selectPlaceholder: "— Select —",
+      },
+      flow: {
+        contact: {
+          title: "Name & WhatsApp | الاسم وواتساب",
+          subtitle: "Contact details | بيانات التواصل",
+        },
+        email: {
+          title: "Email & client type | البريد ونوع العميل",
+          subtitle: "Optional — you may skip | اختياري — يمكن التخطي",
+        },
+        scope: {
+          title: "Shipping scope | نطاق الشحن",
+          subtitle: "Local within one country, or cross-border | محلي داخل دولة واحدة، أو دولي بين دولتين",
+        },
+        cargo: {
+          title: "Shipment description | وصف الشحنة",
+          subtitle: "Choose a type and add details if needed | اختر النوع ثم أضف تفاصيل عند الحاجة",
+        },
+        local_country: {
+          title: "Country | الدولة",
+          subtitle: "Country where the move happens | الدولة التي تتم فيها الشحنة",
+        },
+        local_places: {
+          title: "Place to place within the city | من مكان إلى مكان داخل المدينة",
+          subtitle: "Pickup and delivery areas | منطقة الاستلام ومنطقة التسليم",
+        },
+        intl_from: {
+          title: "Origin | من أين؟",
+          subtitle: "Pickup country & city | دولة ومدينة الاستلام",
+        },
+        intl_to: {
+          title: "Destination | إلى أين؟",
+          subtitle: "Delivery country & city | دولة ومدينة التسليم",
+        },
+        intl_extras: {
+          title: "Extra details | تفاصيل إضافية",
+          subtitle: "Origin of goods and declared value | منشأ البضاعة والقيمة المعلنة",
+        },
+        schedule: {
+          title: "Schedule | الموعد",
+          subtitle: "Shipping or pickup date | تاريخ الشحن أو الاستلام",
+        },
+        dims: {
+          title: "Weight & size | الوزن والحجم",
+          subtitle: "Optional | اختياري",
+        },
+        photos: {
+          title: "Photos | صور للطلب",
+          subtitle: "Add photos or submit | أضف صوراً أو أرسل مباشرة",
+        },
       },
       wizard: {
         continue: "Continue",

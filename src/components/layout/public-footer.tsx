@@ -69,7 +69,7 @@ export function PublicFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="/#partners" className="transition-colors hover:text-brand-light">
+                <Link href="/#about" className="transition-colors hover:text-brand-light">
                   {f.partners}
                 </Link>
               </li>
@@ -106,6 +106,10 @@ export function PublicFooter() {
                 <span dir="ltr">+973 33300736</span>
               </div>
               <div className="flex items-center justify-center lg:justify-start gap-2">
+                <span className="text-brand-orange">☎</span>
+                <span dir="ltr">+201099644500</span>
+              </div>
+              <div className="flex items-center justify-center lg:justify-start gap-2">
                 <span className="text-brand-orange">✉</span>
                 <a href="mailto:info@tamayozline.com" className="hover:text-brand-light">
                   info@tamayozline.com
@@ -117,7 +121,7 @@ export function PublicFooter() {
                 href="https://www.instagram.com/special_choice_?igsh=MTdrMm5nNG1qY21pdQ=="
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-orange text-brand-dark transition-colors hover:bg-brand-orange-hover"
+                className="btn-crystal-pill-icon h-10 w-10"
                 aria-label={m.aria.instagram}
               >
                 <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
@@ -128,7 +132,7 @@ export function PublicFooter() {
                 href="https://www.facebook.com/share/1B7cRBL58D/?mibextid=wwXIfr"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-orange text-brand-dark transition-colors hover:bg-brand-orange-hover"
+                className="btn-crystal-pill-icon h-10 w-10"
                 aria-label={m.aria.facebook}
               >
                 <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
@@ -139,7 +143,7 @@ export function PublicFooter() {
                 href="https://vt.tiktok.com/ZSHQ9QFtQ/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-orange text-brand-dark transition-colors hover:bg-brand-orange-hover"
+                className="btn-crystal-pill-icon h-10 w-10"
                 aria-label={m.aria.tiktok}
               >
                 <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">

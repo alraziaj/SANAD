@@ -134,18 +134,131 @@ html[dir="ltr"] .font-english {
   background: rgba(0, 124, 192, 0.34);
 }
 
-/* Ultra-simple yellow crystal buttons (only yellow + white) */
+/* Ultra-simple yellow crystal buttons (FAB / icon hits) */
 .crystal-yellow {
   border-radius: 9999px;
-  background: rgba(251, 217, 20, 0.82);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.18);
-  transition: transform 200ms ease, background-color 200ms ease;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  background: rgba(251, 217, 20, 0.72);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  backdrop-filter: blur(20px) saturate(165%);
+  box-shadow:
+    0 12px 40px rgba(0, 0, 0, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 200ms ease, background-color 200ms ease, box-shadow 200ms ease;
 }
 
 .crystal-yellow:hover {
-  background: rgba(251, 217, 20, 0.92);
+  background: rgba(251, 217, 20, 0.85);
+  transform: translateY(-1px);
+  box-shadow:
+    0 16px 48px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+/**
+ * Crystal-glass pill CTAs — full pill + frosted glass; tint variants keep brand colors.
+ * Use with text utilities (e.g. text-brand-dark on --yellow).
+ */
+.btn-crystal-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow:
+    0 10px 36px rgba(0, 0, 0, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  transition: transform 200ms ease, box-shadow 200ms ease, background-color 200ms ease, border-color 200ms ease;
+}
+
+.btn-crystal-pill:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 14px 44px rgba(0, 0, 0, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.btn-crystal-pill--yellow {
+  background: rgba(251, 217, 20, 0.52);
+  color: var(--ikea-blue);
+}
+
+.btn-crystal-pill--yellow:hover {
+  background: rgba(251, 217, 20, 0.68);
+}
+
+.btn-crystal-pill--blue {
+  background: rgba(0, 88, 171, 0.42);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.38);
+}
+
+.btn-crystal-pill--blue:hover {
+  background: rgba(0, 61, 122, 0.52);
+}
+
+/* Green (e.g. WhatsApp) — still glass, keeps hue */
+.btn-crystal-pill--green {
+  background: rgba(22, 101, 52, 0.48);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.btn-crystal-pill--green:hover {
+  background: rgba(15, 81, 42, 0.58);
+}
+
+/* Outline on light backgrounds (e.g. About secondary link) */
+.btn-crystal-pill--outline-brand {
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--ikea-blue);
+  border-color: rgba(0, 88, 171, 0.38);
+}
+
+.btn-crystal-pill--outline-brand:hover {
+  background: rgba(0, 88, 171, 0.1);
+}
+
+/* Order-request page: yellow primary + sapphire secondary on gradient bg */
+.btn-crystal-pill--yellow-deep {
+  background: rgba(245, 197, 22, 0.5);
+  color: #214083;
+  font-weight: 700;
+}
+
+.btn-crystal-pill--yellow-deep:hover {
+  background: rgba(245, 197, 22, 0.68);
+}
+
+.btn-crystal-pill--sapphire {
+  background: rgba(33, 64, 131, 0.45);
+  color: #ffffff;
+  border-color: rgba(245, 197, 22, 0.38);
+}
+
+.btn-crystal-pill--sapphire:hover {
+  background: rgba(33, 64, 131, 0.62);
+}
+
+/* Small icon-only glass squares (footer socials) — still pill/circle */
+.btn-crystal-pill-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  background: rgba(251, 217, 20, 0.38);
+  color: var(--ikea-blue);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 200ms ease, background-color 200ms ease;
+}
+
+.btn-crystal-pill-icon:hover {
+  background: rgba(251, 217, 20, 0.55);
   transform: translateY(-1px);
 }
 
@@ -452,12 +565,26 @@ html[dir="ltr"] .font-english {
   transform-style: preserve-3d;
 }
 
+/* Touch / no hover: flip via .flipped (JS toggle) */
 .flip-card.flipped .flip-card-inner {
   transform: rotateY(180deg);
 }
 
 html[dir="rtl"] .flip-card.flipped .flip-card-inner {
   transform: rotateY(-180deg);
+}
+
+/* Pointer hover: flip on mouse hover; focus-within for keyboard */
+@media (hover: hover) {
+  .flip-card:hover .flip-card-inner,
+  .flip-card:focus-within .flip-card-inner {
+    transform: rotateY(180deg);
+  }
+
+  html[dir="rtl"] .flip-card:hover .flip-card-inner,
+  html[dir="rtl"] .flip-card:focus-within .flip-card-inner {
+    transform: rotateY(-180deg);
+  }
 }
 
 .flip-card-face {
@@ -474,18 +601,22 @@ html[dir="rtl"] .flip-card.flipped .flip-card-inner {
   overflow: hidden;
 }
 
+/* translateZ reduces z-fighting so the flipped “back” stays opaque white (not the section blue). */
 .flip-card-front {
-  background: rgba(251, 217, 20, 0.85);
+  background-color: var(--brand-orange);
+  border: 1px solid rgba(0, 88, 171, 0.18);
+  transform: rotateY(0deg) translateZ(2px);
 }
 
 .flip-card-back {
-  transform: rotateY(180deg);
-  background: linear-gradient(135deg, var(--ikea-blue) 0%, var(--ikea-blue-bright) 100%);
-  color: #ffffff;
+  background-color: #ffffff;
+  color: var(--ikea-black);
+  border: 1px solid rgba(0, 88, 171, 0.12);
+  transform: rotateY(180deg) translateZ(2px);
 }
 
 html[dir="rtl"] .flip-card-back {
-  transform: rotateY(-180deg);
+  transform: rotateY(-180deg) translateZ(2px);
 }
 
 /* ── Mobile refinements ── */

@@ -438,6 +438,14 @@ model WebsiteOrderRequest {
 
   clientKind ClientType
 
+  /** LOCAL = محلي (same country, place-to-place); INTERNATIONAL = دولي */
+  shipmentScope String @default("INTERNATIONAL")
+
+  /** Shipment category key from website form dropdown (e.g. ELECTRONICS, OTHER). */
+  cargoCategory String @default("OTHER")
+  /** Free text when category is OTHER or extra notes. */
+  cargoOtherDetail String?
+
   cargoDescription String
   weightKg         Float?
   pieceCount       Int?
@@ -453,6 +461,11 @@ model WebsiteOrderRequest {
   fromCity    String
   toCountry   String
   toCity      String
+
+  /** دولي: origin / manufacturing country of goods (الصناعة) */
+  itemOrigin String?
+  /** دولي: declared value / price hint */
+  declaredPrice String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

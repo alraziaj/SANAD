@@ -13,7 +13,7 @@ export function LandingOrderChatForm() {
     <div className="fixed bottom-6 start-6 z-50">
       <Link
         href="/order-request"
-        className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-orange text-brand-dark shadow-lg ring-4 ring-white/90 transition-transform hover:scale-105 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/60"
+        className="crystal-yellow flex h-16 w-16 items-center justify-center shadow-lg ring-4 ring-white/90 transition-transform hover:scale-105 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/60"
         aria-label={label}
       >
         <MessageCircle className="h-8 w-8" strokeWidth={2.25} aria-hidden />

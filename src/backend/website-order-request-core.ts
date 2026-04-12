@@ -39,6 +39,9 @@ export async function createWebsiteOrderRequestFromPayload(
         whatsapp: p.whatsapp,
         email: p.email ?? null,
         clientKind: p.clientKind,
+        shipmentScope: p.shipmentScope,
+        cargoCategory: p.cargoCategory,
+        cargoOtherDetail: p.cargoOtherDetail ?? null,
         cargoDescription: p.cargoDescription,
         weightKg: p.weightKg ?? null,
         pieceCount: p.pieceCount ?? null,
@@ -49,6 +52,8 @@ export async function createWebsiteOrderRequestFromPayload(
         fromCity: p.fromCity,
         toCountry: p.toCountry,
         toCity: p.toCity,
+        itemOrigin: p.itemOrigin ?? null,
+        declaredPrice: p.declaredPrice ?? null,
       },
     })) as { id: string };
     return { success: true as const, id: created.id };

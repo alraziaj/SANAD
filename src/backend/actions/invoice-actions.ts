@@ -591,6 +591,13 @@ export async function applyInvoiceUpdate(
     return { success: false as const, error: "Invoice is already fully paid" };
   }
 
+  if (paymentAmt > 0) {
+    const newPaid = inv.amountPaid + paymentAmt;
+    if (newPaid > inv.total + 1e-4) {
+      return { success: false as const, error: "Payment exceeds invoice total" };
+    }
+  }
+
   if (data.cancelInvoice) {
     if (inv.status === InvoiceStatus.PAID) {
       return { success: false as const, error: "Cannot cancel a paid invoice" };
@@ -691,6 +698,10 @@ export async function recordPayment(id: string, amount: number) {
   }
 
   const newAmountPaid = invoice.amountPaid + amount;
+  if (newAmountPaid > invoice.total + 1e-4) {
+    return { success: false as const, error: "Payment exceeds invoice total" };
+  }
+
   const newStatus =
     newAmountPaid >= invoice.total - 1e-4
       ? InvoiceStatus.PAID

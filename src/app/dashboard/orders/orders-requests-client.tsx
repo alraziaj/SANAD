@@ -4,6 +4,10 @@ import { rejectWebsiteOrderRequest } from "@/backend/actions/website-order-reque
 import type { WebsiteOrderRequest } from "@/generated/prisma/browser";
 import { ClientType } from "@/generated/prisma/enums";
 import {
+  WEBSITE_ORDER_CARGO_CATEGORY_LABELS,
+  type WebsiteOrderCargoCategoryKey,
+} from "@/frontend/validations/website-order-request";
+import {
   DashboardActionsMenu,
   type DashboardActionMenuItem,
 } from "@/components/dashboard/dashboard-actions-menu";
@@ -18,6 +22,15 @@ const KIND_AR: Record<ClientType, string> = {
   [ClientType.GOVERNMENT]: "جهة حكومية",
   [ClientType.ORGANIZATION]: "مؤسسة",
 };
+
+const SCOPE_BI: Record<string, string> = {
+  LOCAL: "Local | محلي",
+  INTERNATIONAL: "International | دولي",
+};
+
+function cargoCategoryLabel(key: string) {
+  return WEBSITE_ORDER_CARGO_CATEGORY_LABELS[key as WebsiteOrderCargoCategoryKey] ?? key;
+}
 
 const actionIcon = "h-4 w-4 shrink-0 text-gray-600";
 
@@ -200,10 +213,33 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
                     </div>
                   </div>
 
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
+                    <div className="rounded-lg bg-gray-50 px-2 py-1.5">
+                      <p className="text-gray-500">Scope | النطاق</p>
+                      <p className="font-medium text-gray-900">{SCOPE_BI[row.shipmentScope] ?? row.shipmentScope}</p>
+                    </div>
+                    <div className="rounded-lg bg-gray-50 px-2 py-1.5">
+                      <p className="text-gray-500">Type | النوع</p>
+                      <p className="font-medium text-gray-900 line-clamp-2">
+                        {cargoCategoryLabel(row.cargoCategory)}
+                      </p>
+                    </div>
+                  </div>
+
                   <div className="mt-3 rounded-xl bg-gray-50 px-3 py-2">
-                    <p className="text-[11px] text-gray-500">الشحنة</p>
+                    <p className="text-[11px] text-gray-500">Shipment | الشحنة</p>
                     <p className="mt-0.5 line-clamp-3 text-sm text-gray-900">{row.cargoDescription}</p>
                   </div>
+
+                  {row.shipmentScope === "INTERNATIONAL" && (row.itemOrigin || row.declaredPrice) ? (
+                    <div className="mt-2 rounded-xl border border-gray-100 bg-white px-3 py-2 text-xs">
+                      <p className="text-[11px] text-gray-500">Origin / Price | المنشأ / القيمة</p>
+                      <p className="mt-0.5 text-gray-800" dir="ltr">
+                        {(row.itemOrigin ?? "").trim() || "—"}
+                        {row.declaredPrice ? ` · ${row.declaredPrice}` : ""}
+                      </p>
+                    </div>
+                  ) : null}
 
                   <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-gray-100 bg-white px-3 py-2">
                     <p className="text-[11px] text-gray-500">الصور</p>
@@ -282,6 +318,8 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
             <th className="px-3 py-3 text-start font-semibold text-gray-700">واتساب</th>
             <th className="px-3 py-3 text-start font-semibold text-gray-700">البريد</th>
             <th className="px-3 py-3 text-start font-semibold text-gray-700">النوع</th>
+            <th className="px-2 py-3 text-start font-semibold text-gray-700">Scope</th>
+            <th className="px-2 py-3 text-start font-semibold text-gray-700">Category</th>
             <th className="px-3 py-3 text-start font-semibold text-gray-700">الشحنة</th>
             <th className="w-[5.5rem] px-2 py-3 text-center font-semibold text-gray-700">الصور</th>
             <th className="px-3 py-3 text-start font-semibold text-gray-700">وزن / قطع / حجم</th>
@@ -308,7 +346,21 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
                   {row.email ?? "—"}
                 </td>
                 <td className="whitespace-nowrap px-3 py-3 text-gray-800">{KIND_AR[row.clientKind]}</td>
-                <td className="max-w-xs px-3 py-3 text-gray-800">{row.cargoDescription}</td>
+                <td className="max-w-[6rem] px-2 py-3 text-[11px] leading-tight text-gray-800">
+                  {SCOPE_BI[row.shipmentScope] ?? row.shipmentScope}
+                </td>
+                <td className="max-w-[8rem] px-2 py-3 text-[11px] leading-tight text-gray-800">
+                  {cargoCategoryLabel(row.cargoCategory)}
+                </td>
+                <td className="max-w-xs px-3 py-3 text-gray-800">
+                  <div className="line-clamp-2">{row.cargoDescription}</div>
+                  {row.shipmentScope === "INTERNATIONAL" && (row.itemOrigin || row.declaredPrice) ? (
+                    <div className="mt-1 text-[11px] text-gray-500" dir="ltr">
+                      {(row.itemOrigin ?? "").trim() || "—"}
+                      {row.declaredPrice ? ` · ${row.declaredPrice}` : ""}
+                    </div>
+                  ) : null}
+                </td>
                 <td className="px-2 py-3 text-center align-middle">
                   {row.imageStorageKeys.length === 0 ? (
                     <span className="text-gray-400">—</span>

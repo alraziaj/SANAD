@@ -1,7 +1,7 @@
 import { LocaleProvider } from "@/i18n/locale-context";
 import type { Locale } from "@/i18n/types";
 import { defaultLocale, locales } from "@/i18n/types";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Readex_Pro } from "next/font/google";
 import { cookies } from "next/headers";
 import "./globals.css";
@@ -24,15 +24,20 @@ const readexArabic = Readex_Pro({
 });
 
 export const metadata: Metadata = {
-  title: {
-    default: "تميّز | خدمات الشحن والتخزين والتوزيع",
-    template: "%s | Tamayoz",
-  },
+  title: "Tamayoz",
   description:
     "Integrated logistics: freight, warehousing, shipment tracking, and customs clearance.",
   other: {
     "apple-mobile-web-app-status-bar-style": "black-translucent",
   },
+};
+
+/** Full-bleed under iOS status bar; theme matches public hero / brand blue (not pure black). */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#0058ab",
 };
 
 export default async function RootLayout({
@@ -52,10 +57,6 @@ export default async function RootLayout({
       dir={rtl ? "rtl" : "ltr"}
       className={`${jakartaLatin.variable} ${readexArabic.variable} h-full antialiased`}
     >
-
-      <head>
-        <meta name="theme-color" content="#000000" />
-      </head>
       <body className="flex min-h-full flex-col font-sans">
         <LocaleProvider initialLocale={locale}>{children}</LocaleProvider>
         {/* Dashboard modals portal here so `position:fixed` overlays stack above the app (body flex + overflow can confuse siblings). */}

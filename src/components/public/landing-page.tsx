@@ -4,7 +4,7 @@ import { useLocale } from "@/i18n/locale-context";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, MessageCircle, Plus } from "lucide-react";
+import { ArrowUp, MessageCircle, Plus, Sofa } from "lucide-react";
 
 import { RegionMap } from "./region-map";
 
@@ -18,43 +18,23 @@ const HERO_IMAGES = [
   "/Giza%20Egypt.png",
 ] as const;
 
-/**
- * Maps each testimonial country name (in English or Arabic, as written in the
- * dictionaries) to its ISO 3166-1 alpha-2 code. The code is used to look up the
- * matching flag image from flagcdn.com so the country label can show that
- * country's flag as its background.
- */
-const COUNTRY_CODE_BY_NAME: Record<string, string> = {
-  // English
-  Egypt: "eg",
-  Morocco: "ma",
-  UAE: "ae",
-  "United Arab Emirates": "ae",
-  Lebanon: "lb",
-  Iraq: "iq",
-  Algeria: "dz",
-  Tunisia: "tn",
-  // Arabic
-  "مصر": "eg",
-  "المغرب": "ma",
-  "الإمارات": "ae",
-  "لبنان": "lb",
-  "العراق": "iq",
-  "الجزائر": "dz",
-  "تونس": "tn",
-};
-
-
 export function LandingPage() {
   const { messages: m } = useLocale();
-  const testimonials = m.testimonials;
   const faqs = m.faqs;
-  const [ti, setTi] = useState(0);
   const [showTop, setShowTop] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
   const [heroIdx, setHeroIdx] = useState(0);
   const [flippedCards, setFlippedCards] = useState<Set<number>>(new Set());
+  /** Touch / no-hover devices: flip by tap. Fine pointer: flip via CSS :hover only. */
+  const [needsTapToFlip, setNeedsTapToFlip] = useState(false);
 
+  useEffect(() => {
+    const mq = window.matchMedia("(hover: none)");
+    const sync = () => setNeedsTapToFlip(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   const toggleFlip = (index: number) => {
     setFlippedCards((prev) => {
@@ -185,7 +165,7 @@ export function LandingPage() {
     <div className="overflow-x-hidden bg-gray-100 text-gray-900">
 
       {/* ── HERO ── */}
-      <section className="relative min-h-svh overflow-hidden text-white">
+      <section className="relative min-h-svh overflow-hidden bg-brand-dark text-white supports-[min-height:100dvh]:min-h-[100dvh]">
         {/* Cross-fade hero background (cities) */}
         <div className="absolute inset-0">
           {HERO_IMAGES.map((src, idx) => (
@@ -253,143 +233,207 @@ export function LandingPage() {
         <div className="pointer-events-none absolute start-[12%] bottom-[22%] h-2.5 w-2.5 rounded-full bg-brand-orange/80" aria-hidden />
         <div className="pointer-events-none absolute start-[40%] top-[16%] h-1.5 w-1.5 animate-pulse rounded-full bg-white/60" aria-hidden />
 
-        {/* Hero content */}
-        <div className="relative z-10 mx-auto flex min-h-svh max-w-7xl flex-col items-center gap-6 px-4 pb-10 pt-32 sm:gap-8 sm:px-6 sm:pb-16 sm:pt-28 lg:flex-row lg:gap-12 lg:pt-32">
-          {/* Left: text */}
-          <div className="flex-1 text-center lg:text-start">
-            <div className="hero-item mb-4 inline-block sm:mb-6" style={{ animationDelay: "0.1s" }}>
-              <span className="glass-btn glass-pill inline-flex px-4 py-1.5 text-xs font-medium text-white sm:px-5 sm:py-2 sm:text-sm">
-                {m.landing.heroBadge}
-              </span>
-            </div>
-            <h1
-              className="hero-item mb-4 text-2xl font-extrabold leading-tight text-white drop-shadow-sm sm:mb-6 sm:text-4xl md:text-5xl lg:text-6xl"
-              style={{ animationDelay: "0.32s" }}
-            >
-              {m.landing.heroSubtitle}
-            </h1>
-            <p
-              className="hero-item mx-auto mb-6 max-w-xl text-sm leading-relaxed text-white/85 sm:mb-8 sm:text-base md:text-lg lg:mx-0"
-              style={{ animationDelay: "0.5s" }}
-            >
-              {m.landing.heroDesc}
-            </p>
-
-
-            {/* Track / CTA bar */}
-            <form
-              className="hero-item mx-auto flex w-full max-w-sm items-center gap-2 rounded-full bg-white/10 p-1.5 ps-4 ring-1 ring-white/20 backdrop-blur sm:max-w-md sm:p-2 sm:ps-5 lg:mx-0"
-              style={{ animationDelay: "0.78s" }}
-              onSubmit={(e) => e.preventDefault()}
-            >
-              <input
-                type="text"
-                placeholder="TM-000000"
-                aria-label={m.landing.heroCta}
-                className="min-w-0 flex-1 bg-transparent text-sm text-white placeholder-white/50 outline-none"
-              />
-              <Link
-                href="/login"
-                className="cta-pulse shrink-0 rounded-full bg-brand-orange px-4 py-1.5 text-xs font-semibold text-brand-dark transition-colors hover:bg-brand-orange-hover sm:px-5 sm:py-2 sm:text-sm"
+        {/* Hero content — vertically centered; pt clears fixed nav */}
+        <div className="relative z-10 mx-auto flex min-h-svh w-full max-w-7xl flex-col px-4 supports-[min-height:100dvh]:min-h-[100dvh] sm:px-6">
+          <div className="flex flex-1 flex-col justify-center pb-14 pt-[calc(env(safe-area-inset-top)+5.5rem)] sm:pb-20 sm:pt-[calc(env(safe-area-inset-top)+5rem)] md:pb-24 lg:pt-[calc(env(safe-area-inset-top)+5.5rem)]">
+            <div className="w-full max-w-3xl text-center lg:mx-0 lg:max-w-none lg:text-start">
+              <h1
+                className="hero-item mb-4 text-2xl font-extrabold leading-tight text-white drop-shadow-sm sm:mb-6 sm:text-4xl md:text-5xl lg:text-6xl"
+                style={{ animationDelay: "0.32s" }}
               >
-                {m.landing.heroCta}
-              </Link>
-            </form>
+                {m.landing.heroSubtitle}
+              </h1>
+              <p
+                className="hero-item mx-auto mb-6 max-w-xl text-sm leading-relaxed text-white/85 sm:mb-8 sm:text-base md:text-lg lg:mx-0"
+                style={{ animationDelay: "0.5s" }}
+              >
+                {m.landing.heroDesc}
+              </p>
 
-            {/* Mobile-only truck under tracking bar */}
-            <div className="hero-item mt-6 lg:hidden" style={{ animationDelay: "0.9s" }}>
-              <div className="relative mx-auto aspect-[4/3] w-full max-w-[260px] sm:max-w-xs">
-                <Image
-                  src="/Full%20Truck.png"
-                  alt=""
-                  fill
-                  sizes="260px"
-                  className="object-contain drop-shadow-2xl"
+              {/* Track bar — above quote CTA */}
+              <form
+                className="hero-item mx-auto mb-6 flex w-full max-w-sm items-center gap-2 rounded-full bg-white/10 p-1.5 ps-4 ring-1 ring-white/20 backdrop-blur sm:mb-8 sm:max-w-md sm:p-2 sm:ps-5 lg:mx-0 lg:justify-start"
+                style={{ animationDelay: "0.62s" }}
+                onSubmit={(e) => e.preventDefault()}
+              >
+                <input
+                  type="text"
+                  placeholder="TM-000000"
+                  aria-label={m.landing.heroCta}
+                  className="min-w-0 flex-1 bg-transparent text-sm text-white placeholder-white/50 outline-none"
                 />
-              </div>
-            </div>
-          </div>
+                <Link
+                  href="/login"
+                  className="cta-pulse btn-crystal-pill btn-crystal-pill--yellow shrink-0 px-4 py-1.5 text-xs font-semibold sm:px-5 sm:py-2 sm:text-sm"
+                >
+                  {m.landing.heroCta}
+                </Link>
+              </form>
 
-          {/* Right: truck illustration (desktop only) */}
-          <div
-            className="hero-item relative hidden flex-1 lg:block"
-            style={{ animationDelay: "0.4s" }}
-          >
-            <div className="relative mx-auto aspect-[4/3] w-full max-w-xl">
-              <Image
-                src="/Full%20Truck.png"
-                alt=""
-                fill
-                priority
-                sizes="45vw"
-                className="object-contain drop-shadow-2xl"
-              />
+              <div
+                className="hero-item flex w-full max-w-sm justify-center sm:max-w-md lg:mx-0 lg:justify-start"
+                style={{ animationDelay: "0.78s" }}
+              >
+                <Link
+                  href="/order-request"
+                  className="btn-crystal-pill btn-crystal-pill--yellow inline-flex w-full items-center justify-center gap-2 px-6 py-3 text-sm font-semibold sm:w-auto sm:px-8 sm:text-base"
+                >
+                  <MessageCircle className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden />
+                  {m.landing.heroQuoteCta}
+                </Link>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
       {/* ── SERVICES ── */}
-      <section id="services" className="scroll-mt-24 bg-white py-10 sm:py-12 md:py-16">
+      <section id="services" className="scroll-mt-24 bg-brand-dark py-10 sm:py-12 md:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="anim-init mb-5 text-center sm:mb-8">
-            <h2 className="mb-2 px-2 text-xl font-bold text-gray-800 sm:mb-4 sm:px-4 sm:text-2xl md:text-3xl lg:text-4xl">
+            <h2 className="mb-2 px-2 text-xl font-bold text-white sm:mb-4 sm:px-4 sm:text-2xl md:text-3xl lg:text-4xl">
               {m.landing.servicesTitleBefore}{" "}
-              {m.landing.servicesTitleHighlight}{" "}
+              <span className="text-brand-orange">{m.landing.servicesTitleHighlight}</span>{" "}
               {m.landing.servicesTitleAfter}
             </h2>
           </div>
           <div className="anim-init mx-auto mb-6 max-w-4xl px-2 text-center sm:mb-10 sm:px-4" data-delay="80">
-            <p className="text-xs leading-relaxed text-gray-700 sm:text-sm md:text-base lg:text-lg">
+            <p className="text-xs leading-relaxed text-white/85 sm:text-sm md:text-base lg:text-lg">
               {m.landing.servicesIntro}
             </p>
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-5 md:gap-6 lg:gap-8">
-            <div id="international-freight" className={`flip-card scroll-mt-24 cursor-pointer h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(0) ? " flipped" : ""}`} tabIndex={0} onClick={() => toggleFlip(0)}>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4 lg:gap-6">
+            <div
+              id="international-freight"
+              className={`flip-card scroll-mt-24 h-44 sm:h-56 md:h-64 lg:h-72 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/90 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-dark ${needsTapToFlip && flippedCards.has(0) ? "flipped" : ""} ${needsTapToFlip ? "cursor-pointer" : "cursor-default"}`}
+              tabIndex={0}
+              role={needsTapToFlip ? "button" : undefined}
+              aria-pressed={needsTapToFlip ? flippedCards.has(0) : undefined}
+              aria-label={needsTapToFlip ? m.landing.cardFreightTitle : undefined}
+              onClick={needsTapToFlip ? () => toggleFlip(0) : undefined}
+              onKeyDown={
+                needsTapToFlip
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        toggleFlip(0);
+                      }
+                    }
+                  : undefined
+              }
+            >
               <div className="flip-card-inner">
                 <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
-                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
-                    <svg className="h-6 w-6 text-white sm:h-7 sm:w-7 md:h-8 md:w-8" fill="currentColor" viewBox="0 0 24 24">
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-light/15 ring-2 ring-brand-dark/10 sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
+                    <svg className="h-6 w-6 text-brand-dark sm:h-7 sm:w-7 md:h-8 md:w-8" fill="currentColor" viewBox="0 0 24 24">
                       <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" />
                     </svg>
                   </div>
                   <h3 className="text-sm font-semibold text-brand-dark sm:text-base md:text-xl">{m.landing.cardFreightTitle}</h3>
                 </div>
-                <div className="flip-card-face flip-card-back p-4 text-center sm:p-5 md:p-6">
-                  <h3 className="mb-2 text-sm font-semibold sm:mb-3 sm:text-base md:text-lg">{m.landing.cardFreightTitle}</h3>
-                  <p className="text-xs leading-relaxed text-white/90 sm:text-sm">{m.landing.cardFreightDesc}</p>
+                <div className="flip-card-face flip-card-back bg-white p-4 text-center sm:p-5 md:p-6">
+                  <h3 className="mb-2 text-sm font-semibold text-brand-dark sm:mb-3 sm:text-base md:text-lg">{m.landing.cardFreightTitle}</h3>
+                  <p className="text-xs leading-relaxed text-gray-600 sm:text-sm">{m.landing.cardFreightDesc}</p>
                 </div>
               </div>
             </div>
-            <div id="tracking" className={`flip-card scroll-mt-24 cursor-pointer h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(1) ? " flipped" : ""}`} tabIndex={0} onClick={() => toggleFlip(1)}>
+            <div
+              id="tracking"
+              className={`flip-card scroll-mt-24 h-44 sm:h-56 md:h-64 lg:h-72 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/90 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-dark ${needsTapToFlip && flippedCards.has(1) ? "flipped" : ""} ${needsTapToFlip ? "cursor-pointer" : "cursor-default"}`}
+              tabIndex={0}
+              role={needsTapToFlip ? "button" : undefined}
+              aria-pressed={needsTapToFlip ? flippedCards.has(1) : undefined}
+              aria-label={needsTapToFlip ? m.landing.cardTrackingTitle : undefined}
+              onClick={needsTapToFlip ? () => toggleFlip(1) : undefined}
+              onKeyDown={
+                needsTapToFlip
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        toggleFlip(1);
+                      }
+                    }
+                  : undefined
+              }
+            >
               <div className="flip-card-inner">
                 <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
-                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
-                    <svg className="h-6 w-6 text-white sm:h-7 sm:w-7 md:h-8 md:w-8" fill="currentColor" viewBox="0 0 24 24">
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-light/15 ring-2 ring-brand-dark/10 sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
+                    <svg className="h-6 w-6 text-brand-dark sm:h-7 sm:w-7 md:h-8 md:w-8" fill="currentColor" viewBox="0 0 24 24">
                       <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
                     </svg>
                   </div>
                   <h3 className="text-sm font-semibold text-brand-dark sm:text-base md:text-xl">{m.landing.cardTrackingTitle}</h3>
                 </div>
-                <div className="flip-card-face flip-card-back p-4 text-center sm:p-5 md:p-6">
-                  <h3 className="mb-2 text-sm font-semibold sm:mb-3 sm:text-base md:text-lg">{m.landing.cardTrackingTitle}</h3>
-                  <p className="text-xs leading-relaxed text-white/90 sm:text-sm">{m.landing.cardTrackingDesc}</p>
+                <div className="flip-card-face flip-card-back bg-white p-4 text-center sm:p-5 md:p-6">
+                  <h3 className="mb-2 text-sm font-semibold text-brand-dark sm:mb-3 sm:text-base md:text-lg">{m.landing.cardTrackingTitle}</h3>
+                  <p className="text-xs leading-relaxed text-gray-600 sm:text-sm">{m.landing.cardTrackingDesc}</p>
                 </div>
               </div>
             </div>
-            <div className={`flip-card cursor-pointer h-44 sm:h-56 md:h-64 lg:h-72${flippedCards.has(2) ? " flipped" : ""}`} tabIndex={0} onClick={() => toggleFlip(2)}>
+            <div
+              id="customs"
+              className={`flip-card scroll-mt-24 h-44 sm:h-56 md:h-64 lg:h-72 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/90 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-dark ${needsTapToFlip && flippedCards.has(2) ? "flipped" : ""} ${needsTapToFlip ? "cursor-pointer" : "cursor-default"}`}
+              tabIndex={0}
+              role={needsTapToFlip ? "button" : undefined}
+              aria-pressed={needsTapToFlip ? flippedCards.has(2) : undefined}
+              aria-label={needsTapToFlip ? m.landing.cardCustomsTitle : undefined}
+              onClick={needsTapToFlip ? () => toggleFlip(2) : undefined}
+              onKeyDown={
+                needsTapToFlip
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        toggleFlip(2);
+                      }
+                    }
+                  : undefined
+              }
+            >
               <div className="flip-card-inner">
                 <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
-                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-orange sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
-                    <svg className="h-6 w-6 text-white sm:h-7 sm:w-7 md:h-8 md:w-8" fill="currentColor" viewBox="0 0 24 24">
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-light/15 ring-2 ring-brand-dark/10 sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
+                    <svg className="h-6 w-6 text-brand-dark sm:h-7 sm:w-7 md:h-8 md:w-8" fill="currentColor" viewBox="0 0 24 24">
                       <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" />
                     </svg>
                   </div>
                   <h3 className="text-sm font-semibold text-brand-dark sm:text-base md:text-xl">{m.landing.cardCustomsTitle}</h3>
                 </div>
-                <div className="flip-card-face flip-card-back p-4 text-center sm:p-5 md:p-6">
-                  <h3 className="mb-2 text-sm font-semibold sm:mb-3 sm:text-base md:text-lg">{m.landing.cardCustomsTitle}</h3>
-                  <p className="text-xs leading-relaxed text-white/90 sm:text-sm">{m.landing.cardCustomsDesc}</p>
+                <div className="flip-card-face flip-card-back bg-white p-4 text-center sm:p-5 md:p-6">
+                  <h3 className="mb-2 text-sm font-semibold text-brand-dark sm:mb-3 sm:text-base md:text-lg">{m.landing.cardCustomsTitle}</h3>
+                  <p className="text-xs leading-relaxed text-gray-600 sm:text-sm">{m.landing.cardCustomsDesc}</p>
+                </div>
+              </div>
+            </div>
+            <div
+              id="furniture"
+              className={`flip-card scroll-mt-24 h-44 sm:h-56 md:h-64 lg:h-72 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/90 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-dark ${needsTapToFlip && flippedCards.has(3) ? "flipped" : ""} ${needsTapToFlip ? "cursor-pointer" : "cursor-default"}`}
+              tabIndex={0}
+              role={needsTapToFlip ? "button" : undefined}
+              aria-pressed={needsTapToFlip ? flippedCards.has(3) : undefined}
+              aria-label={needsTapToFlip ? m.landing.cardFurnitureTitle : undefined}
+              onClick={needsTapToFlip ? () => toggleFlip(3) : undefined}
+              onKeyDown={
+                needsTapToFlip
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        toggleFlip(3);
+                      }
+                    }
+                  : undefined
+              }
+            >
+              <div className="flip-card-inner">
+                <div className="flip-card-face flip-card-front p-3 text-center sm:p-4 md:p-6">
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-light/15 ring-2 ring-brand-dark/10 sm:mb-4 sm:h-14 sm:w-14 md:h-16 md:w-16">
+                    <Sofa className="h-6 w-6 text-brand-dark sm:h-7 sm:w-7 md:h-8 md:w-8" strokeWidth={2} aria-hidden />
+                  </div>
+                  <h3 className="text-sm font-semibold text-brand-dark sm:text-base md:text-xl">{m.landing.cardFurnitureTitle}</h3>
+                </div>
+                <div className="flip-card-face flip-card-back bg-white p-4 text-center sm:p-5 md:p-6">
+                  <h3 className="mb-2 text-sm font-semibold text-brand-dark sm:mb-3 sm:text-base md:text-lg">{m.landing.cardFurnitureTitle}</h3>
+                  <p className="text-xs leading-relaxed text-gray-600 sm:text-sm">{m.landing.cardFurnitureDesc}</p>
                 </div>
               </div>
             </div>
@@ -397,27 +441,28 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* ── FEATURES ── */}
+      {/* ── WHY CHOOSE US (full truck + bullets) ── */}
       <section id="about" className="scroll-mt-24 bg-gray-100 py-10 sm:py-12 md:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="anim-init mb-8 text-center sm:mb-12">
             <h2 className="mb-4 text-2xl font-bold text-gray-800 sm:text-3xl md:text-4xl">
-              {m.landing.featuresTitleBefore}{" "}
-              <span className="inline-flex translate-y-[0.1em] items-center justify-center align-middle">
-                <Image
-                  src="/al-tamayoz-logo.png"
-                  alt="Al Tamayoz | التميز"
-                  width={2481}
-                  height={3508}
-                  priority
-                  className="h-[30px] w-auto object-contain sm:h-[60px]"
-                />
-              </span>
-              {m.landing.featuresTitleAfter ? ` ${m.landing.featuresTitleAfter}` : ""}
+              {m.landing.whyChooseUsTitle}
             </h2>
           </div>
-          <div className="grid grid-cols-1 items-center gap-8 sm:gap-10 lg:grid-cols-2 lg:gap-12">
-            <div className="space-y-3 sm:space-y-4 md:space-y-6">
+          <div className="grid grid-cols-1 items-center gap-8 sm:gap-10 lg:grid-cols-2 lg:gap-12 lg:gap-x-10">
+            <div className="anim-init order-2 flex justify-center lg:order-1" data-delay="100">
+              <div className="relative aspect-[4/3] w-full max-w-md sm:max-w-lg lg:max-w-xl">
+                <Image
+                  src="/Full%20Truck.png"
+                  alt=""
+                  fill
+                  sizes="(max-width: 1024px) 100vw, 40vw"
+                  priority={false}
+                  className="object-contain object-center drop-shadow-xl"
+                />
+              </div>
+            </div>
+            <div className="order-1 space-y-3 sm:space-y-4 md:space-y-6 lg:order-2">
               {m.landing.featureBullets.map((title, idx) => (
                 <div
                   key={idx}
@@ -432,68 +477,6 @@ export function LandingPage() {
                   </div>
                 </div>
               ))}
-            </div>
-            <div className="anim-init from-left text-center lg:text-start" data-delay="100">
-              <div className="relative mx-auto h-48 w-full max-w-full overflow-hidden sm:h-64 md:h-80 lg:h-96 lg:overflow-visible">
-                <div className="pointer-events-none absolute -end-4 top-1/2 w-[320px] max-w-none -translate-y-1/2 sm:-end-8 sm:w-[420px] md:w-[520px] lg:-end-28 lg:w-[720px]">
-                  <Image
-                    src="/Truck.png"
-                    alt=""
-                    width={1536}
-                    height={768}
-                    priority={false}
-                    className="h-auto w-full object-contain drop-shadow-xl"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── PARTNERS ── */}
-      <section id="partners" className="scroll-mt-24 bg-brand-dark py-10 sm:py-12 md:py-16">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="anim-init mb-3 text-center sm:mb-4">
-            <p className="text-sm font-medium text-brand-orange sm:text-base md:text-lg">{m.landing.partnersKicker}</p>
-          </div>
-          <div className="anim-init mb-8 text-center sm:mb-12 md:mb-16" data-delay="80">
-            <h2 className="mb-4 text-2xl font-bold text-white sm:text-3xl md:text-4xl">
-              {m.landing.partnersTitleBefore}{" "}
-              {m.landing.partnersHighlight}{" "}
-              {m.landing.partnersTitleAfter}
-            </h2>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4 md:gap-6">
-            <div className="anim-init cursor-pointer rounded-2xl bg-brand-orange/80 p-3 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl sm:rounded-3xl sm:p-4" data-delay="0">
-              <div className="mb-2 flex h-20 w-full items-center justify-center sm:mb-3 sm:h-24 md:h-32">
-                <div className="crystal-yellow flex h-14 w-14 items-center justify-center rounded-2xl sm:h-16 sm:w-16 sm:rounded-3xl md:h-20 md:w-20">
-                  <svg className="h-8 w-8 text-brand-light sm:h-10 sm:w-10 md:h-12 md:w-12" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm13.5-9l1.96 2.5H17V9.5h2.5zm-1.5 9c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z" />
-                  </svg>
-                </div>
-              </div>
-              <h3 className="text-center text-xs font-semibold text-brand-dark sm:text-sm">{m.landing.partnerRoad}</h3>
-            </div>
-            <div className="anim-init cursor-pointer rounded-2xl bg-brand-orange/80 p-3 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl sm:rounded-3xl sm:p-4" data-delay="80">
-              <div className="mb-2 flex h-20 w-full items-center justify-center sm:mb-3 sm:h-24 md:h-32">
-                <div className="crystal-yellow flex h-14 w-14 items-center justify-center rounded-2xl sm:h-16 sm:w-16 sm:rounded-3xl md:h-20 md:w-20">
-                  <svg className="h-8 w-8 text-brand-light sm:h-10 sm:w-10 md:h-12 md:w-12" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
-                  </svg>
-                </div>
-              </div>
-              <h3 className="text-center text-xs font-semibold text-brand-dark sm:text-sm">{m.landing.partnerSmart}</h3>
-            </div>
-            <div className="anim-init cursor-pointer rounded-2xl bg-brand-orange/80 p-3 shadow-lg backdrop-blur-[18px] transition-all duration-300 hover:scale-[1.03] hover:shadow-xl sm:rounded-3xl sm:p-4" data-delay="160">
-              <div className="mb-2 flex h-20 w-full items-center justify-center sm:mb-3 sm:h-24 md:h-32">
-                <div className="crystal-yellow flex h-14 w-14 items-center justify-center rounded-2xl sm:h-16 sm:w-16 sm:rounded-3xl md:h-20 md:w-20">
-                  <svg className="h-8 w-8 text-brand-light sm:h-10 sm:w-10 md:h-12 md:w-12" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" />
-                  </svg>
-                </div>
-              </div>
-              <h3 className="text-center text-xs font-semibold text-brand-dark sm:text-sm">{m.landing.partnerCustoms}</h3>
             </div>
           </div>
         </div>
@@ -534,7 +517,7 @@ export function LandingPage() {
               </p>
               <Link
                 href="/contact"
-                className="inline-block rounded-xl bg-brand-orange px-6 py-3 text-sm font-semibold text-brand-dark shadow-lg transition-all duration-300 hover:scale-105 hover:bg-brand-orange-hover hover:shadow-xl sm:px-8 sm:py-3.5 sm:text-base md:px-10 md:py-4 md:text-lg"
+                className="btn-crystal-pill btn-crystal-pill--yellow inline-block px-6 py-3 text-sm font-semibold transition-transform duration-300 hover:scale-105 sm:px-8 sm:py-3.5 sm:text-base md:px-10 md:py-4 md:text-lg"
               >
                 {m.landing.coverageContact}
               </Link>
@@ -546,16 +529,20 @@ export function LandingPage() {
       {/* ── FAQ (phone chat style) ── */}
       <section className="bg-gray-100 py-10 sm:py-12 md:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="flex flex-col items-center gap-8 sm:gap-10 lg:gap-12">
-            <div className="anim-init flex w-full justify-center" data-delay="0">
+          <div className="flex flex-col items-center gap-8 sm:gap-10 lg:flex-row lg:items-center lg:justify-between lg:gap-12 xl:gap-16">
+            {/* Explicit width: `lg:w-auto` + child `w-full` collapsed to 0 in RTL flex, hiding the frame */}
+            <div
+              className="anim-init flex w-full max-w-[306px] shrink-0 justify-center sm:max-w-[320px] lg:w-[min(100%,340px)] lg:max-w-[340px] lg:justify-center"
+              data-delay="0"
+            >
               {/* Phone frame — locked to LTR so the chat layout (notch, status bar,
                   bubble sides) stays identical in Arabic and English. Each bubble's
                   text uses dir="auto" so Arabic content still renders RTL inside. */}
-              <div dir="ltr" className="relative mx-auto w-full max-w-[260px] sm:max-w-[280px] md:max-w-[306px]">
+              <div dir="ltr" className="relative w-full">
                 {/* Device frame image */}
                 <div className="relative aspect-[9/19.5] w-full drop-shadow-2xl">
                   <Image
-                    src="/iPhone_air_frame.png"
+                    src="/iPhone_pro_17.png"
                     alt=""
                     fill
                     priority={false}
@@ -625,7 +612,7 @@ export function LandingPage() {
                       <button
                         type="button"
                         aria-label={m.landing.faqContact}
-                        className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-orange text-brand-dark shadow-sm transition-transform hover:scale-105"
+                        className="btn-crystal-pill btn-crystal-pill--yellow flex h-9 w-9 items-center justify-center transition-transform hover:scale-105"
                       >
                         <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden>
                           <path d="M2 10l16-7-7 16-2-7-7-2z" />
@@ -636,7 +623,7 @@ export function LandingPage() {
                 </div>
               </div>
             </div>
-            <div className="anim-init  text-center" data-delay="0">
+            <div className="anim-init w-full max-w-xl text-center lg:max-w-none lg:flex-1 lg:text-start" data-delay="0">
               <p className="mb-3 text-base font-medium text-brand-orange sm:mb-4 sm:text-lg md:mb-6 md:text-xl">{m.landing.faqKicker}</p>
               <h2 className="mb-4 text-2xl font-bold text-brand-dark sm:mb-5 sm:text-3xl md:mb-6 md:text-4xl lg:text-5xl">
                 {m.landing.faqTitleLine1}{" "}
@@ -646,87 +633,10 @@ export function LandingPage() {
               <p className="mb-6 text-sm leading-relaxed text-gray-700 sm:mb-8 sm:text-base md:mb-10 md:text-lg lg:text-xl">{m.landing.faqHelp}</p>
               <Link
                 href="/contact"
-                className="inline-block rounded-xl bg-brand-orange px-6 py-3 text-sm font-semibold text-brand-dark shadow-lg transition-all duration-300 hover:scale-105 hover:bg-brand-orange-hover hover:shadow-xl sm:px-8 sm:py-3.5 sm:text-base md:px-10 md:py-4 md:text-lg"
+                className="btn-crystal-pill btn-crystal-pill--yellow inline-block px-6 py-3 text-sm font-semibold transition-transform duration-300 hover:scale-105 sm:px-8 sm:py-3.5 sm:text-base md:px-10 md:py-4 md:text-lg"
               >
                 {m.landing.faqContact}
               </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── TESTIMONIALS ── */}
-      <section className="bg-gray-100 py-10 sm:py-12 md:py-16">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="anim-init mb-8 text-center sm:mb-10 md:mb-12">
-            <h2 className="mb-3 text-2xl font-bold text-brand-dark sm:mb-4 sm:text-3xl md:text-4xl">{m.landing.testimonialsTitle}</h2>
-            <p className="text-sm leading-relaxed text-gray-700 sm:text-base md:text-lg">{m.landing.testimonialsSub}</p>
-          </div>
-          <div className="anim-init relative mx-auto max-w-2xl text-center" data-delay="100">
-            <button
-              type="button"
-              className="absolute start-0 top-1/2 z-10 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-brand-orange text-brand-dark transition-colors hover:bg-brand-orange-hover lg:flex"
-              aria-label={m.aria.prevTestimonial}
-              onClick={() => setTi((i) => (i - 1 + testimonials.length) % testimonials.length)}
-            >
-              <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clipRule="evenodd" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              className="absolute end-0 top-1/2 z-10 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-brand-orange text-brand-dark transition-colors hover:bg-brand-orange-hover lg:flex"
-              aria-label={m.aria.nextTestimonial}
-              onClick={() => setTi((i) => (i + 1) % testimonials.length)}
-            >
-              <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clipRule="evenodd" />
-              </svg>
-            </button>
-            <div className="mx-auto max-w-sm rounded-xl bg-white p-5 shadow-lg sm:max-w-md sm:p-6 md:p-8">
-              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-light sm:mb-5 sm:h-14 sm:w-14 md:mb-6 md:h-16 md:w-16">
-                <svg className="h-7 w-7 text-white sm:h-8 sm:w-8 md:h-10 md:w-10" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" />
-                </svg>
-              </div>
-              <p className="mb-4 text-xs leading-relaxed text-gray-700 sm:mb-5 sm:text-sm md:mb-6">{testimonials[ti].text}</p>
-              <h3 className="mb-2 text-base font-bold uppercase tracking-wide text-gray-800 sm:text-lg">{testimonials[ti].name}</h3>
-              {(() => {
-                const country = testimonials[ti].country;
-                const code = COUNTRY_CODE_BY_NAME[country];
-                if (!code) {
-                  return (
-                    <p className="text-sm font-medium text-brand-light">{country}</p>
-                  );
-                }
-                return (
-                  <div className="relative mx-auto flex h-11 w-fit min-w-[160px] items-center justify-center overflow-hidden rounded-full px-6 shadow-md ring-1 ring-black/20">
-                    {/* Country flag image (the "background") */}
-                    <img
-                      src={`/flags/${code}.png`}
-                      alt=""
-                      aria-hidden
-                      className="absolute inset-0 h-full w-full object-cover"
-                    />
-                    {/* Dark overlay for text contrast */}
-                    <span
-                      className="absolute inset-0 bg-black/40"
-                      aria-hidden
-                    />
-                    {/* Country label */}
-                    <span
-                      className="relative z-10 text-sm font-bold uppercase tracking-wide text-white"
-                      style={{ textShadow: "0 1px 2px rgba(0,0,0,0.75)" }}
-                    >
-                      {country}
-                    </span>
-                  </div>
-                );
-              })()}
-            </div>
-            <div className="mt-4 flex justify-center gap-3 lg:hidden">
-              <button type="button" className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-orange text-lg font-bold text-brand-dark transition-colors hover:bg-brand-orange-hover sm:h-12 sm:w-12" onClick={() => setTi((i) => (i - 1 + testimonials.length) % testimonials.length)} aria-label={m.aria.prevTestimonial}>‹</button>
-              <button type="button" className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-orange text-lg font-bold text-brand-dark transition-colors hover:bg-brand-orange-hover sm:h-12 sm:w-12" onClick={() => setTi((i) => (i + 1) % testimonials.length)} aria-label={m.aria.nextTestimonial}>›</button>
             </div>
           </div>
         </div>
@@ -739,8 +649,8 @@ export function LandingPage() {
           <p className="mb-6 text-sm text-white/90 sm:mb-8 sm:text-base md:text-lg">{m.landing.ctaSub}</p>
           <div className="mx-auto max-w-2xl">
             <Link
-              href="/contact"
-              className="cta-pulse inline-block rounded-lg bg-brand-orange px-8 py-3 text-sm font-semibold text-brand-dark transition-colors hover:bg-brand-orange-hover sm:px-10 sm:py-3.5 sm:text-base md:px-12 md:py-4 md:text-lg"
+              href="/order-request"
+              className="cta-pulse btn-crystal-pill btn-crystal-pill--yellow inline-block px-8 py-3 text-sm font-semibold sm:px-10 sm:py-3.5 sm:text-base md:px-12 md:py-4 md:text-lg"
             >
               {m.landing.ctaButton}
             </Link>

@@ -83,6 +83,7 @@ function invoiceUiErrorMessage(msg: string): string {
     "Invalid installment date": "تاريخ أحد الأقساط غير صالح",
     "Installment amount must be positive": "يجب أن يكون مبلغ كل قسط أكبر من صفر",
     "Invoice is already fully paid": "الفاتورة مدفوعة بالكامل",
+    "Payment exceeds invoice total": "لا يمكن أن يتجاوز مجموع المدفوعات إجمالي الفاتورة",
     "Cannot record payment on archived invoice": "لا يمكن تسجيل دفعة على فاتورة مؤرشفة",
     "Only draft invoices can be deleted": "يمكن حذف الفواتير المسودة فقط",
     "Failed to delete invoice": "تعذر حذف الفاتورة",
@@ -919,6 +920,14 @@ export function InvoicesPageClient({
     if (editCancelInvoice && recordPaymentAmount > 0) {
       toast.error("لا يمكن تسجيل دفعة مع إلغاء الفاتورة.");
       return;
+    }
+
+    if (recordPaymentAmount > 0) {
+      const remaining = Math.max(0, editTarget.total - editTarget.amountPaid);
+      if (recordPaymentAmount > remaining + 1e-4) {
+        toast.error("لا يمكن أن يتجاوز مبلغ الدفعة المبلغ المتبقي أو إجمالي الفاتورة.");
+        return;
+      }
     }
 
     setEditSaving(true);
@@ -2279,6 +2288,11 @@ export function InvoicesPageClient({
                             type="number"
                             inputMode="decimal"
                             min={0}
+                            max={
+                              editTarget.status === InvoiceStatus.PAID || editCancelInvoice
+                                ? undefined
+                                : Math.max(0, editTarget.total - editTarget.amountPaid)
+                            }
                             step="any"
                             value={editPaymentAmount}
                             onChange={(e) => setEditPaymentAmount(e.target.value)}

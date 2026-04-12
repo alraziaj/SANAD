@@ -26,7 +26,7 @@ export function ServicesPageBody() {
         <div className="mt-12 text-center">
           <Link
             href="/contact"
-            className="inline-block rounded-xl bg-brand-orange px-8 py-3 font-semibold text-brand-dark transition-colors hover:bg-brand-orange-hover"
+            className="btn-crystal-pill btn-crystal-pill--yellow inline-block px-8 py-3 font-semibold"
           >
             {p.cta}
           </Link>

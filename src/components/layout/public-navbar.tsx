@@ -53,7 +53,7 @@ export function PublicNavbar() {
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute("content", barSolid ? "#ffffff" : "#000000");
+      meta.setAttribute("content", barSolid ? "#ffffff" : "#0058ab");
     }
   }, [barSolid]);
 
@@ -75,7 +75,7 @@ export function PublicNavbar() {
   return (
     <>
       <nav
-        className={`fixed start-0 end-0 top-0 z-50 transition-[background-color,box-shadow,backdrop-filter,border-color] duration-300 ${
+        className={`fixed start-0 end-0 top-0 z-50 pt-[env(safe-area-inset-top)] transition-[background-color,box-shadow,backdrop-filter,border-color] duration-300 ${
           barSolid
             ? "border-b border-black/10 bg-white/95 shadow-md backdrop-blur-[15px]"
             : "border-transparent bg-transparent shadow-none backdrop-blur-none"
@@ -114,7 +114,7 @@ export function PublicNavbar() {
             <li>
               <Link
                 href="/login"
-                className="rounded-full bg-brand-light px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-accent"
+                className="btn-crystal-pill btn-crystal-pill--blue px-5 py-2 text-sm font-semibold"
               >
                 {m.nav.login}
               </Link>

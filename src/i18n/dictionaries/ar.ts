@@ -37,20 +37,20 @@ export const ar = {
     packaging: "التعبئة والتغليف",
     customServices: "خدمات مخصصة",
     featuredLinks: "روابط مميزة",
-    partners: "الشركاء",
+    partners: "لماذا تختارنا",
     trackShipment: "تتبع الشحنة",
     stayInTouch: "لنبقى على تواصل",
-    region: "الخليج العربي",
+    region: "الخليج العربي ومصر",
     blurb:
       "نقدم لك في Tamayoz حلول لوجستية شاملة تغطي جميع احتياجاتك من الشحن والتخزين والتوزيع. نضمن وصول شحناتك بأمان وسرعة إلى أي مكان في العالم.",
     copyright: "جميع الحقوق محفوظة",
   },
   landing: {
-    heroBadge: "حلول لوجستية متكاملة",
-    heroSubtitle: "لخدمات الشحن والتخزين والتوزيع",
+    heroSubtitle: "شحن، نقل، واستيراد",
     heroDesc:
-      "مؤسسة التميز لاين للخدمات اللوجستية تقدم حلولًا متكاملة في نقل واستيراد البضائع محليًا ودوليًا، مع التزام كامل بالسرعة، الأمان، والكفاءة. نسهّل عمليات الشحن والتخليص لضمان وصول بضائعك بسلاسة وفي الوقت المحدد.",
+      "التميز للخدمات اللوجستية نقدم حلولًا متكاملة في نقل واستيراد البضائع محليًا ودوليًا، مع التزام كامل بالسرعة، الأمان، والكفاءة. نسهّل عمليات الشحن والتخليص لضمان وصول بضائعك بسلاسة وفي الوقت المحدد.",
     heroCta: "تتبع شحنتك الآن",
+    heroQuoteCta: "اطلب تسعيرة",
     servicesTitleBefore: "ماذا نقدم لك من",
     servicesTitleHighlight: "خدمات",
     servicesTitleAfter: "لوجستية متكاملة؟",
@@ -62,32 +62,22 @@ export const ar = {
     cardTrackingDesc: "نظام تتبع متقدم يسمح لك بمراقبة شحنتك في الوقت الفعلي من البداية حتى الوصول.",
     cardCustomsTitle: "التخليص الجمركي",
     cardCustomsDesc: "خدمات تخليص جمركي سريعة ومحترفة لتسهيل عملية استيراد وتصدير بضائعك.",
-    featuresTitleBefore: "مميزات التعامل مع",
-    featuresTitleAfter: "",
+    cardFurnitureTitle: "نقل الأثاث",
+    cardFurnitureDesc:
+      "فك وتركيب وتغليف ونقل أثاث المنزل أو المكتب بعناية داخل المدينة أو بين المدن، مع فريق مدرب وتأمين اختياري.",
+    whyChooseUsTitle: "لماذا تختارنا",
     featureBullets: [
       "خدمة عملاء متاحة على مدار الساعة لمتابعة شحناتك",
       "شبكة واسعة من الشركاء لتغطية جميع الوجهات العالمية",
       "أسعار تنافسية وشفافة بدون رسوم خفية",
       "حلول لوجستية مخصصة تناسب احتياجات عملك",
     ],
-    partnersKicker: "شركاؤنا في النقل والشحن",
-    partnersTitleBefore: "نعتز بشراكتنا مع",
-    partnersHighlight: "أبرز شركات النقل",
-    partnersTitleAfter: "العالمية",
-    partnerRoad: "شحن بري",
-    partnerAir: "شحن جوي",
-    partnerSea: "شحن بحري",
-    partnerSmart: "تتبع ذكي",
-    partnerWarehouses: "مستودعات",
-    partnerCustoms: "تخليص جمركي",
     faqKicker: "أسئلة و أجوبة",
     faqTitleLine1: "لديك أي أسئلة؟",
     faqTitleHighlight: "الإجابة عن",
     faqSubtitle: "الأسئلة المتكررة",
     faqHelp: "لم تجد إجابتك هنا؟ فقط أرسل لنا رسالة وسنساعدك في أسرع وقت.",
     faqContact: "تواصل معنا",
-    testimonialsTitle: "ماذا قالوا عنا من كافة انحاء العالم؟!",
-    testimonialsSub: "بعض من آراء عملائنا في كافة الخدمات اللوجستية التي نقدمها لهم",
     ctaTitle: "احصل على عرض سعر مجاني الآن!",
     ctaSub:
       "لا تضيع الفرصة وتواصل معنا الآن للحصول على أفضل الأسعار والعروض الحصرية على خدمات الشحن والتخزين",
@@ -116,43 +106,6 @@ export const ar = {
     coverageHq: "المقر الرئيسي",
     coverageLocations: "مواقع",
   },
-  testimonials: [
-    {
-      text: "خدمة ممتازة ومهنية! فريق Tamayoz متابع بشكل مستمر مع الشحنة من البداية حتى الوصول.",
-      name: "أحمد محمد",
-      country: "مصر",
-    },
-    {
-      text: "أفضل شركة لوجستية تعاملت معها! الشحنات تصل في الوقت المحدد وبحالة ممتازة.",
-      name: "فاطمة علي",
-      country: "المغرب",
-    },
-    {
-      text: "خدمة لوجستية احترافية بكل المقاييس! الأسعار معقولة والخدمة سريعة.",
-      name: "خالد عبدالله",
-      country: "الإمارات",
-    },
-    {
-      text: "خدمة متميزة وفريق محترف! ساعدوني في شحن بضاعتي بأمان وسرعة.",
-      name: "سارة أحمد",
-      country: "لبنان",
-    },
-    {
-      text: "تجربة لا تُنسى! من البداية حتى النهاية، كل شيء كان مثالياً.",
-      name: "محمد حسن",
-      country: "العراق",
-    },
-    {
-      text: "أشكر فريق Tamayoz على المساعدة في شحن بضاعتي بأمان.",
-      name: "نور الدين",
-      country: "الجزائر",
-    },
-    {
-      text: "خدمة لوجستية شاملة ومتكاملة! من الشحن إلى التخزين إلى التوزيع.",
-      name: "ليلى محمود",
-      country: "تونس",
-    },
-  ],
   faqs: [
     {
       q: "ما هي مدة الشحن المتوقعة للبضائع؟",
@@ -175,7 +128,7 @@ export const ar = {
     about: {
       title: "من نحن",
       metaDescription: "تعرّف على Tamayoz ورسالتنا في الخدمات اللوجستية.",
-      p1: "مؤسسة التميز لاين للخدمات اللوجستية تقدم حلولًا متكاملة في نقل واستيراد البضائع محليًا ودوليًا، مع التزام كامل بالسرعة، الأمان، والكفاءة. نسهّل عمليات الشحن والتخليص لضمان وصول بضائعك بسلاسة وفي الوقت المحدد.",
+      p1: "التميز للخدمات اللوجستية نقدم حلولًا متكاملة في نقل واستيراد البضائع محليًا ودوليًا، مع التزام كامل بالسرعة، الأمان، والكفاءة. نسهّل عمليات الشحن والتخليص لضمان وصول بضائعك بسلاسة وفي الوقت المحدد.",
       p2: "نؤمن بالشفافية في الأسعار، ومتابعة الشحنات لحظة بلحظة، ودعم عملاء على مدار الساعة لضمان وصول بضائعك بأمان وبأقل ازدحام إداري ممكن.",
       services: "خدماتنا",
       contact: "تواصل معنا",
@@ -202,10 +155,10 @@ export const ar = {
         "نسعد باستقبال رسالتك أو يمكنك الاتصال بالبريد info@tamayozline.com أو الهاتف",
     },
     orderRequest: {
-      title: "طلب شحن",
-      metaDescription: "قدّم طلب شحن عبر النموذج وسيتواصل فريق Tamayoz معك.",
+      title: "طلب تسعيرة",
+      metaDescription: "قدّم طلب تسعيرة عبر النموذج وسيتواصل فريقنا معك.",
       backHome: "العودة للرئيسية",
-      heading: "طلب شحن",
+      heading: "طلب تسعيرة",
       successTitle: "تم استلام طلبك بنجاح.",
       successSub: "سيتواصل فريقنا معك قريباً عبر الواتساب.",
       newRequest: "طلب جديد",
@@ -230,6 +183,8 @@ export const ar = {
         email: "البريد (اختياري)",
         clientKind: "نوع العميل",
         cargo: "وصف الشحنة",
+        cargoCategory: "نوع الشحنة | Shipment type",
+        cargoOther: "تفاصيل إضافية | Extra details",
         weightKg: "الوزن (كجم) — اختياري",
         pieceCount: "عدد القطع — اختياري",
         totalVolume: "الحجم الكلي — اختياري",
@@ -239,7 +194,64 @@ export const ar = {
         fromCity: "من مدينة",
         toCountry: "إلى دولة",
         toCity: "إلى مدينة",
+        pickupArea: "منطقة الاستلام | Pickup area",
+        deliveryArea: "منطقة التسليم | Delivery area",
+        itemOrigin: "منشأ البضاعة / الصناعة | Item origin / industry",
+        declaredPrice: "القيمة المعلنة | Declared value",
+        scopeLocal: "محلي | Local (within one country)",
+        scopeIntl: "دولي | International",
         selectPlaceholder: "— اختر —",
+      },
+      /** عنوان ووصف لكل خطوة (نص ثنائي اللغة في العنوان). */
+      flow: {
+        contact: {
+          title: "الاسم وواتساب | Name & WhatsApp",
+          subtitle: "بيانات التواصل | Contact details",
+        },
+        email: {
+          title: "البريد ونوع العميل | Email & client type",
+          subtitle: "اختياري — يمكن التخطي | Optional — you may skip",
+        },
+        scope: {
+          title: "نطاق الشحن | Shipping scope",
+          subtitle: "محلي داخل دولة واحدة، أو دولي بين دولتين | Local within one country, or cross-border",
+        },
+        cargo: {
+          title: "وصف الشحنة | Shipment description",
+          subtitle: "اختر النوع ثم أضف تفاصيل عند الحاجة | Choose a type and add details if needed",
+        },
+        local_country: {
+          title: "الدولة | Country",
+          subtitle: "الدولة التي تتم فيها الشحنة | Country where the move happens",
+        },
+        local_places: {
+          title: "من مكان إلى مكان داخل المدينة | Place to place within the city",
+          subtitle: "منطقة الاستلام ومنطقة التسليم | Pickup and delivery areas",
+        },
+        intl_from: {
+          title: "من أين؟ | Origin",
+          subtitle: "دولة ومدينة الاستلام | Pickup country & city",
+        },
+        intl_to: {
+          title: "إلى أين؟ | Destination",
+          subtitle: "دولة ومدينة التسليم | Delivery country & city",
+        },
+        intl_extras: {
+          title: "تفاصيل إضافية | Extra details",
+          subtitle: "منشأ البضاعة والقيمة المعلنة | Origin of goods and declared value",
+        },
+        schedule: {
+          title: "الموعد | Schedule",
+          subtitle: "تاريخ الشحن أو الاستلام | Shipping or pickup date",
+        },
+        dims: {
+          title: "الوزن والحجم | Weight & size",
+          subtitle: "اختياري | Optional",
+        },
+        photos: {
+          title: "صور للطلب | Photos",
+          subtitle: "أضف صوراً أو أرسل مباشرة | Add photos or submit",
+        },
       },
       wizard: {
         continue: "متابعة",

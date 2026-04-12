@@ -161,7 +161,7 @@ export async function prepareQuoteDraftFromWebsiteOrder(
       {
         description: order.cargoDescription.trim(),
         hsCode: "—",
-        origin: "—",
+        origin: (order.itemOrigin ?? "").trim() || "—",
         quantity: String(qty),
         unitPrice: "0",
       },

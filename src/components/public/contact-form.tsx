@@ -113,14 +113,14 @@ export function ContactForm() {
         <button
           type="submit"
           disabled={isSending}
-          className="w-full rounded-lg bg-brand-light py-3 font-semibold text-white transition-colors hover:bg-brand-accent disabled:opacity-60 sm:w-auto sm:px-10"
+          className="btn-crystal-pill btn-crystal-pill--blue w-full py-3 font-semibold disabled:opacity-60 sm:w-auto sm:px-10"
         >
           {isSending ? c.sending : c.submit}
         </button>
         <button
           type="button"
           onClick={handleSubmit(onWhatsappSubmit)}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-green-800 py-3 font-semibold text-white transition-colors hover:bg-green-900 sm:w-auto sm:px-10"
+          className="btn-crystal-pill btn-crystal-pill--green flex w-full items-center justify-center gap-2 py-3 font-semibold sm:w-auto sm:px-10"
         >
           <svg
             aria-hidden="true"

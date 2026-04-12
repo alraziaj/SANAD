@@ -16,13 +16,13 @@ export function AboutPageBody() {
         <div className="mt-10 flex flex-wrap gap-4">
           <Link
             href="/services"
-            className="rounded-lg bg-brand-light px-6 py-3 font-semibold text-white transition-colors hover:bg-brand-accent"
+            className="btn-crystal-pill btn-crystal-pill--blue px-6 py-3 font-semibold"
           >
             {p.services}
           </Link>
           <Link
             href="/contact"
-            className="rounded-lg border-2 border-brand-dark px-6 py-3 font-semibold text-brand-dark transition-colors hover:bg-brand-dark hover:text-white"
+            className="btn-crystal-pill btn-crystal-pill--outline-brand px-6 py-3 font-semibold"
           >
             {p.contact}
           </Link>

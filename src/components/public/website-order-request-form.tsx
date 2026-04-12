@@ -1,16 +1,42 @@
 "use client";
 
 import { ClientType } from "@/generated/prisma/enums";
-import { websiteOrderRequestSchema } from "@/frontend/validations/website-order-request";
+import {
+  WEBSITE_ORDER_CARGO_CATEGORY_KEYS,
+  WEBSITE_ORDER_CARGO_CATEGORY_LABELS,
+  websiteOrderRequestSchema,
+} from "@/frontend/validations/website-order-request";
 import { useLocale } from "@/i18n/locale-context";
 import { ChevronLeft, Loader2, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
-const TOTAL_STEPS = 8;
 const MAX_IMAGES = 6;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+
+export type OrderRequestStepId =
+  | "contact"
+  | "email"
+  | "scope"
+  | "cargo"
+  | "local_country"
+  | "local_places"
+  | "intl_from"
+  | "intl_to"
+  | "intl_extras"
+  | "schedule"
+  | "dims"
+  | "photos";
+
+function getStepIds(scope: "LOCAL" | "INTERNATIONAL"): OrderRequestStepId[] {
+  const pre: OrderRequestStepId[] = ["contact", "email", "scope"];
+  const tail: OrderRequestStepId[] = ["schedule", "dims", "photos"];
+  if (scope === "LOCAL") {
+    return [...pre, "cargo", "local_country", "local_places", ...tail];
+  }
+  return [...pre, "cargo", "intl_from", "intl_to", "intl_extras", ...tail];
+}
 
 function emptyDraft() {
   return {
@@ -18,7 +44,9 @@ function emptyDraft() {
     whatsapp: "",
     email: "",
     clientKind: ClientType.INDIVIDUAL as ClientType,
-    cargoDescription: "",
+    shipmentScope: "INTERNATIONAL" as "LOCAL" | "INTERNATIONAL",
+    cargoCategory: "GENERAL_MERCHANDISE" as string,
+    cargoOtherDetail: "",
     weightKg: "",
     pieceCount: "",
     totalVolume: "",
@@ -27,6 +55,8 @@ function emptyDraft() {
     fromCity: "",
     toCountry: "",
     toCity: "",
+    itemOrigin: "",
+    declaredPrice: "",
   };
 }
 
@@ -34,8 +64,9 @@ type Draft = ReturnType<typeof emptyDraft>;
 
 export function WebsiteOrderRequestForm() {
   const formId = useId();
-  const { messages: m } = useLocale();
+  const { locale, messages: m, switchLocale } = useLocale();
   const page = m.pages.orderRequest;
+  const flow = page.flow;
   const wiz = page.wizard;
 
   const [countries, setCountries] = useState<string[]>([]);
@@ -46,6 +77,10 @@ export function WebsiteOrderRequestForm() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const stepIds = useMemo(() => getStepIds(draft.shipmentScope), [draft.shipmentScope]);
+  const totalSteps = stepIds.length;
+  const stepId = stepIds[step] ?? "contact";
 
   const loadCountries = useCallback(async () => {
     try {
@@ -65,35 +100,62 @@ export function WebsiteOrderRequestForm() {
     setDraft((d) => ({ ...d, [key]: value }));
   };
 
+  const setShipmentScope = (next: "LOCAL" | "INTERNATIONAL") => {
+    setDraft((d) => ({ ...d, shipmentScope: next }));
+    setStep((s) => (s > 2 ? 3 : s));
+  };
+
   const progressPct = useMemo(() => {
     if (phase === "thanks") return 100;
-    return Math.round(((step + 1) / TOTAL_STEPS) * 100);
-  }, [step, phase]);
+    return Math.round(((step + 1) / totalSteps) * 100);
+  }, [step, phase, totalSteps]);
 
-  const skippable = step === 1 || step === 5 || step === 6 || step === 7;
+  const skippable =
+    stepId === "email" || stepId === "schedule" || stepId === "dims" || stepId === "photos";
+
+  const stepMeta = flow[stepId as keyof typeof flow] ?? {
+    title: page.heading,
+    subtitle: "",
+  };
 
   function validateCurrentStep(): string | null {
-    switch (step) {
-      case 0:
+    switch (stepId) {
+      case "contact":
         if (!draft.fullName.trim()) return page.errors.validate;
         if (!draft.whatsapp.trim()) return page.errors.validate;
         return null;
-      case 1:
+      case "email":
         return null;
-      case 2:
-        if (!draft.cargoDescription.trim()) return page.errors.validate;
+      case "scope":
         return null;
-      case 3:
+      case "cargo":
+        if (!draft.cargoCategory) return page.errors.validate;
+        if (draft.cargoCategory === "OTHER" && draft.cargoOtherDetail.trim().length < 2) {
+          return page.errors.validate;
+        }
+        return null;
+      case "local_country":
+        if (!draft.fromCountry.trim()) return page.errors.validate;
+        return null;
+      case "local_places":
+        if (!draft.fromCity.trim()) return page.errors.validate;
+        if (!draft.toCity.trim()) return page.errors.validate;
+        return null;
+      case "intl_from":
         if (!draft.fromCountry.trim()) return page.errors.validate;
         if (!draft.fromCity.trim()) return page.errors.validate;
         return null;
-      case 4:
+      case "intl_to":
         if (!draft.toCountry.trim()) return page.errors.validate;
         if (!draft.toCity.trim()) return page.errors.validate;
         return null;
-      case 5:
-      case 6:
-      case 7:
+      case "intl_extras":
+        if (!draft.itemOrigin.trim()) return page.errors.validate;
+        if (!draft.declaredPrice.trim()) return page.errors.validate;
+        return null;
+      case "schedule":
+      case "dims":
+      case "photos":
         return null;
       default:
         return null;
@@ -107,7 +169,7 @@ export function WebsiteOrderRequestForm() {
       setFormError(err);
       return;
     }
-    if (step < TOTAL_STEPS - 1) setStep((s) => s + 1);
+    if (step < totalSteps - 1) setStep((s) => s + 1);
   };
 
   const goBack = () => {
@@ -117,28 +179,35 @@ export function WebsiteOrderRequestForm() {
 
   const skipStep = () => {
     setFormError(null);
-    if (step === 7) {
+    if (stepId === "photos") {
       void submit([]);
       return;
     }
-    if (step < TOTAL_STEPS - 1) setStep((s) => s + 1);
+    if (step < totalSteps - 1) setStep((s) => s + 1);
   };
 
   const buildPayload = () => {
+    const toCountry =
+      draft.shipmentScope === "LOCAL" ? draft.fromCountry.trim() : draft.toCountry.trim();
+    const toCity = draft.toCity.trim();
     return {
       fullName: draft.fullName.trim(),
       whatsapp: draft.whatsapp.trim(),
       email: draft.email.trim(),
       clientKind: draft.clientKind,
-      cargoDescription: draft.cargoDescription.trim(),
+      shipmentScope: draft.shipmentScope,
+      cargoCategory: draft.cargoCategory,
+      cargoOtherDetail: draft.cargoOtherDetail.trim(),
       weightKg: draft.weightKg.trim() === "" ? "" : draft.weightKg.trim(),
       pieceCount: draft.pieceCount.trim() === "" ? "" : draft.pieceCount.trim(),
       totalVolume: draft.totalVolume.trim(),
       pickupDate: draft.pickupDate.trim(),
       fromCountry: draft.fromCountry.trim(),
       fromCity: draft.fromCity.trim(),
-      toCountry: draft.toCountry.trim(),
-      toCity: draft.toCity.trim(),
+      toCountry,
+      toCity,
+      itemOrigin: draft.itemOrigin.trim(),
+      declaredPrice: draft.declaredPrice.trim(),
     };
   };
 
@@ -228,9 +297,11 @@ export function WebsiteOrderRequestForm() {
     "w-full rounded-xl border border-[#f5c516]/25 bg-white/10 px-3 py-3 text-sm text-white placeholder:text-white/45 focus:border-[#f5c516] focus:outline-none focus:ring-2 focus:ring-[#f5c516]/35";
   const labelClass = "mb-1.5 block text-xs font-medium text-[#f5c516]/95";
 
+  const dir = locale === "ar" ? "rtl" : "ltr";
+
   if (phase === "thanks") {
     return (
-      <div className="flex min-h-dvh w-full max-w-full flex-col px-4 py-6 sm:px-6">
+      <div className="flex min-h-dvh w-full max-w-full flex-col px-4 py-6 sm:px-6" dir={dir} lang={locale}>
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center text-center">
           <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-[#f5c516]/20 text-3xl text-[#f5c516]">
             ✓
@@ -240,14 +311,14 @@ export function WebsiteOrderRequestForm() {
           <div className="mt-10 flex w-full flex-col gap-3 sm:flex-row sm:justify-center">
             <Link
               href="/"
-              className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#f5c516] px-6 text-sm font-bold text-[#214083] hover:bg-[#ffd84d]"
+              className="btn-crystal-pill btn-crystal-pill--yellow-deep inline-flex min-h-[48px] items-center justify-center px-6 text-sm"
             >
               {wiz.closeHome}
             </Link>
             <button
               type="button"
               onClick={newRequest}
-              className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-[#f5c516]/40 bg-[#214083]/50 px-6 text-sm font-semibold text-white hover:bg-[#214083]/70"
+              className="btn-crystal-pill btn-crystal-pill--sapphire inline-flex min-h-[48px] items-center justify-center px-6 text-sm font-semibold"
             >
               {wiz.newRequest}
             </button>
@@ -260,15 +331,14 @@ export function WebsiteOrderRequestForm() {
   return (
     <div
       className="flex min-h-dvh w-full max-w-full flex-col overflow-x-hidden"
-      dir="rtl"
-      lang="ar"
+      dir={dir}
+      lang={locale}
     >
-      {/* شريط علوي — لون موحّد + شعار + تقدّم */}
       <header className="shrink-0 border-b border-[#f5c516]/25 bg-[#214083]/90 px-4 py-3 backdrop-blur-md sm:px-5">
         <div className="mx-auto flex w-full max-w-lg items-center justify-between gap-3">
           <Link
             href="/"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-white/70 hover:bg-white/10 hover:text-[#f5c516]"
+            className="btn-crystal-pill btn-crystal-pill--sapphire flex min-h-[44px] min-w-[44px] items-center justify-center text-white/85 hover:text-[#f5c516]"
             aria-label={page.backHome}
           >
             <X className="h-6 w-6" />
@@ -283,12 +353,20 @@ export function WebsiteOrderRequestForm() {
               priority
             />
           </div>
-          <span className="w-11 shrink-0" aria-hidden />
+          <div className="flex shrink-0 flex-col items-end gap-1 text-[10px]">
+            <button
+              type="button"
+              onClick={() => void switchLocale(locale === "ar" ? "en" : "ar")}
+              className="btn-crystal-pill btn-crystal-pill--sapphire px-3 py-1.5 text-[10px] font-semibold text-white/95 sm:text-xs"
+            >
+              {locale === "ar" ? "English" : "العربية"}
+            </button>
+          </div>
         </div>
         <div className="mx-auto mt-3 w-full max-w-lg">
           <div className="mb-1 flex items-center justify-between text-[11px] text-white/60">
             <span>
-              {wiz.progress.replace("{current}", String(step + 1)).replace("{total}", String(TOTAL_STEPS))}
+              {wiz.progress.replace("{current}", String(step + 1)).replace("{total}", String(totalSteps))}
             </span>
             <span>{progressPct}%</span>
           </div>
@@ -303,10 +381,10 @@ export function WebsiteOrderRequestForm() {
 
       <main className="mx-auto flex w-full max-w-lg flex-1 flex-col px-4 pb-8 pt-5 sm:px-6">
         <div className="mb-5 text-center">
-          <h1 id={`${formId}-title`} className="text-lg font-bold text-white sm:text-xl">
-            {wiz.stepTitles[step] ?? page.heading}
+          <h1 id={`${formId}-title`} className="text-lg font-bold leading-snug text-white sm:text-xl">
+            {stepMeta.title}
           </h1>
-          <p className="mt-1.5 text-xs text-white/55 sm:text-sm">{wiz.stepSubtitle[step]}</p>
+          <p className="mt-1.5 text-xs text-white/55 sm:text-sm">{stepMeta.subtitle}</p>
         </div>
 
         {formError ? (
@@ -316,8 +394,7 @@ export function WebsiteOrderRequestForm() {
         ) : null}
 
         <div className="flex min-h-0 flex-1 flex-col">
-          {/* الخطوة 0 */}
-          {step === 0 ? (
+          {stepId === "contact" ? (
             <div className="space-y-4">
               <div>
                 <label className={labelClass} htmlFor={`${formId}-name`}>
@@ -329,7 +406,6 @@ export function WebsiteOrderRequestForm() {
                   onChange={(e) => update("fullName", e.target.value)}
                   className={fieldClass}
                   autoComplete="name"
-                  placeholder="مثال: أحمد محمد"
                 />
               </div>
               <div>
@@ -349,7 +425,7 @@ export function WebsiteOrderRequestForm() {
             </div>
           ) : null}
 
-          {step === 1 ? (
+          {stepId === "email" ? (
             <div className="space-y-4">
               <div>
                 <label className={labelClass} htmlFor={`${formId}-email`}>
@@ -385,30 +461,130 @@ export function WebsiteOrderRequestForm() {
             </div>
           ) : null}
 
-          {step === 2 ? (
-            <div>
-              <label className={labelClass} htmlFor={`${formId}-cargo`}>
-                {page.fields.cargo}
-              </label>
-              <textarea
-                id={`${formId}-cargo`}
-                value={draft.cargoDescription}
-                onChange={(e) => update("cargoDescription", e.target.value)}
-                rows={5}
-                className={`${fieldClass} min-h-[8rem] resize-y`}
-                placeholder="نوع البضاعة، التغليف، ملاحظات…"
-              />
+          {stepId === "scope" ? (
+            <div className="space-y-3">
+              <div className="flex flex-col gap-3">
+                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/15 bg-white/5 px-4 py-3 hover:bg-white/10">
+                  <input
+                    type="radio"
+                    name={`${formId}-scope`}
+                    checked={draft.shipmentScope === "INTERNATIONAL"}
+                    onChange={() => setShipmentScope("INTERNATIONAL")}
+                    className="h-4 w-4"
+                  />
+                  <span className="text-sm text-white">{page.fields.scopeIntl}</span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/15 bg-white/5 px-4 py-3 hover:bg-white/10">
+                  <input
+                    type="radio"
+                    name={`${formId}-scope`}
+                    checked={draft.shipmentScope === "LOCAL"}
+                    onChange={() => setShipmentScope("LOCAL")}
+                    className="h-4 w-4"
+                  />
+                  <span className="text-sm text-white">{page.fields.scopeLocal}</span>
+                </label>
+              </div>
             </div>
           ) : null}
 
-          {step === 3 ? (
+          {stepId === "cargo" ? (
             <div className="space-y-4">
               <div>
-                <label className={labelClass} htmlFor={`${formId}-fc`}>
+                <label className={labelClass} htmlFor={`${formId}-ccat`}>
+                  {page.fields.cargoCategory}
+                </label>
+                <select
+                  id={`${formId}-ccat`}
+                  value={draft.cargoCategory}
+                  onChange={(e) => update("cargoCategory", e.target.value)}
+                  className={fieldClass}
+                >
+                  {WEBSITE_ORDER_CARGO_CATEGORY_KEYS.map((k) => (
+                    <option key={k} value={k} className="bg-[#1a3468]">
+                      {WEBSITE_ORDER_CARGO_CATEGORY_LABELS[k]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass} htmlFor={`${formId}-cother`}>
+                  {page.fields.cargoOther}
+                </label>
+                <textarea
+                  id={`${formId}-cother`}
+                  value={draft.cargoOtherDetail}
+                  onChange={(e) => update("cargoOtherDetail", e.target.value)}
+                  rows={draft.cargoCategory === "OTHER" ? 5 : 3}
+                  className={`${fieldClass} min-h-[5rem] resize-y`}
+                  placeholder={
+                    draft.cargoCategory === "OTHER"
+                      ? "Describe your shipment | صف الشحنة…"
+                      : "Optional notes | ملاحظات اختيارية…"
+                  }
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {stepId === "local_country" ? (
+            <div>
+              <label className={labelClass} htmlFor={`${formId}-fc`}>
+                {page.fields.fromCountry}
+              </label>
+              <select
+                id={`${formId}-fc`}
+                value={draft.fromCountry}
+                onChange={(e) => update("fromCountry", e.target.value)}
+                className={fieldClass}
+              >
+                <option value="" className="bg-[#1a3468]">
+                  {page.fields.selectPlaceholder}
+                </option>
+                {countries.map((c) => (
+                  <option key={c} value={c} className="bg-[#1a3468]">
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          {stepId === "local_places" ? (
+            <div className="space-y-4">
+              <div>
+                <label className={labelClass} htmlFor={`${formId}-fcity`}>
+                  {page.fields.pickupArea}
+                </label>
+                <input
+                  id={`${formId}-fcity`}
+                  value={draft.fromCity}
+                  onChange={(e) => update("fromCity", e.target.value)}
+                  className={fieldClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor={`${formId}-tcity`}>
+                  {page.fields.deliveryArea}
+                </label>
+                <input
+                  id={`${formId}-tcity`}
+                  value={draft.toCity}
+                  onChange={(e) => update("toCity", e.target.value)}
+                  className={fieldClass}
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {stepId === "intl_from" ? (
+            <div className="space-y-4">
+              <div>
+                <label className={labelClass} htmlFor={`${formId}-ifc`}>
                   {page.fields.fromCountry}
                 </label>
                 <select
-                  id={`${formId}-fc`}
+                  id={`${formId}-ifc`}
                   value={draft.fromCountry}
                   onChange={(e) => update("fromCountry", e.target.value)}
                   className={fieldClass}
@@ -424,11 +600,11 @@ export function WebsiteOrderRequestForm() {
                 </select>
               </div>
               <div>
-                <label className={labelClass} htmlFor={`${formId}-fcity`}>
+                <label className={labelClass} htmlFor={`${formId}-ifcity`}>
                   {page.fields.fromCity}
                 </label>
                 <input
-                  id={`${formId}-fcity`}
+                  id={`${formId}-ifcity`}
                   value={draft.fromCity}
                   onChange={(e) => update("fromCity", e.target.value)}
                   className={fieldClass}
@@ -437,14 +613,14 @@ export function WebsiteOrderRequestForm() {
             </div>
           ) : null}
 
-          {step === 4 ? (
+          {stepId === "intl_to" ? (
             <div className="space-y-4">
               <div>
-                <label className={labelClass} htmlFor={`${formId}-tc`}>
+                <label className={labelClass} htmlFor={`${formId}-itc`}>
                   {page.fields.toCountry}
                 </label>
                 <select
-                  id={`${formId}-tc`}
+                  id={`${formId}-itc`}
                   value={draft.toCountry}
                   onChange={(e) => update("toCountry", e.target.value)}
                   className={fieldClass}
@@ -460,11 +636,11 @@ export function WebsiteOrderRequestForm() {
                 </select>
               </div>
               <div>
-                <label className={labelClass} htmlFor={`${formId}-tcity`}>
+                <label className={labelClass} htmlFor={`${formId}-itcity`}>
                   {page.fields.toCity}
                 </label>
                 <input
-                  id={`${formId}-tcity`}
+                  id={`${formId}-itcity`}
                   value={draft.toCity}
                   onChange={(e) => update("toCity", e.target.value)}
                   className={fieldClass}
@@ -473,7 +649,36 @@ export function WebsiteOrderRequestForm() {
             </div>
           ) : null}
 
-          {step === 5 ? (
+          {stepId === "intl_extras" ? (
+            <div className="space-y-4">
+              <div>
+                <label className={labelClass} htmlFor={`${formId}-iorigin`}>
+                  {page.fields.itemOrigin}
+                </label>
+                <input
+                  id={`${formId}-iorigin`}
+                  value={draft.itemOrigin}
+                  onChange={(e) => update("itemOrigin", e.target.value)}
+                  className={fieldClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor={`${formId}-price`}>
+                  {page.fields.declaredPrice}
+                </label>
+                <input
+                  id={`${formId}-price`}
+                  value={draft.declaredPrice}
+                  onChange={(e) => update("declaredPrice", e.target.value)}
+                  className={`${fieldClass} text-left`}
+                  dir="ltr"
+                  placeholder="SAR / USD …"
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {stepId === "schedule" ? (
             <div>
               <label className={labelClass} htmlFor={`${formId}-date`}>
                 {page.fields.pickupDate}
@@ -489,7 +694,7 @@ export function WebsiteOrderRequestForm() {
             </div>
           ) : null}
 
-          {step === 6 ? (
+          {stepId === "dims" ? (
             <div className="space-y-4">
               <div>
                 <label className={labelClass} htmlFor={`${formId}-w`}>
@@ -533,7 +738,7 @@ export function WebsiteOrderRequestForm() {
             </div>
           ) : null}
 
-          {step === 7 ? (
+          {stepId === "photos" ? (
             <div className="space-y-4">
               <p className="text-xs leading-relaxed text-white/60">{wiz.imagesHelp}</p>
               <input
@@ -547,11 +752,13 @@ export function WebsiteOrderRequestForm() {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full rounded-xl border border-dashed border-[#f5c516]/35 bg-[#214083]/30 py-10 text-sm font-medium text-white/90 hover:bg-[#214083]/45"
+                className="btn-crystal-pill btn-crystal-pill--sapphire w-full border-dashed py-10 text-sm font-medium text-white/90"
               >
                 {imageFiles.length > 0
-                  ? `تم اختيار ${imageFiles.length} صورة`
-                  : "اضغط لاختيار الصور"}
+                  ? `${imageFiles.length} / ${MAX_IMAGES}`
+                  : locale === "ar"
+                    ? "اضغط لاختيار الصور"
+                    : "Tap to choose images"}
               </button>
               {imageFiles.length > 0 ? (
                 <ul className="space-y-1 text-xs text-white/55">
@@ -566,14 +773,13 @@ export function WebsiteOrderRequestForm() {
           ) : null}
         </div>
 
-        {/* أزرار التنقل */}
         <div className="mt-auto flex shrink-0 flex-col gap-3 pt-8">
-          {step === 7 ? (
+          {stepId === "photos" ? (
             <button
               type="button"
               disabled={submitting}
               onClick={() => void submit()}
-              className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#f5c516] py-3.5 text-base font-bold text-[#214083] hover:bg-[#ffd84d] disabled:opacity-50"
+              className="btn-crystal-pill btn-crystal-pill--yellow-deep flex min-h-[52px] w-full items-center justify-center gap-2 py-3.5 text-base disabled:opacity-50"
             >
               {submitting ? (
                 <>
@@ -588,7 +794,7 @@ export function WebsiteOrderRequestForm() {
             <button
               type="button"
               onClick={goNext}
-              className="flex min-h-[52px] w-full items-center justify-center rounded-xl bg-[#f5c516] py-3.5 text-base font-bold text-[#214083] hover:bg-[#ffd84d]"
+              className="btn-crystal-pill btn-crystal-pill--yellow-deep flex min-h-[52px] w-full items-center justify-center py-3.5 text-base"
             >
               {wiz.continue}
             </button>
@@ -599,10 +805,10 @@ export function WebsiteOrderRequestForm() {
               <button
                 type="button"
                 onClick={skipStep}
-                disabled={submitting && step === 7}
+                disabled={submitting && stepId === "photos"}
                 className="min-h-[44px] px-4 text-sm font-medium text-[#f5c516]/85 underline-offset-4 hover:text-[#f5c516] hover:underline disabled:opacity-50"
               >
-                {step === 7 ? wiz.skipImagesSend : wiz.skip}
+                {stepId === "photos" ? wiz.skipImagesSend : wiz.skip}
               </button>
             ) : null}
             {step > 0 && phase === "form" ? (

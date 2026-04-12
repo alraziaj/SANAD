@@ -98,7 +98,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-lg bg-brand-light py-3 font-semibold text-white transition-colors hover:bg-brand-accent disabled:opacity-60"
+          className="btn-crystal-pill btn-crystal-pill--blue w-full py-3 font-semibold disabled:opacity-60"
         >
           {loading ? a.loading : a.submit}
         </button>
