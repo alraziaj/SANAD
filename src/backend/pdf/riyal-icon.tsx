@@ -8,10 +8,8 @@ type Props = {
 };
 
 /**
- * Inline SVG for `public/Saudi_Riyal_Symbol.svg`.
- *
- * React-PDF does not reliably render SVGs through <Image src="data:image/svg+xml;...">,
- * so we draw it via Svg/Path instead.
+ * Inline SVG matching `public/Saudi_Riyal_Symbol.svg` (keep paths in sync if the asset changes).
+ * Used for SAR amounts in PDFs via {@link PdfMoney}.
  */
 export function RiyalIcon({ size = 10, color = colors.text }: Props) {
   return (

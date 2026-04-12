@@ -19,7 +19,19 @@ import { startDashboardRouteTransition } from "@/components/dashboard/dashboard-
 import { QUOTE_CURRENCY_OPTIONS, normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { formatDate, formatDecimal, formatNumber } from "@/frontend/format";
 import { onLineItemEnterKeyNavigate } from "@/frontend/line-item-enter-navigation";
-import { FileDown, FileText, Loader2, Mail, Pencil, Plus, Receipt, RefreshCw, Trash2, X } from "lucide-react";
+import {
+  ClipboardList,
+  FileDown,
+  FileText,
+  Loader2,
+  Mail,
+  Pencil,
+  Plus,
+  Receipt,
+  RefreshCw,
+  Trash2,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import type { QuotePrefillFromWebsiteOrder } from "@/frontend/types/quote-from-order";
 import { useRouter } from "next/navigation";
@@ -122,6 +134,30 @@ async function downloadQuotePdf(quoteId: string, quoteNumber: string): Promise<v
   URL.revokeObjectURL(url);
 }
 
+async function downloadQuotePurchaseOrderPdf(quoteId: string, quoteNumber: string): Promise<void> {
+  const res = await fetch(`/api/quotes/${quoteId}/purchase-order-pdf`, { credentials: "include" });
+  if (!res.ok) {
+    let msg = quoteUiErrorMessage("Failed to download PDF");
+    try {
+      const j = (await res.json()) as { error?: string };
+      if (j.error) msg = quoteUiErrorMessage(j.error);
+    } catch {
+      /* ignore */
+    }
+    throw new Error(msg);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  const safe = quoteNumber.replace(/[^\w.-]+/g, "_");
+  a.download = `PO-${safe}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 function fmtMoney(n: number, cur: string) {
   return `${formatDecimal(n, 2)} ${cur}`;
 }
@@ -179,7 +215,7 @@ export function QuotationsPageClient({
   const [statusFormError, setStatusFormError] = useState("");
   const [rowBusy, setRowBusy] = useState<{
     id: string;
-    kind: "send" | "download" | "delete" | "convert";
+    kind: "send" | "download" | "downloadPo" | "delete" | "convert";
   } | null>(null);
 
   const [currency, setCurrency] = useState<string>(() =>
@@ -213,7 +249,9 @@ export function QuotationsPageClient({
   const [pendingWebsiteOrderRequestId, setPendingWebsiteOrderRequestId] = useState<string | null>(null);
   const [editingQuoteId, setEditingQuoteId] = useState<string | null>(null);
   const [editingQuoteNumber, setEditingQuoteNumber] = useState<string | null>(null);
-  const [lockDialog, setLockDialog] = useState<null | { kind: "send" | "pdf"; q: QuoteWithRelations }>(null);
+  const [lockDialog, setLockDialog] = useState<null | { kind: "send" | "pdf" | "po"; q: QuoteWithRelations }>(
+    null,
+  );
   const prefillAppliedRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -631,6 +669,25 @@ export function QuotationsPageClient({
     }
   }
 
+  function requestDownloadPurchaseOrder(q: QuoteWithRelations) {
+    if (quoteNeedsLockConfirm(q)) {
+      setLockDialog({ kind: "po", q });
+      return;
+    }
+    void runDownloadPurchaseOrderPlain(q);
+  }
+
+  async function runDownloadPurchaseOrderPlain(q: QuoteWithRelations) {
+    setRowBusy({ id: q.id, kind: "downloadPo" });
+    try {
+      await downloadQuotePurchaseOrderPdf(q.id, q.quoteNumber);
+    } catch (e) {
+      toast.error(e instanceof Error ? quoteUiErrorMessage(e.message) : "تعذر تنزيل الملف");
+    } finally {
+      setRowBusy(null);
+    }
+  }
+
   async function confirmLockQuoteSend() {
     if (!lockDialog || lockDialog.kind !== "send") return;
     const q = lockDialog.q;
@@ -648,6 +705,23 @@ export function QuotationsPageClient({
       await refreshList();
       await downloadQuotePdf(q.id, q.quoteNumber);
       toast.success("تم التحميل وإصدار عرض السعر");
+    } catch (e) {
+      toast.error(e instanceof Error ? quoteUiErrorMessage(e.message) : "تعذر تنزيل الملف");
+    } finally {
+      setRowBusy(null);
+    }
+  }
+
+  async function confirmLockQuotePo() {
+    if (!lockDialog || lockDialog.kind !== "po") return;
+    const q = lockDialog.q;
+    setLockDialog(null);
+    setRowBusy({ id: q.id, kind: "downloadPo" });
+    try {
+      await sendQuote(q.id);
+      await refreshList();
+      await downloadQuotePurchaseOrderPdf(q.id, q.quoteNumber);
+      toast.success("تم التحميل وإصدار عرض السعر وتنزيل طلب الشراء");
     } catch (e) {
       toast.error(e instanceof Error ? quoteUiErrorMessage(e.message) : "تعذر تنزيل الملف");
     } finally {
@@ -766,9 +840,10 @@ export function QuotationsPageClient({
             {filteredQuotes.map((q) => {
                 const busySend = rowBusy?.id === q.id && rowBusy.kind === "send";
                 const busyDl = rowBusy?.id === q.id && rowBusy.kind === "download";
+                const busyDlPo = rowBusy?.id === q.id && rowBusy.kind === "downloadPo";
                 const busyDel = rowBusy?.id === q.id && rowBusy.kind === "delete";
                 const busyConv = rowBusy?.id === q.id && rowBusy.kind === "convert";
-                const rowActionsDisabled = busySend || busyDl || busyDel || busyConv;
+                const rowActionsDisabled = busySend || busyDl || busyDlPo || busyDel || busyConv;
                 const converted = q.status === QuoteStatus.CONVERTED;
                 return (
                   <article
@@ -851,6 +926,17 @@ export function QuotationsPageClient({
                             disabled: rowActionsDisabled,
                           },
                           {
+                            id: "purchase-order-pdf",
+                            label: "تحميل طلب شراء",
+                            icon: busyDlPo ? (
+                              <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                            ) : (
+                              <ClipboardList className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                            ),
+                            onClick: () => void requestDownloadPurchaseOrder(q),
+                            disabled: rowActionsDisabled,
+                          },
+                          {
                             id: "convert",
                             label: "تحويل إلى فاتورة",
                             icon: busyConv ? (
@@ -907,9 +993,10 @@ export function QuotationsPageClient({
               filteredQuotes.map((q) => {
                 const busySend = rowBusy?.id === q.id && rowBusy.kind === "send";
                 const busyDl = rowBusy?.id === q.id && rowBusy.kind === "download";
+                const busyDlPo = rowBusy?.id === q.id && rowBusy.kind === "downloadPo";
                 const busyDel = rowBusy?.id === q.id && rowBusy.kind === "delete";
                 const busyConv = rowBusy?.id === q.id && rowBusy.kind === "convert";
-                const rowActionsDisabled = busySend || busyDl || busyDel || busyConv;
+                const rowActionsDisabled = busySend || busyDl || busyDlPo || busyDel || busyConv;
                 return (
                   <tr key={q.id} className="hover:bg-gray-50/80">
                     <td className="px-4 py-3 font-medium text-brand-dark">{q.quoteNumber}</td>
@@ -971,6 +1058,17 @@ export function QuotationsPageClient({
                                 <FileDown className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
                               ),
                               onClick: () => void requestDownloadQuote(q),
+                              disabled: rowActionsDisabled,
+                            },
+                            {
+                              id: "purchase-order-pdf",
+                              label: "تحميل طلب شراء",
+                              icon: busyDlPo ? (
+                                <Loader2 className={`${quoteActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                              ) : (
+                                <ClipboardList className={quoteActionIcon} strokeWidth={2.25} aria-hidden />
+                              ),
+                              onClick: () => void requestDownloadPurchaseOrder(q),
                               disabled: rowActionsDisabled,
                             },
                             {
@@ -1751,6 +1849,7 @@ export function QuotationsPageClient({
           }}
           onConfirm={() => {
             if (lockDialog.kind === "send") void confirmLockQuoteSend();
+            else if (lockDialog.kind === "po") void confirmLockQuotePo();
             else void confirmLockQuotePdf();
           }}
         />

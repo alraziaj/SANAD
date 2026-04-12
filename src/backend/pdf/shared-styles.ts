@@ -55,7 +55,10 @@ function registerArabicFont(): boolean {
 }
 
 const HAS_ARABIC_FONT = registerArabicFont();
-const PDF_FONT_FAMILY = HAS_ARABIC_FONT ? "PdfArabic" : "Helvetica";
+export const PDF_FONT_FAMILY = HAS_ARABIC_FONT ? "PdfArabic" : "Helvetica";
+
+/** Whole words only — reduces @react-pdf/textkit bidi edge cases with Arabic. */
+Font.registerHyphenationCallback((word: string) => [word]);
 
 export const colors = {
   primary: "#214083",
@@ -243,7 +246,7 @@ export const sharedStyles = StyleSheet.create({
     fontSize: 8,
     fontWeight: "bold",
     color: colors.textLight,
-    textTransform: "uppercase",
+    /** No uppercase: applying uppercase to Arabic breaks @react-pdf/textkit bidi (glyph id undefined). */
     marginBottom: 4,
   },
   infoValue: {
@@ -337,14 +340,19 @@ export const sharedStyles = StyleSheet.create({
   totalRow: {
     flexDirection: "row",
     justifyContent: "flex-end",
-    width: 250,
+    alignItems: "center",
+    alignSelf: "flex-end",
     paddingVertical: 4,
+    minWidth: 0,
+  },
+  /** Bilingual total labels (EN | AR) — no fixed width; use inside a compact row only */
+  totalLabelInline: {
+    fontSize: 10,
+    textAlign: "right",
   },
   totalLabel: {
-    width: 130,
-    textAlign: "right",
-    paddingRight: 10,
     fontSize: 10,
+    textAlign: "right",
   },
   totalValue: {
     width: 120,

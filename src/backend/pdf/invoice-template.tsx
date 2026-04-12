@@ -1,13 +1,6 @@
 import React from "react";
 import { Document, Image, Page, Text, View } from "@react-pdf/renderer";
-import {
-  colors,
-  sharedStyles,
-  formatCurrency,
-  formatCurrencyNumber,
-  formatDate,
-  formatPdfNumber,
-} from "./shared-styles";
+import { colors, sharedStyles, formatDate, formatPdfNumber } from "./shared-styles";
 import type { Invoice, InvoiceItem, Client, CompanySettings, QuoteItem } from "@/generated/prisma";
 import {
   isSarDomesticFreightRoute,
@@ -17,7 +10,17 @@ import {
   ZATCA_ZERO_RATED_INTL_NOTE_AR,
 } from "@/frontend/sar-zatca-route";
 import { publicImageDataUri } from "./pdf-assets";
-import { RiyalIcon } from "./riyal-icon";
+import {
+  BiInlineFooter,
+  BiInlineLabel,
+  BiInlineNotesTitle,
+  BiInlineTotalColumn,
+  BiInlineVatLabels,
+  BilingualKvRow,
+  BilingualRoutePoint,
+} from "./pdf-bilingual";
+import { sanitizeForPdfText } from "./pdf-text-sanitize";
+import { PdfMoney } from "./pdf-money";
 
 type InvoiceWithRelations = Invoice & {
   client: Client;
@@ -31,40 +34,6 @@ type Props = {
   /** بيانات TLV ضمن QR — يُولَّد في مسار PDF للفواتير SAR فقط */
   zatcaQrDataUri?: string | null;
 };
-
-function Money({
-  amount,
-  currency,
-  isSaudi,
-  isBahrain,
-  textStyle,
-  iconColor,
-  iconSize,
-  inlineStyle,
-}: {
-  amount: number;
-  currency: string;
-  isSaudi: boolean;
-  isBahrain: boolean;
-  textStyle?: unknown;
-  iconColor?: string;
-  iconSize?: number;
-  inlineStyle?: unknown;
-}) {
-  if (isSaudi) {
-    return (
-      <View style={(inlineStyle as never) ?? (sharedStyles.moneyInline as never)}>
-        <RiyalIcon size={iconSize ?? 10} color={iconColor ?? colors.text} />
-        <Text style={textStyle as never}>{formatCurrencyNumber(amount, "SAR")}</Text>
-      </View>
-    );
-  }
-  // BHD invoices: avoid repeating "BHD" in every cell; show currency once in the table header.
-  if (isBahrain) {
-    return <Text style={textStyle as never}>{formatCurrencyNumber(amount, "BHD")}</Text>;
-  }
-  return <Text style={textStyle as never}>{formatCurrency(amount, currency)}</Text>;
-}
 
 function stripZatcaIntlNote(raw: string | null | undefined): string {
   const s = (raw ?? "").trim();
@@ -99,17 +68,16 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null }:
   const sarCrossBorder = isSaudi && isSarInternationalFreightRoute(invoice.fromCountry, invoice.toCountry);
   const sarDomestic = isSaudi && isSarDomesticFreightRoute(invoice.fromCountry, invoice.toCountry);
   const items = Array.isArray(invoice.items) ? invoice.items.filter(Boolean) : [];
-  const cleanedNotes = stripZatcaIntlNote(invoice.notes);
+  const cleanedNotes = sanitizeForPdfText(stripZatcaIntlNote(invoice.notes));
   const ksaLogoSrc = publicImageDataUri("Logo_formal_KSA.png") ?? "";
   const bhLogoSrc = publicImageDataUri("logo_formal_Bahrain.png") ?? "";
   const companyNameAr = isBahrain ? "التميز للتجارة العامة والخدمات اللوجستية" : "مؤسسة التميز لاين";
   const companyNameEn = isBahrain ? "Excellence for General Trading and Logistics" : "Al Tamayoz Line Est.";
   const companyEmail = "info@tamayozline.com";
-  const companyPhone = isBahrain ? "+973 33800854 & +973 33300736" : "+966 538658447";
-  const companyAddress = isBahrain ? "مملكة البحرين" : "المملكة العربية السعودية، الخبر | الدمام";
+  const companyPhone = isBahrain ? "+973 33800854 | +973 33300736" : "+966 538658447";
+  const companyAddress = isBahrain ? "مملكة البحرين" : "المملكة العربية السعودية، الخبر · الدمام";
   const companyCr = isBahrain ? "رقم السجل التجاري: 82568-1" : "رقم السجل التجاري: 2050180876";
   const companyVat = isBahrain ? "الرقم الضريبي: 220015783200002" : "الرقم الضريبي: 312001104400003";
-  const t = (en: string, ar: string) => `${en} | ${ar}`;
 
   const companyNameStyle = [
     sharedStyles.companyName,
@@ -122,41 +90,55 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null }:
 
   const paymentInfoBlock = isSaudi ? (
     <View style={[sharedStyles.notes, sharedStyles.paymentCardInline]} wrap={false}>
-      <Text style={sharedStyles.notesTitle}>
-        {t("Payment Information", "معلومات الدفع")}
-      </Text>
-      <Text style={sharedStyles.notesText}>
-        {t("Bank Name", "اسم البنك")}: SNS البنك الأهلي السعودي
-      </Text>
-      <Text style={sharedStyles.notesText}>
-        {t("Account Number", "رقم الحساب")}: 05200000544410
-      </Text>
-      <Text style={sharedStyles.notesText}>
-        IBAN: SA1910000005200000544410
-      </Text>
-      <Text style={sharedStyles.notesText}>
-        {t("Name", "الاسم")}: مؤسسة التميز لاين
-      </Text>
+      <BiInlineNotesTitle en="Payment Information" ar="معلومات الدفع" />
+      <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
+        <Text style={sharedStyles.notesText}>البنك الأهلي السعودي</Text>
+        <Text style={sharedStyles.notesText}> | </Text>
+        <Text style={[sharedStyles.notesText, { fontSize: 8 }]}>SNB AlAhli Saudi National Bank</Text>
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
+        <Text style={sharedStyles.notesText}>Account No.</Text>
+        <Text style={sharedStyles.notesText}> | </Text>
+        <Text style={sharedStyles.notesText}>رقم الحساب:</Text>
+        <Text style={sharedStyles.notesText}> 05200000544410</Text>
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
+        <Text style={sharedStyles.notesText}>IBAN</Text>
+        <Text style={sharedStyles.notesText}> | </Text>
+        <Text style={sharedStyles.notesText}>رقم الآيبان:</Text>
+        <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> SA1910000005200000544410</Text>
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "nowrap" }}>
+        <Text style={sharedStyles.notesText}>مؤسسة التميز لاين</Text>
+        <Text style={sharedStyles.notesText}> | </Text>
+        <Text style={[sharedStyles.notesText, { fontSize: 8 }]}>Al Tamayoz Line Est.</Text>
+      </View>
     </View>
   ) : isBahrain ? (
     <View style={[sharedStyles.notes, sharedStyles.paymentCardInline]} wrap={false}>
-      <Text style={sharedStyles.notesTitle}>
-        {t("Payment Information", "معلومات الدفع")}
-      </Text>
-      <Text style={sharedStyles.notesText}>
-        {t("Bank Name", "اسم البنك")}: Bahrain Islamic Bank بنك البحرين الاسلامي
-      </Text>
-      <Text style={sharedStyles.notesText}>
-        {t("Name", "اسم الحساب")}: Excellence for General Rrade and logisti
-      </Text>
-      <Text style={sharedStyles.notesText}>
-        IBAN: BH70BIB00100001297615
-      </Text>
+      <BiInlineNotesTitle en="Payment Information" ar="معلومات الدفع" />
+      <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
+        <Text style={sharedStyles.notesText}>بنك البحرين الإسلامي</Text>
+        <Text style={sharedStyles.notesText}> | </Text>
+        <Text style={[sharedStyles.notesText, { fontSize: 8 }]}>Bahrain Islamic Bank</Text>
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
+        <Text style={sharedStyles.notesText}>Account name</Text>
+        <Text style={sharedStyles.notesText}> | </Text>
+        <Text style={sharedStyles.notesText}>اسم الحساب:</Text>
+        <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> Excellence for General Rrade and logisti</Text>
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "nowrap" }}>
+        <Text style={sharedStyles.notesText}>IBAN</Text>
+        <Text style={sharedStyles.notesText}> | </Text>
+        <Text style={sharedStyles.notesText}>رقم الآيبان:</Text>
+        <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> BH70BIB00100001297615</Text>
+      </View>
     </View>
   ) : settings?.bankDetails ? (
     <View style={[sharedStyles.notes, sharedStyles.paymentCardInline]} wrap={false}>
-      <Text style={sharedStyles.notesTitle}>{t("Payment Information", "معلومات الدفع")}</Text>
-      <Text style={sharedStyles.notesText}>{settings.bankDetails}</Text>
+      <BiInlineNotesTitle en="Payment Information" ar="معلومات الدفع" />
+      <Text style={sharedStyles.notesText}>{sanitizeForPdfText(settings.bankDetails)}</Text>
     </View>
   ) : null;
 
@@ -221,50 +203,60 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null }:
         {/* Invoice Info */}
         <View style={sharedStyles.infoRow}>
           <View style={sharedStyles.infoBlock}>
-            <Text style={sharedStyles.infoLabel}>{t("Client Info", "معلومات العميل")}</Text>
-            <Text style={sharedStyles.infoValue}>{invoice.client.name}</Text>
+            <BiInlineLabel en="Client Info" ar="معلومات العميل" />
+            <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.name)}</Text>
             {invoice.client.company && (
-              <Text style={sharedStyles.infoValue}>{invoice.client.company}</Text>
+              <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.company)}</Text>
             )}
             {invoice.client.address && (
-              <Text style={sharedStyles.infoValue}>{invoice.client.address}</Text>
+              <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.address)}</Text>
             )}
             {invoice.client.city && (
               <Text style={sharedStyles.infoValue}>
-                {invoice.client.city}
-                {invoice.client.country ? `, ${invoice.client.country}` : ""}
+                {sanitizeForPdfText(invoice.client.city)}
+                {invoice.client.country ? `, ${sanitizeForPdfText(invoice.client.country)}` : ""}
               </Text>
             )}
             {invoice.client.email && (
-              <Text style={sharedStyles.infoValue}>{invoice.client.email}</Text>
+              <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.email)}</Text>
             )}
             {invoice.client.taxId && (
-              <Text style={sharedStyles.infoValue}>
-                {t("Tax ID", "الرقم الضريبي")}: {invoice.client.taxId}
-              </Text>
+              <BilingualKvRow
+                labelEn="Tax ID"
+                labelAr="الرقم الضريبي"
+                value={sanitizeForPdfText(invoice.client.taxId)}
+              />
             )}
             {(isInternational || invoice.fromCountry || invoice.toCountry) && (
               <>
-                <Text style={[sharedStyles.infoLabel, { marginTop: 6 }]}>
-                  {t("Route", "المسار")}
-                </Text>
-                <Text style={sharedStyles.infoValue}>
-                  {t("From", "من")}: {invoice.fromCity || "—"}, {invoice.fromCountry || "—"}
-                </Text>
-                <Text style={sharedStyles.infoValue}>
-                  {t("To", "إلى")}: {invoice.toCity || "—"}, {invoice.toCountry || "—"}
-                </Text>
+                <BiInlineLabel en="Route" ar="المسار" />
+                <BilingualRoutePoint
+                  labelEn="From"
+                  labelAr="من"
+                  city={sanitizeForPdfText(invoice.fromCity || "—")}
+                  country={sanitizeForPdfText(invoice.fromCountry || "—")}
+                />
+                <BilingualRoutePoint
+                  labelEn="To"
+                  labelAr="إلى"
+                  city={sanitizeForPdfText(invoice.toCity || "—")}
+                  country={sanitizeForPdfText(invoice.toCountry || "—")}
+                />
               </>
             )}
           </View>
           <View style={sharedStyles.infoBlock}>
-            <Text style={sharedStyles.infoLabel}>{t("Invoice Details", "تفاصيل الفاتورة")}</Text>
-            <Text style={sharedStyles.infoValue}>
-              {t("Invoice #", "رقم الفاتورة")}: {invoice.invoiceNumber}
-            </Text>
-            <Text style={sharedStyles.infoValue}>
-              {t("Issue Date", "تاريخ الإصدار")}: {formatDate(invoice.issueDate)}
-            </Text>
+            <BiInlineLabel en="Invoice Details" ar="تفاصيل الفاتورة" />
+            <BilingualKvRow
+              labelEn="Invoice #"
+              labelAr="رقم الفاتورة"
+              value={sanitizeForPdfText(invoice.invoiceNumber)}
+            />
+            <BilingualKvRow
+              labelEn="Issue date"
+              labelAr="تاريخ الإصدار"
+              value={formatDate(invoice.issueDate)}
+            />
           </View>
         </View>
 
@@ -319,46 +311,47 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null }:
               ]}
             >
               <Text style={[{ width: isInternational ? "45%" : "55%" } as never]}>
-                {pdfLineDescriptionForSarCrossBorder(
-                  item.description,
-                  invoice.currency,
-                  invoice.fromCountry,
-                  invoice.toCountry,
+                {sanitizeForPdfText(
+                  pdfLineDescriptionForSarCrossBorder(
+                    item.description,
+                    invoice.currency,
+                    invoice.fromCountry,
+                    invoice.toCountry,
+                  ),
                 )}
               </Text>
               {isInternational ? (
                 <>
-                  <Text style={sharedStyles.colHs}>{hs}</Text>
-                  <Text style={sharedStyles.colOrigin}>{origin}</Text>
+                  <Text style={sharedStyles.colHs}>{sanitizeForPdfText(hs)}</Text>
+                  <Text style={sharedStyles.colOrigin}>{sanitizeForPdfText(origin)}</Text>
                 </>
               ) : null}
               <Text style={sharedStyles.colQty as never}>{item.quantity}</Text>
               <View style={sharedStyles.colPriceBox}>
-                <Money amount={item.unitPrice} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
+                <PdfMoney amount={item.unitPrice} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
               </View>
               <View style={sharedStyles.colTotalBox}>
-                <Money amount={item.total} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
+                <PdfMoney amount={item.total} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
               </View>
             </View>
             );
           })}
           {isSaudi ? (
             <View style={sharedStyles.tableFooterSar} wrap={false}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <View style={{ flexDirection: "row", flexWrap: "nowrap", alignItems: "center" }}>
+                <Text>Total quantity</Text>
+                <Text> | </Text>
+                <Text>مجموع الكميات:</Text>
                 <Text>
-                  Total quantity: {formatPdfNumber(items.reduce((s, it) => s + (Number(it.quantity) || 0), 0))}
+                  {" "}
+                  {formatPdfNumber(items.reduce((s, it) => s + (Number(it.quantity) || 0), 0))}
                 </Text>
-                <Text>—</Text>
-                <Text>مجموع الكميات: {formatPdfNumber(items.reduce((s, it) => s + (Number(it.quantity) || 0), 0))}</Text>
               </View>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, justifyContent: "flex-end" }}>
-                <Text style={{ textAlign: "right" }}>
-                  Total weight (kg): {formatPdfNumber(invoice.totalWeight)}
-                </Text>
-                <Text style={{ textAlign: "right" }}>—</Text>
-                <Text style={{ textAlign: "right" }}>
-                  الوزن الإجمالي (كجم): {formatPdfNumber(invoice.totalWeight)}
-                </Text>
+              <View style={{ flexDirection: "row", flexWrap: "nowrap", alignItems: "center" }}>
+                <Text style={{ textAlign: "right" }}>Total weight (kg)</Text>
+                <Text style={{ textAlign: "right" }}> | </Text>
+                <Text style={{ textAlign: "right" }}>الوزن الإجمالي (كجم):</Text>
+                <Text style={{ textAlign: "right" }}> {formatPdfNumber(invoice.totalWeight)}</Text>
               </View>
             </View>
           ) : null}
@@ -369,36 +362,32 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null }:
           {paymentInfoBlock ? paymentInfoBlock : <View style={{ flexGrow: 1, flexBasis: 0 }} />}
           <View style={sharedStyles.totalsSection}>
             <View style={sharedStyles.totalRow}>
-              <Text style={sharedStyles.totalLabel}>{t("Subtotal", "الإجمالي قبل الضريبة")}:</Text>
+              <BiInlineTotalColumn en="Subtotal:" ar="المجموع الفرعي:" />
               <View style={sharedStyles.totalValueBox}>
-                <Money amount={invoice.subtotal} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
+                <PdfMoney amount={invoice.subtotal} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
               </View>
             </View>
             {invoice.taxRate > 0 ? (
               <View style={sharedStyles.totalRow}>
-                <Text style={sharedStyles.totalLabel}>
-                  {t("VAT", "الضريبة")} ({invoice.taxRate}%):
-                </Text>
+                <BiInlineVatLabels rate={invoice.taxRate} />
                 <View style={sharedStyles.totalValueBox}>
-                  <Money amount={invoice.taxAmount} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
+                  <PdfMoney amount={invoice.taxAmount} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
                 </View>
               </View>
             ) : null}
             <View style={sharedStyles.totalRow}>
-              <Text style={[sharedStyles.totalLabel, sharedStyles.totalFinal]}>
-                {t("Total", "الإجمالي")}:
-              </Text>
+              <BiInlineTotalColumn en="Total:" ar="الإجمالي:" final />
               <View style={[sharedStyles.totalValueBox, sharedStyles.totalFinal]}>
-              <Money
-                amount={invoice.total}
-                currency={invoice.currency}
-                isSaudi={isSaudi}
-                isBahrain={isBahrain}
-                textStyle={sharedStyles.totalFinal}
-                iconColor={colors.primary}
-                iconSize={14}
-                inlineStyle={sharedStyles.moneyInlineFinal}
-              />
+                <PdfMoney
+                  amount={invoice.total}
+                  currency={invoice.currency}
+                  isSaudi={isSaudi}
+                  isBahrain={isBahrain}
+                  textStyle={sharedStyles.totalFinal}
+                  iconColor={colors.primary}
+                  iconSize={14}
+                  inlineStyle={sharedStyles.moneyInlineFinal}
+                />
               </View>
             </View>
             {sarCrossBorder ? (
@@ -410,15 +399,15 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null }:
             {invoice.amountPaid > 0 && (
               <>
                 <View style={sharedStyles.totalRow}>
-                  <Text style={sharedStyles.totalLabel}>{t("Amount Paid", "المبلغ المدفوع")}:</Text>
+                  <BiInlineTotalColumn en="Amount Paid:" ar="المبلغ المدفوع:" />
                   <View style={sharedStyles.totalValueBox}>
-                    <Money amount={invoice.amountPaid} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
+                    <PdfMoney amount={invoice.amountPaid} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
                   </View>
                 </View>
                 <View style={sharedStyles.totalRow}>
-                  <Text style={sharedStyles.totalLabel}>{t("Balance Due", "المبلغ المتبقي")}:</Text>
+                  <BiInlineTotalColumn en="Balance Due:" ar="المبلغ المتبقي:" />
                   <View style={sharedStyles.totalValueBox}>
-                    <Money
+                    <PdfMoney
                       amount={invoice.total - invoice.amountPaid}
                       currency={invoice.currency}
                       isSaudi={isSaudi}
@@ -434,19 +423,20 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null }:
         {/* Notes */}
         {cleanedNotes ? (
           <View style={sharedStyles.notes}>
-            <Text style={sharedStyles.notesTitle}>{t("Notes", "ملاحظات")}</Text>
+            <BiInlineNotesTitle en="Notes" ar="ملاحظات" />
             <Text style={sharedStyles.notesText}>{cleanedNotes}</Text>
           </View>
         ) : null}
 
         {/* Footer */}
         <View style={sharedStyles.footerRow} fixed>
-          <Text style={sharedStyles.footerLeft}>
-            {t("Invoice #", "رقم الفاتورة")}: {invoice.invoiceNumber}
-          </Text>
-          <Text style={sharedStyles.footerRight}>
-            {t("Thank you for your business!", "شكرًا لتعاملكم معنا")}
-          </Text>
+          <View style={{ flexDirection: "row", flexWrap: "nowrap", alignItems: "baseline" }}>
+            <Text style={sharedStyles.footerLeft}>Invoice #</Text>
+            <Text style={sharedStyles.footerLeft}> | </Text>
+            <Text style={sharedStyles.footerLeft}>رقم الفاتورة:</Text>
+            <Text style={sharedStyles.footerLeft}> {sanitizeForPdfText(invoice.invoiceNumber)}</Text>
+          </View>
+          <BiInlineFooter en="Thank you for your business!" ar="شكرًا لتعاملكم معنا" />
         </View>
       </Page>
     </Document>

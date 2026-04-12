@@ -13,7 +13,7 @@ export function ConfirmLockActionDialog({
   onEdit,
 }: {
   open: boolean;
-  kind: "send" | "pdf";
+  kind: "send" | "pdf" | "po";
   /** مثل «الفاتورة» أو «عرض السعر» */
   documentLabel: string;
   busy: boolean;
@@ -28,7 +28,7 @@ export function ConfirmLockActionDialog({
   const title = isSend ? "تأكيد الإرسال" : "تأكيد التحميل";
   const body = isSend
     ? `بعد الإرسال، لن يمكن إجراء تعديل أو حذف على ${documentLabel}. هل تريد المتابعة؟`
-    : `بعد تنزيل PDF، لن يمكن إجراء تعديل أو حذف على ${documentLabel}. هل تريد المتابعة؟`;
+    : `بعد تنزيل الملف، لن يمكن إجراء تعديل أو حذف على ${documentLabel}. هل تريد المتابعة؟`;
   const confirmLabel = isSend ? "إرسال" : "تحميل";
 
   return (
