@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readFile } from "fs/promises";
 import { prisma } from "@/backend/prisma";
-import { requireSession } from "@/backend/auth-utils";
+import { getOwnerUserId } from "@/backend/auth-utils";
 import { fsPathForStorageKey } from "@/backend/invoice-attachments/paths";
 
 export const runtime = "nodejs";
@@ -11,7 +11,7 @@ type Params = { params: Promise<{ id: string; attachmentId: string }> };
 
 export async function GET(request: NextRequest, context: Params) {
   try {
-    const session = await requireSession(request.headers);
+    const ownerId = await getOwnerUserId(request.headers);
     const { id: invoiceId, attachmentId } = await context.params;
     if (!invoiceId?.trim() || !attachmentId?.trim()) {
       return NextResponse.json({ error: "معرّف غير صالح." }, { status: 400 });
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest, context: Params) {
       where: {
         id: attachmentId.trim(),
         invoiceId: invoiceId.trim(),
-        userId: session.user.id,
+        userId: ownerId,
       },
     });
     if (!row) {

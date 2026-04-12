@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/backend/prisma";
-import { requireSession } from "@/backend/auth-utils";
+import { getOwnerUserId } from "@/backend/auth-utils";
 import { vehicleSchema } from "@/frontend/validations/vehicle";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import type { Vehicle } from "@/generated/prisma/client";
@@ -27,10 +27,10 @@ function validateCountriesSubset(countries: string[], approved: Set<string>): st
 }
 
 export async function getVehicles() {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const vehicles = await prisma.vehicle.findMany({
-    where: { userId: session.user.id },
+    where: { userId: ownerId },
     orderBy: { createdAt: "desc" },
   });
 
@@ -38,7 +38,7 @@ export async function getVehicles() {
 }
 
 export async function createVehicle(data: unknown) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const parsed = vehicleSchema.safeParse(data);
   if (!parsed.success) {
@@ -56,7 +56,7 @@ export async function createVehicle(data: unknown) {
       phone: parsed.data.phone,
       plate: parsed.data.plate,
       countries: parsed.data.countries,
-      userId: session.user.id,
+      userId: ownerId,
     },
   });
 
@@ -64,7 +64,7 @@ export async function createVehicle(data: unknown) {
 }
 
 export async function updateVehicle(id: string, data: unknown) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const parsed = vehicleSchema.safeParse(data);
   if (!parsed.success) {
@@ -72,7 +72,7 @@ export async function updateVehicle(id: string, data: unknown) {
   }
 
   const existing = await prisma.vehicle.findFirst({
-    where: { id, userId: session.user.id },
+    where: { id, userId: ownerId },
   });
   if (!existing) {
     return { success: false as const, error: "المركبة غير موجودة" };
@@ -97,10 +97,10 @@ export async function updateVehicle(id: string, data: unknown) {
 }
 
 export async function deleteVehicle(id: string) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const existing = await prisma.vehicle.findFirst({
-    where: { id, userId: session.user.id },
+    where: { id, userId: ownerId },
     include: { _count: { select: { trips: true } } },
   });
   if (!existing) {
@@ -119,10 +119,10 @@ export async function deleteVehicle(id: string) {
 
 /** مركبات يغطي مسارها من وإلى (كلاهما ضمن دول عمل السائق). */
 export async function getVehiclesForRoute(fromCountry: string, toCountry: string) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const vehicles = await prisma.vehicle.findMany({
-    where: { userId: session.user.id },
+    where: { userId: ownerId },
     orderBy: { driverName: "asc" },
   });
 

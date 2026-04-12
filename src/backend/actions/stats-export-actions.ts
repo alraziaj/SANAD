@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/backend/prisma";
-import { requireSession } from "@/backend/auth-utils";
+import { getOwnerUserId } from "@/backend/auth-utils";
 import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { resolveStatsRange } from "@/frontend/stats/dashboard-stats-range";
 import type { StatsPeriodPreset } from "@/frontend/stats/dashboard-stats-range";
@@ -40,8 +40,7 @@ const QUOTE_STATUS_AR: Record<QuoteStatus, string> = {
 };
 
 export async function exportStatsReportExcel(raw: unknown) {
-  const session = await requireSession();
-  const userId = session.user.id;
+  const userId = await getOwnerUserId();
   const parsed = exportSchema.safeParse(raw);
   if (!parsed.success) {
     return { success: false as const, error: "بيانات التصدير غير صالحة." };

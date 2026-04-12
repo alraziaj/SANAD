@@ -2,7 +2,7 @@
 
 import { prisma } from "@/backend/prisma";
 import { shipmentSchema, statusUpdateSchema } from "@/frontend/validations/shipment";
-import { requireSession } from "@/backend/auth-utils";
+import { getOwnerUserId } from "@/backend/auth-utils";
 import { generateNumber } from "./numbering";
 import { ShipmentStatus } from "@/generated/prisma";
 
@@ -14,13 +14,13 @@ export async function getShipments(params?: {
   page?: number;
   limit?: number;
 }) {
-  await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const page = params?.page || 1;
   const limit = params?.limit || 10;
   const skip = (page - 1) * limit;
 
-  const where: Record<string, unknown> = {};
+  const where: Record<string, unknown> = { userId: ownerId };
   if (params?.status) where.status = params.status;
   if (params?.clientId) where.clientId = params.clientId;
   if (params?.from || params?.to) {
@@ -66,10 +66,10 @@ export async function getShipments(params?: {
 }
 
 export async function getShipment(id: string) {
-  await requireSession();
+  const ownerId = await getOwnerUserId();
 
-  const shipment = await prisma.shipment.findUnique({
-    where: { id },
+  const shipment = await prisma.shipment.findFirst({
+    where: { id, userId: ownerId },
     include: {
       client: true,
       statusHistory: { orderBy: { timestamp: "desc" } },
@@ -84,7 +84,7 @@ export async function getShipment(id: string) {
 }
 
 export async function createShipment(data: unknown) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const parsed = shipmentSchema.safeParse(data);
   if (!parsed.success) {
@@ -97,7 +97,7 @@ export async function createShipment(data: unknown) {
     data: {
       ...parsed.data,
       shipmentNumber,
-      userId: session.user.id,
+      userId: ownerId,
       status: ShipmentStatus.PENDING,
       statusHistory: {
         create: {
@@ -113,11 +113,16 @@ export async function createShipment(data: unknown) {
 }
 
 export async function updateShipment(id: string, data: unknown) {
-  await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const parsed = shipmentSchema.partial().safeParse(data);
   if (!parsed.success) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
+  }
+
+  const existing = await prisma.shipment.findFirst({ where: { id, userId: ownerId } });
+  if (!existing) {
+    return { success: false as const, error: "Shipment not found" };
   }
 
   const shipment = await prisma.shipment.update({
@@ -130,9 +135,9 @@ export async function updateShipment(id: string, data: unknown) {
 }
 
 export async function deleteShipment(id: string) {
-  await requireSession();
+  const ownerId = await getOwnerUserId();
 
-  const shipment = await prisma.shipment.findUnique({ where: { id } });
+  const shipment = await prisma.shipment.findFirst({ where: { id, userId: ownerId } });
   if (!shipment) {
     return { success: false as const, error: "Shipment not found" };
   }
@@ -145,7 +150,7 @@ export async function addStatusUpdate(
   shipmentId: string,
   data: unknown
 ) {
-  await requireSession();
+  await getOwnerUserId();
 
   const parsed = statusUpdateSchema.safeParse(data);
   if (!parsed.success) {

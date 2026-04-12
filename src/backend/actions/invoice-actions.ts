@@ -7,7 +7,7 @@ import {
   updateInvoiceLogisticsRouteSchema,
 } from "@/frontend/validations/shipment-trip";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
-import { requireSession } from "@/backend/auth-utils";
+import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
 import { generateNumber } from "./numbering";
 import { InvoiceStatus, ShipmentTripStatus } from "@/generated/prisma";
 import { isSarCurrency } from "@/frontend/sar-zatca-route";
@@ -48,14 +48,14 @@ export async function getInvoices(params?: {
   /** Only invoices added manually (no linked quotation). */
   standaloneOnly?: boolean;
 }) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
   await checkOverdueInvoices();
 
   const page = params?.page || 1;
   const limit = params?.limit || 10;
   const skip = (page - 1) * limit;
 
-  const where: Record<string, unknown> = { userId: session.user.id };
+  const where: Record<string, unknown> = { userId: ownerId };
   if (params?.status) where.status = params.status;
   if (params?.clientId) where.clientId = params.clientId;
   if (params?.from || params?.to) {
@@ -100,12 +100,12 @@ export async function getInvoices(params?: {
 
 /** فواتير مع رحلة مرتبطة (صفحة الشحنات / اللوجستيات). */
 export async function getInvoicesWithTripForLogistics(params?: { limit?: number }) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
   await checkOverdueInvoices();
 
   const limit = params?.limit ?? 80;
   const invoices = await prisma.invoice.findMany({
-    where: { userId: session.user.id },
+    where: { userId: ownerId },
     include: {
       client: true,
       trip: { include: { vehicle: true } },
@@ -126,7 +126,7 @@ function tripRouteMatchesInvoice(
 }
 
 export async function assignInvoiceToTrip(data: unknown) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const parsed = assignInvoiceTripSchema.safeParse(data);
   if (!parsed.success) {
@@ -136,7 +136,7 @@ export async function assignInvoiceToTrip(data: unknown) {
   const { invoiceId, tripId } = parsed.data;
 
   const invoice = await prisma.invoice.findFirst({
-    where: { id: invoiceId, userId: session.user.id },
+    where: { id: invoiceId, userId: ownerId },
   });
   if (!invoice) {
     return { success: false as const, error: "الفاتورة غير موجودة." };
@@ -151,7 +151,7 @@ export async function assignInvoiceToTrip(data: unknown) {
 
   if (invoice.tripId) {
     const currentTrip = await prisma.shipmentTrip.findFirst({
-      where: { id: invoice.tripId, userId: session.user.id },
+      where: { id: invoice.tripId, userId: ownerId },
     });
     if (currentTrip?.status === ShipmentTripStatus.ARRIVED) {
       return {
@@ -170,7 +170,7 @@ export async function assignInvoiceToTrip(data: unknown) {
   }
 
   const trip = await prisma.shipmentTrip.findFirst({
-    where: { id: tripId, userId: session.user.id },
+    where: { id: tripId, userId: ownerId },
   });
   if (!trip) {
     return { success: false as const, error: "الرحلة غير موجودة." };
@@ -200,7 +200,7 @@ export async function assignInvoiceToTrip(data: unknown) {
 
 /** تحديث مسار الشحن (من/إلى) من لوحة الشحنات — يعمل مع الفواتير المرسلة أيضاً. */
 export async function updateInvoiceLogisticsRoute(data: unknown) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const parsed = updateInvoiceLogisticsRouteSchema.safeParse(data);
   if (!parsed.success) {
@@ -210,7 +210,7 @@ export async function updateInvoiceLogisticsRoute(data: unknown) {
   const { invoiceId, fromCountry, fromCity, toCountry, toCity } = parsed.data;
 
   const invoice = await prisma.invoice.findFirst({
-    where: { id: invoiceId, userId: session.user.id },
+    where: { id: invoiceId, userId: ownerId },
     include: { trip: true },
   });
   if (!invoice) {
@@ -268,10 +268,10 @@ export async function updateInvoiceLogisticsRoute(data: unknown) {
 }
 
 export async function getInvoice(id: string) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const invoice = await prisma.invoice.findFirst({
-    where: { id, userId: session.user.id },
+    where: { id, userId: ownerId },
     include: {
       client: true,
       items: { orderBy: { sortOrder: "asc" } },
@@ -287,7 +287,7 @@ export async function getInvoice(id: string) {
 }
 
 export async function createInvoice(data: unknown) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const parsed = invoiceSchema.safeParse(data);
   if (!parsed.success) {
@@ -297,7 +297,7 @@ export async function createInvoice(data: unknown) {
   const { items, taxRate: parsedTaxRate, notes: parsedNotes, storeId: incomingStoreId, ...invoiceRest } =
     parsed.data;
 
-  const storeRes = await resolveInvoiceStoreId(session.user.id, incomingStoreId);
+  const storeRes = await resolveInvoiceStoreId(ownerId, incomingStoreId);
   if (!storeRes.ok) {
     return { success: false as const, error: storeRes.error };
   }
@@ -351,7 +351,7 @@ export async function createInvoice(data: unknown) {
       totalWeight,
       totalItemQuantity,
       invoiceNumber,
-      userId: session.user.id,
+      userId: ownerId,
       subtotal,
       taxAmount,
       total,
@@ -374,10 +374,10 @@ export async function createInvoice(data: unknown) {
 }
 
 export async function updateInvoice(id: string, data: unknown) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const existingInv = await prisma.invoice.findFirst({
-    where: { id, userId: session.user.id },
+    where: { id, userId: ownerId },
   });
   if (!existingInv) {
     return { success: false as const, error: "Invoice not found" };
@@ -404,7 +404,7 @@ export async function updateInvoice(id: string, data: unknown) {
     ...invoiceRest
   } = parsed.data;
 
-  const storeRes = await resolveInvoiceStoreId(session.user.id, incomingStoreId);
+  const storeRes = await resolveInvoiceStoreId(ownerId, incomingStoreId);
   if (!storeRes.ok) {
     return { success: false as const, error: storeRes.error };
   }
@@ -483,10 +483,10 @@ export async function updateInvoice(id: string, data: unknown) {
 }
 
 export async function deleteInvoice(id: string) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const invoice = await prisma.invoice.findFirst({
-    where: { id, userId: session.user.id },
+    where: { id, userId: ownerId },
   });
   if (!invoice) {
     return { success: false as const, error: "Invoice not found" };

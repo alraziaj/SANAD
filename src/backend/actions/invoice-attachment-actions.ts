@@ -1,15 +1,15 @@
 "use server";
 
 import { prisma } from "@/backend/prisma";
-import { requireSession } from "@/backend/auth-utils";
+import { getOwnerUserId } from "@/backend/auth-utils";
 import { unlink } from "fs/promises";
 import { fsPathForStorageKey } from "@/backend/invoice-attachments/paths";
 
 export async function getInvoiceAttachments(invoiceId: string) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const inv = await prisma.invoice.findFirst({
-    where: { id: invoiceId, userId: session.user.id },
+    where: { id: invoiceId, userId: ownerId },
     select: { id: true },
   });
   if (!inv) {
@@ -17,7 +17,7 @@ export async function getInvoiceAttachments(invoiceId: string) {
   }
 
   const rows = await prisma.invoiceAttachment.findMany({
-    where: { invoiceId, userId: session.user.id },
+    where: { invoiceId, userId: ownerId },
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
@@ -32,13 +32,13 @@ export async function getInvoiceAttachments(invoiceId: string) {
 }
 
 export async function deleteInvoiceAttachment(invoiceId: string, attachmentId: string) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const row = await prisma.invoiceAttachment.findFirst({
     where: {
       id: attachmentId,
       invoiceId,
-      userId: session.user.id,
+      userId: ownerId,
     },
   });
   if (!row) {

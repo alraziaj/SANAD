@@ -51,7 +51,7 @@ type FormState = {
   password: string;
   username: string;
   position: string;
-  placeOfWork: string;
+  placesOfWork: string[];
   permissions: PermissionKey[];
   image: string | null;
 };
@@ -62,7 +62,7 @@ const EMPTY: FormState = {
   password: "",
   username: "",
   position: "",
-  placeOfWork: "",
+  placesOfWork: [],
   permissions: [],
   image: null,
 };
@@ -107,7 +107,7 @@ export function EmployeesPageClient({
       password: "",
       username: emp.username ?? "",
       position: emp.position ?? "",
-      placeOfWork: emp.placeOfWork ?? "",
+      placesOfWork: emp.placeOfWork ? emp.placeOfWork.split(",").map((s) => s.trim()).filter(Boolean) : [],
       permissions: emp.permissions.filter((p): p is PermissionKey =>
         PERMISSIONS.some((x) => x.key === p),
       ),
@@ -181,7 +181,7 @@ export function EmployeesPageClient({
         password: form.password,
         username: form.username.trim(),
         position: form.position.trim() || null,
-        placeOfWork: form.placeOfWork.trim() || null,
+        placeOfWork: form.placesOfWork.length > 0 ? form.placesOfWork.join(", ") : null,
         permissions: form.permissions,
         image: form.image,
       };
@@ -379,26 +379,44 @@ export function EmployeesPageClient({
               className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand-light focus:outline-none"
             />
           </div>
-          <div>
+          <div className="sm:col-span-2">
             <label className="block text-xs font-medium text-gray-600">مكان العمل</label>
-            <select
-              value={form.placeOfWork}
-              onChange={(e) => setForm({ ...form, placeOfWork: e.target.value })}
-              disabled={operatingCountries.length === 0}
-              className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-brand-light focus:outline-none disabled:bg-gray-100"
-            >
-              <option value="">— اختر الدولة —</option>
-              {operatingCountries.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
             {operatingCountries.length === 0 ? (
               <p className="mt-1 text-[11px] text-amber-700">
                 لا توجد دول معتمدة. أضف الدول المعتمدة من الإعدادات أولاً.
               </p>
-            ) : null}
+            ) : (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {operatingCountries.map((c) => {
+                  const checked = form.placesOfWork.includes(c);
+                  return (
+                    <label
+                      key={c}
+                      className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
+                        checked
+                          ? "border-brand-light bg-brand-light/10 text-brand-dark"
+                          : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            placesOfWork: checked
+                              ? prev.placesOfWork.filter((p) => p !== c)
+                              : [...prev.placesOfWork, c],
+                          }))
+                        }
+                        className="h-4 w-4 accent-brand-light"
+                      />
+                      {c}
+                    </label>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="sm:col-span-2">
@@ -557,10 +575,19 @@ export function EmployeesPageClient({
                       <span className="truncate font-mono text-[11px]">{emp.email}</span>
                     </p>
                     {emp.placeOfWork ? (
-                      <p className="flex items-center gap-2 text-xs text-gray-600">
-                        <MapPin className="h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden />
-                        <span className="truncate">{emp.placeOfWork}</span>
-                      </p>
+                      <div className="flex items-start gap-2 text-xs text-gray-600">
+                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden />
+                        <div className="flex flex-wrap gap-1">
+                          {emp.placeOfWork.split(",").map((place) => (
+                            <span
+                              key={place.trim()}
+                              className="inline-flex rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700"
+                            >
+                              {place.trim()}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
                     ) : null}
                   </div>
 

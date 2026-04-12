@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import { randomUUID } from "crypto";
 import { prisma } from "@/backend/prisma";
-import { requireSession } from "@/backend/auth-utils";
+import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
 import {
   extensionForMime,
   INVOICE_ATTACHMENT_MAX_BYTES,
@@ -20,14 +20,15 @@ type Params = { params: Promise<{ id: string }> };
 
 export async function POST(request: NextRequest, context: Params) {
   try {
-    const session = await requireSession(request.headers);
+    await requireSession(request.headers);
+    const ownerId = await getOwnerUserId(request.headers);
     const { id: invoiceId } = await context.params;
     if (!invoiceId?.trim()) {
       return NextResponse.json({ error: "معرّف الفاتورة مفقود." }, { status: 400 });
     }
 
     const invoice = await prisma.invoice.findFirst({
-      where: { id: invoiceId.trim(), userId: session.user.id },
+      where: { id: invoiceId.trim(), userId: ownerId },
       select: { id: true },
     });
     if (!invoice) {
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest, context: Params) {
     }
 
     const count = await prisma.invoiceAttachment.count({
-      where: { invoiceId: invoice.id, userId: session.user.id },
+      where: { invoiceId: invoice.id, userId: ownerId },
     });
     if (count >= INVOICE_ATTACHMENT_MAX_PER_INVOICE) {
       return NextResponse.json(
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest, context: Params) {
     }
 
     const attachmentId = randomUUID();
-    const storageKey = `${session.user.id}/${invoice.id}/${attachmentId}${ext}`;
+    const storageKey = `${ownerId}/${invoice.id}/${attachmentId}${ext}`;
 
     const buf = Buffer.from(await file.arrayBuffer());
     const fullPath = fsPathForStorageKey(storageKey);
@@ -87,7 +88,7 @@ export async function POST(request: NextRequest, context: Params) {
         data: {
           id: attachmentId,
           invoiceId: invoice.id,
-          userId: session.user.id,
+          userId: ownerId,
           originalName,
           mimeType,
           sizeBytes: file.size,

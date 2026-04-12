@@ -32,7 +32,7 @@ const employeeSchema = z.object({
   password: z.string().min(6).max(100),
   username: z.string().trim().min(2).max(100),
   position: z.string().trim().max(200).optional().nullable(),
-  placeOfWork: z.string().trim().max(200).optional().nullable(),
+  placeOfWork: z.string().trim().max(500).optional().nullable(),
   permissions: z.array(z.enum(PERMISSION_KEYS)).default([]),
   image: imageField,
 });
@@ -44,7 +44,7 @@ const employeeUpdateSchema = z.object({
   password: z.string().max(100).optional().default(""),
   username: z.string().trim().min(2).max(100),
   position: z.string().trim().max(200).optional().nullable(),
-  placeOfWork: z.string().trim().max(200).optional().nullable(),
+  placeOfWork: z.string().trim().max(500).optional().nullable(),
   permissions: z.array(z.enum(PERMISSION_KEYS)).default([]),
   image: imageField,
 });
@@ -93,8 +93,9 @@ function mapEmployee(u: {
 }
 
 export async function createEmployee(data: unknown) {
+  let adminAccess: Awaited<ReturnType<typeof requireAdmin>>;
   try {
-    await requireAdmin();
+    adminAccess = await requireAdmin();
   } catch {
     return { success: false as const, error: "Unauthorized" };
   }
@@ -127,6 +128,7 @@ export async function createEmployee(data: unknown) {
       placeOfWork: placeOfWork?.trim() || null,
       permissions: serializePermissions(permissions),
       image: image ?? null,
+      adminId: adminAccess.userId,
     },
   });
 
