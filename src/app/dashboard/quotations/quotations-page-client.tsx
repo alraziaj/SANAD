@@ -187,6 +187,8 @@ type Props = {
   internationalWeightRequired: boolean;
   internationalWeightUnit: string;
   quotePrefillFromOrder?: QuotePrefillFromWebsiteOrder | null;
+  /** null = admin/no restriction. string[] = allowed currency codes for this employee. */
+  employeeCurrencies?: string[] | null;
 };
 
 export function QuotationsPageClient({
@@ -200,6 +202,7 @@ export function QuotationsPageClient({
   internationalWeightRequired,
   internationalWeightUnit,
   quotePrefillFromOrder = null,
+  employeeCurrencies,
 }: Props) {
   const router = useRouter();
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
@@ -258,20 +261,27 @@ export function QuotationsPageClient({
     setPortalTarget(document.getElementById("dashboard-modal-root") ?? document.body);
   }, []);
 
+  /** Employee-restricted quotes (pre-filter by allowed currencies). */
+  const employeeQuotes = useMemo(() => {
+    if (!employeeCurrencies || employeeCurrencies.length === 0) return quotes;
+    const allowed = new Set(employeeCurrencies.map((c) => c.toUpperCase()));
+    return quotes.filter((q) => allowed.has(String(q.currency ?? "").trim().toUpperCase()));
+  }, [quotes, employeeCurrencies]);
+
   const availableCurrencies = useMemo(() => {
     const set = new Set<string>();
-    for (const q of quotes) {
+    for (const q of employeeQuotes) {
       const cur = String(q.currency ?? "").trim().toUpperCase();
       if (cur) set.add(cur);
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [quotes]);
+  }, [employeeQuotes]);
 
   const filteredQuotes = useMemo(() => {
     const c = currencyFilter.trim().toUpperCase();
-    if (!c) return quotes;
-    return quotes.filter((q) => String(q.currency ?? "").trim().toUpperCase() === c);
-  }, [currencyFilter, quotes]);
+    if (!c) return employeeQuotes;
+    return employeeQuotes.filter((q) => String(q.currency ?? "").trim().toUpperCase() === c);
+  }, [currencyFilter, employeeQuotes]);
 
   useEffect(() => {
     if (!quotePrefillFromOrder) return;
