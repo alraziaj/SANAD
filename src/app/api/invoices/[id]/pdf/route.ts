@@ -29,7 +29,6 @@ export async function GET(request: NextRequest, context: Params) {
     const draft = request.nextUrl.searchParams.get("draft") === "1";
     await requireSession(request.headers);
     const ownerId = await getOwnerUserId(request.headers);
-    const ownerId = await getOwnerUserId(request.headers);
 
     let id = invoiceIdFromRequestUrl(request.nextUrl.pathname);
     if (!id) {
