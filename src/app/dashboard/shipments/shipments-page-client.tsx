@@ -892,7 +892,7 @@ export function ShipmentsPageClient({
 
         <div className="mt-3 hidden max-h-[min(28rem,55vh)] w-full min-w-0 overflow-x-hidden overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-sm md:block">
           <table className="w-full min-w-0 table-fixed divide-y divide-gray-200 text-sm [&_th]:break-words [&_td]:break-words">
-            <thead className="sticky top-0 z-[1] bg-gray-50 shadow-sm">
+            <thead className="sticky top-0 z-30 bg-gray-50 shadow-sm">
               <tr>
                 <th className="px-3 py-2 text-start font-semibold text-gray-700">رقم الفاتورة</th>
                 <th className="px-3 py-2 text-start font-semibold text-gray-700">العميل</th>
@@ -1253,7 +1253,7 @@ export function ShipmentsPageClient({
 
       {/* مودال: إضافة/تعديل مسار الفاتورة */}
       {routeEditOpen && routeEditTarget ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
           <button
             type="button"
             className="absolute inset-0 bg-black/40"
@@ -1378,7 +1378,7 @@ export function ShipmentsPageClient({
 
       {/* مودال: إضافة رحلة */}
       {tripModalOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
           <button
             type="button"
             className="absolute inset-0 bg-black/40"
@@ -1553,7 +1553,7 @@ export function ShipmentsPageClient({
       ) : null}
 
       {postponeTarget ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
           <button
             type="button"
             className="absolute inset-0 bg-black/40"
