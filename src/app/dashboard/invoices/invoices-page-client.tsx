@@ -27,6 +27,7 @@ import {
 } from "@/backend/invoice-attachments/config";
 import {
   Archive,
+  Eye,
   FileDown,
   Loader2,
   Mail,
@@ -114,6 +115,11 @@ async function downloadInvoicePdf(invoiceId: string, invoiceNumber: string): Pro
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+function previewInvoiceDraftPdf(invoiceId: string) {
+  const url = `/api/invoices/${invoiceId}/pdf?draft=1`;
+  window.open(url, "_blank", "noopener,noreferrer");
 }
 
 function fmtMoney(n: number, cur: string) {
@@ -1174,6 +1180,13 @@ export function InvoicesPageClient({
                       <DashboardActionsMenu
                         items={[
                           {
+                            id: "preview",
+                            label: "معاينة",
+                            icon: <Eye className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
+                            onClick: () => previewInvoiceDraftPdf(inv.id),
+                            disabled: rowDisabled,
+                          },
+                          {
                             id: "edit-body",
                             label: "تعديل",
                             icon: <Pencil className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
@@ -1338,6 +1351,13 @@ export function InvoicesPageClient({
                       <div className="flex justify-start">
                         <DashboardActionsMenu
                           items={[
+                            {
+                              id: "preview",
+                              label: "معاينة",
+                              icon: <Eye className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
+                              onClick: () => previewInvoiceDraftPdf(inv.id),
+                              disabled: rowDisabled,
+                            },
                             {
                               id: "edit-body",
                               label: "تعديل",

@@ -218,29 +218,37 @@ function DashboardShellInner({
         }`}
       >
         {!fullscreenModalOpen ? (
-          <div className="sticky top-0 z-30 -mx-3 mb-4 border-b border-gray-200 bg-gray-50/90 px-3 py-3 backdrop-blur md:hidden">
-            <div className="flex items-center justify-between gap-3">
-              <button
-                type="button"
-                className="inline-flex size-11 items-center justify-center rounded-xl bg-white text-brand-dark shadow-sm ring-1 ring-gray-200 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35"
-                onClick={() => setMobileNavOpen(true)}
-                aria-label="فتح القائمة"
-              >
-                <Menu className="h-5 w-5" aria-hidden />
-              </button>
-              <Link href="/dashboard" className="flex items-center justify-center" onClick={(e) => onDashboardNavClick(e, "/dashboard")}>
-                <Image
-                  src="/Logo-Ar&En-White.png"
-                  alt="Al Tamayoz | التميز"
-                  width={360}
-                  height={140}
-                  className="h-10 w-auto object-contain"
-                  priority
-                />
-              </Link>
-              <span className="size-11" aria-hidden />
+          <>
+            {/* Mobile top bar: fixed blue navbar (stays during scroll). */}
+            <div className="h-[calc(4rem+env(safe-area-inset-top))] md:hidden" aria-hidden />
+            <div className="fixed start-0 end-0 top-0 z-30 border-b border-white/10 bg-brand-light px-3 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden">
+              <div className="flex h-16 items-center justify-between gap-3">
+                <button
+                  type="button"
+                  className="inline-flex size-11 items-center justify-center rounded-xl bg-white/10 text-white shadow-sm ring-1 ring-white/15 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
+                  onClick={() => setMobileNavOpen(true)}
+                  aria-label="فتح القائمة"
+                >
+                  <Menu className="h-5 w-5" aria-hidden />
+                </button>
+                <Link
+                  href="/dashboard"
+                  className="flex items-center justify-center"
+                  onClick={(e) => onDashboardNavClick(e, "/dashboard")}
+                >
+                  <Image
+                    src="/Logo-Ar&En-White.png"
+                    alt="Al Tamayoz | التميز"
+                    width={360}
+                    height={140}
+                    className="h-10 w-auto object-contain"
+                    priority
+                  />
+                </Link>
+                <span className="size-11" aria-hidden />
+              </div>
             </div>
-          </div>
+          </>
         ) : null}
         <div
           className={`mx-auto min-w-0 max-w-full text-gray-900 transition-[max-width] duration-200 ${fullscreenModalOpen ? "max-w-none" : "max-w-6xl"}`}

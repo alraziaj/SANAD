@@ -53,7 +53,9 @@ export function PublicNavbar() {
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute("content", barSolid ? "#ffffff" : "#0058ab");
+      // When the navbar is transparent on the home hero, use a dark theme-color so the
+      // mobile status bar blends with the hero image overlay (feels like one piece).
+      meta.setAttribute("content", barSolid ? "#ffffff" : "#0b1220");
     }
   }, [barSolid]);
 

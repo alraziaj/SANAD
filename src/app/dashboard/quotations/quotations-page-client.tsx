@@ -21,6 +21,7 @@ import { formatDate, formatDecimal, formatNumber } from "@/frontend/format";
 import { onLineItemEnterKeyNavigate } from "@/frontend/line-item-enter-navigation";
 import {
   ClipboardList,
+  Eye,
   FileDown,
   FileText,
   Loader2,
@@ -132,6 +133,11 @@ async function downloadQuotePdf(quoteId: string, quoteNumber: string): Promise<v
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+function previewQuoteDraftPdf(quoteId: string) {
+  const url = `/api/quotes/${quoteId}/pdf?draft=1`;
+  window.open(url, "_blank", "noopener,noreferrer");
 }
 
 async function downloadQuotePurchaseOrderPdf(quoteId: string, quoteNumber: string): Promise<void> {
@@ -890,6 +896,13 @@ export function QuotationsPageClient({
                       <DashboardActionsMenu
                         items={[
                           {
+                            id: "preview",
+                            label: "معاينة",
+                            icon: <Eye className={quoteActionIcon} strokeWidth={2.25} aria-hidden />,
+                            onClick: () => previewQuoteDraftPdf(q.id),
+                            disabled: rowActionsDisabled,
+                          },
+                          {
                             id: "edit-body",
                             label: "تعديل",
                             icon: <Pencil className={quoteActionIcon} strokeWidth={2.25} aria-hidden />,
@@ -1024,6 +1037,13 @@ export function QuotationsPageClient({
                       <div className="flex justify-start">
                         <DashboardActionsMenu
                           items={[
+                            {
+                              id: "preview",
+                              label: "معاينة",
+                              icon: <Eye className={quoteActionIcon} strokeWidth={2.25} aria-hidden />,
+                              onClick: () => previewQuoteDraftPdf(q.id),
+                              disabled: rowActionsDisabled,
+                            },
                             {
                               id: "edit-body",
                               label: "تعديل",

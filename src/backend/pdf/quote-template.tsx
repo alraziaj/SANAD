@@ -26,9 +26,10 @@ type Props = {
   settings: CompanySettings | null;
   /** طلب شراء: يعكس الأدوار — المشتري = العميل، المورد = شركتنا */
   variant?: QuotePdfVariant;
+  draft?: boolean;
 };
 
-export function QuotePdfTemplate({ quote, settings, variant = "quote" }: Props) {
+export function QuotePdfTemplate({ quote, settings, variant = "quote", draft = false }: Props) {
   const isPurchaseOrder = variant === "purchaseOrder";
   const currencyUpper = (quote.currency ?? "").toUpperCase();
   const isSaudi = currencyUpper === "SAR";
@@ -227,6 +228,65 @@ export function QuotePdfTemplate({ quote, settings, variant = "quote" }: Props) 
         size="A4"
         style={[sharedStyles.page, ...(isPurchaseOrder ? ([{ paddingTop: 130 }] as never[]) : [])]}
       >
+        {draft ? (
+          <>
+            {/* Micro pattern (engraving-like) - visible mainly on zoom */}
+            <View
+              fixed
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                zIndex: 0,
+                transform: "rotate(45deg)",
+              }}
+            >
+              {Array.from({ length: 34 }).flatMap((_, row) =>
+                Array.from({ length: 16 }).map((__, col) => (
+                  <Text
+                    key={`pat-${row}-${col}`}
+                    style={{
+                      position: "absolute",
+                      top: -240 + row * 50,
+                      left: -260 + col * 120 + (row % 2) * 40,
+                      fontSize: 6,
+                      fontWeight: 700,
+                      color: "#ef4444",
+                      opacity: 0.03,
+                      letterSpacing: 1.1,
+                    }}
+                  >
+                    DRAFT  مسودة
+                  </Text>
+                )),
+              )}
+            </View>
+
+            {/* Main watermark */}
+            <Text
+              fixed
+              style={{
+                position: "absolute",
+                top: "16%",
+                right: "-25%",
+                width: "150%",
+                textAlign: "center",
+                fontSize: 108,
+                fontWeight: 800,
+                color: "#ef4444",
+                opacity: 0.16,
+                transform: "rotate(45deg)",
+                zIndex: 0,
+                lineHeight: 0.9,
+              }}
+            >
+              {"DRAFT\nمسودة"}
+            </Text>
+          </>
+        ) : null}
+
         <View style={sharedStyles.header} fixed>
           {!isPurchaseOrder ? (
             <View style={sharedStyles.headerLogoCorner}>

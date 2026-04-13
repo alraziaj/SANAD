@@ -270,13 +270,10 @@ export function LandingPage() {
                 </Link>
               </form>
 
-              <div
-                className="hero-item flex w-full max-w-sm justify-center sm:max-w-md lg:mx-0 lg:justify-start"
-                style={{ animationDelay: "0.78s" }}
-              >
+              <div className="hero-item mx-auto flex w-full max-w-sm justify-center sm:max-w-md lg:mx-0 lg:justify-start" style={{ animationDelay: "0.78s" }}>
                 <Link
                   href="/order-request"
-                  className="btn-crystal-pill btn-crystal-pill--yellow inline-flex w-full items-center justify-center gap-2 px-6 py-3 text-sm font-semibold sm:w-auto sm:px-8 sm:text-base"
+                  className="btn-crystal-pill btn-crystal-pill--yellow inline-flex w-full items-center justify-center gap-2 px-6 py-3 text-sm font-semibold sm:px-8 sm:text-base"
                 >
                   <MessageCircle className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden />
                   {m.landing.heroQuoteCta}

@@ -27,6 +27,7 @@ export async function GET(request: NextRequest, context: Params) {
   const invoiceIdForLog = invoiceIdFromRequestUrl(request.nextUrl.pathname);
   try {
     const session = await requireSession(request.headers);
+    const draft = request.nextUrl.searchParams.get("draft") === "1";
 
     let id = invoiceIdFromRequestUrl(request.nextUrl.pathname);
     if (!id) {
@@ -61,23 +62,22 @@ export async function GET(request: NextRequest, context: Params) {
 
     const settings = await prisma.companySettings.findFirst();
 
-    const zatcaQrDataUri =
-      (invoice.currency ?? "").toUpperCase() === "SAR"
-        ? await generateZatcaInvoiceQrDataUri(invoice)
-        : null;
+    const isSar = (invoice.currency ?? "").toUpperCase() === "SAR";
+    const zatcaQrDataUri = !draft && isSar ? await generateZatcaInvoiceQrDataUri(invoice) : null;
 
     const buffer = await renderToBuffer(
       React.createElement(InvoicePdfTemplate, {
         invoice,
         settings,
         zatcaQrDataUri,
+        draft,
       }) as React.ReactElement<React.ComponentProps<typeof Document>>
     );
 
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${invoice.invoiceNumber}.pdf"`,
+        "Content-Disposition": `${draft ? "inline" : "attachment"}; filename="${invoice.invoiceNumber}.pdf"`,
       },
     });
   } catch (error) {

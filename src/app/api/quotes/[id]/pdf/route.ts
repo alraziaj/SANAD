@@ -25,6 +25,7 @@ export async function GET(request: NextRequest, context: Params) {
   const quoteIdForLog = quoteIdFromRequestUrl(request.nextUrl.pathname);
   try {
     const session = await requireSession(request.headers);
+    const draft = request.nextUrl.searchParams.get("draft") === "1";
 
     let id = quoteIdFromRequestUrl(request.nextUrl.pathname);
     if (!id) {
@@ -50,7 +51,7 @@ export async function GET(request: NextRequest, context: Params) {
     const settings = await prisma.companySettings.findFirst();
 
     const buffer = await renderToBuffer(
-      React.createElement(QuotePdfTemplate, { quote, settings }) as React.ReactElement<
+      React.createElement(QuotePdfTemplate, { quote, settings, draft }) as React.ReactElement<
         React.ComponentProps<typeof Document>
       >
     );
@@ -58,7 +59,7 @@ export async function GET(request: NextRequest, context: Params) {
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${quote.quoteNumber}.pdf"`,
+        "Content-Disposition": `${draft ? "inline" : "attachment"}; filename="${quote.quoteNumber}.pdf"`,
       },
     });
   } catch (error) {

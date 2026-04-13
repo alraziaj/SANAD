@@ -33,6 +33,7 @@ type Props = {
   settings: CompanySettings | null;
   /** بيانات TLV ضمن QR — يُولَّد في مسار PDF للفواتير SAR فقط */
   zatcaQrDataUri?: string | null;
+  draft?: boolean;
 };
 
 function stripZatcaIntlNote(raw: string | null | undefined): string {
@@ -59,10 +60,11 @@ function stripZatcaIntlNote(raw: string | null | undefined): string {
     .trim();
 }
 
-export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null }: Props) {
+export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, draft = false }: Props) {
   const isSaudi = (invoice.currency ?? "").toUpperCase() === "SAR";
   const isBahrain = (invoice.currency ?? "").toUpperCase() === "BHD";
   const isInternational = Boolean((invoice as unknown as { isInternational?: boolean }).isInternational);
+  const isCommercialInvoice = isInternational && Number(invoice.taxRate ?? 0) === 0;
   const weightUnit = (settings as unknown as { internationalWeightUnit?: unknown })?.internationalWeightUnit;
   const intlUnit = typeof weightUnit === "string" && weightUnit.trim() ? weightUnit.trim() : "kg";
   const sarCrossBorder = isSaudi && isSarInternationalFreightRoute(invoice.fromCountry, invoice.toCountry);
@@ -145,6 +147,65 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null }:
   return (
     <Document>
       <Page size="A4" style={sharedStyles.page}>
+        {draft ? (
+          <>
+            {/* Micro pattern (engraving-like) - visible mainly on zoom */}
+            <View
+              fixed
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                zIndex: 0,
+                transform: "rotate(45deg)",
+              }}
+            >
+              {Array.from({ length: 34 }).flatMap((_, row) =>
+                Array.from({ length: 16 }).map((__, col) => (
+                  <Text
+                    key={`pat-${row}-${col}`}
+                    style={{
+                      position: "absolute",
+                      top: -240 + row * 50,
+                      left: -260 + col * 120 + (row % 2) * 40,
+                      fontSize: 6,
+                      fontWeight: 700,
+                      color: "#ef4444",
+                      opacity: 0.03,
+                      letterSpacing: 1.1,
+                    }}
+                  >
+                    DRAFT  مسودة
+                  </Text>
+                )),
+              )}
+            </View>
+
+            {/* Main watermark */}
+            <Text
+              fixed
+              style={{
+                position: "absolute",
+                top: "16%",
+                right: "-25%",
+                width: "150%",
+                textAlign: "center",
+                fontSize: 108,
+                fontWeight: 800,
+                color: "#ef4444",
+                opacity: 0.16,
+                transform: "rotate(45deg)",
+                zIndex: 0,
+                lineHeight: 0.9,
+              }}
+            >
+              {"DRAFT\nمسودة"}
+            </Text>
+          </>
+        ) : null}
+
         {/* رأس الصفحة: تخطيط خاص للفاتورة السعودية (لوقو وسط، عنوان صغير، QR يمين) */}
         {isSaudi ? (
           <View style={sharedStyles.headerKsa} fixed>
@@ -161,8 +222,12 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null }:
               <View style={sharedStyles.headerKsaCenter}>
                 {/* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf/renderer Image has no alt */}
                 {ksaLogoSrc ? <Image src={ksaLogoSrc} style={sharedStyles.logoKsaCenter} /> : null}
-                <Text style={sharedStyles.taxInvoiceTitleKsaAr}>فاتورة ضريبية</Text>
-                <Text style={sharedStyles.taxInvoiceTitleKsaEn}>Tax Invoice</Text>
+                <Text style={sharedStyles.taxInvoiceTitleKsaAr}>
+                  {isCommercialInvoice ? "فاتورة تجارية" : "فاتورة ضريبية"}
+                </Text>
+                <Text style={sharedStyles.taxInvoiceTitleKsaEn}>
+                  {isCommercialInvoice ? "Commercial Invoice" : "Tax Invoice"}
+                </Text>
                 <View style={sharedStyles.titleAccentRuleKsa} />
               </View>
               <View style={sharedStyles.headerKsaQrWrap}>
@@ -192,8 +257,12 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null }:
                 <Text style={companyDetailStyle as never}>{companyVat}</Text>
               </View>
               <View style={sharedStyles.headerTaxTitleCol}>
-                <Text style={sharedStyles.taxInvoiceTitleAr}>فاتورة ضريبية</Text>
-                <Text style={sharedStyles.taxInvoiceTitleEn}>Tax Invoice</Text>
+                <Text style={sharedStyles.taxInvoiceTitleAr}>
+                  {isCommercialInvoice ? "فاتورة تجارية" : "فاتورة ضريبية"}
+                </Text>
+                <Text style={sharedStyles.taxInvoiceTitleEn}>
+                  {isCommercialInvoice ? "Commercial Invoice" : "Tax Invoice"}
+                </Text>
                 <View style={sharedStyles.titleAccentRule} />
               </View>
             </View>
@@ -390,7 +459,7 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null }:
                 />
               </View>
             </View>
-            {sarCrossBorder ? (
+            {sarCrossBorder && !isCommercialInvoice ? (
               <View style={sharedStyles.sarIntlNoteInline}>
                 <Text>{ZATCA_ZERO_RATED_INTL_NOTE_EN}</Text>
                 <Text>{ZATCA_ZERO_RATED_INTL_NOTE_AR}</Text>
