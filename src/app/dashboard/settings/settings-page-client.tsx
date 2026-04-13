@@ -192,7 +192,7 @@ export function SettingsPageClient({
         setMessage({ kind: "err", text: r.error });
         return;
       }
-      setMessage({ kind: "ok", text: "تم ��فظ الدول المعتمدة." });
+      setMessage({ kind: "ok", text: "تم حفظ الدول المعتمدة." });
     } finally {
       setSaving(false);
     }
