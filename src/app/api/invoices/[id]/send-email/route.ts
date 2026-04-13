@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
 import { z } from "zod";
 import { prisma } from "@/backend/prisma";
-import { requireSession } from "@/backend/auth-utils";
+import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
 
 const payloadSchema = z.object({
   to: z.string().email(),
@@ -45,11 +45,12 @@ function renderBidiParagraphs(message: string): string {
 
 export async function POST(request: NextRequest, context: Params) {
   try {
-    const session = await requireSession(request.headers);
+    await requireSession(request.headers);
+    const ownerId = await getOwnerUserId(request.headers);
     const { id } = await context.params;
 
     const invoice = await prisma.invoice.findFirst({
-      where: { id, userId: session.user.id },
+      where: { id, userId: ownerId },
       select: {
         id: true,
         invoiceNumber: true,

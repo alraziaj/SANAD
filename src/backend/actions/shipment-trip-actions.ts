@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/backend/prisma";
-import { requireSession } from "@/backend/auth-utils";
+import { getOwnerUserId } from "@/backend/auth-utils";
 import {
   assignShipmentTripSchema,
   continueInvoiceShipmentSchema,
@@ -24,10 +24,10 @@ async function isCountryApproved(name: string): Promise<boolean> {
 }
 
 export async function getShipmentTrips() {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const trips = await prisma.shipmentTrip.findMany({
-    where: { userId: session.user.id },
+    where: { userId: ownerId },
     include: {
       vehicle: true,
       _count: { select: { shipments: true, invoices: true } },
@@ -39,7 +39,7 @@ export async function getShipmentTrips() {
 }
 
 export async function createShipmentTrip(data: unknown) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const parsed = shipmentTripSchema.safeParse(data);
   if (!parsed.success) {
@@ -53,7 +53,7 @@ export async function createShipmentTrip(data: unknown) {
   }
 
   const vehicle = await prisma.vehicle.findFirst({
-    where: { id: vehicleId, userId: session.user.id },
+    where: { id: vehicleId, userId: ownerId },
   });
   if (!vehicle) {
     return { success: false as const, error: "المركبة غير موجودة أو لا تخصك." };
@@ -78,7 +78,7 @@ export async function createShipmentTrip(data: unknown) {
       toCity,
       tripDate,
       vehicleId,
-      userId: session.user.id,
+      userId: ownerId,
       notes: notes?.trim() || null,
     },
     include: { vehicle: true, shipments: true },
@@ -91,7 +91,7 @@ export async function createShipmentTrip(data: unknown) {
  * رحلة مواصلة: البضاعة عند وجهة الفاتورة الحالية؛ إنشاء رحلة جديدة وتحديث مسار الفاتورة وتعيينها للرحلة.
  */
 export async function continueInvoiceShipment(data: unknown) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const parsed = continueInvoiceShipmentSchema.safeParse(data);
   if (!parsed.success) {
@@ -101,7 +101,7 @@ export async function continueInvoiceShipment(data: unknown) {
   const { invoiceId, fromCountry, fromCity, toCountry, toCity, tripDate, vehicleId, notes } = parsed.data;
 
   const invoice = await prisma.invoice.findFirst({
-    where: { id: invoiceId, userId: session.user.id },
+    where: { id: invoiceId, userId: ownerId },
     include: { trip: true },
   });
   if (!invoice) {
@@ -166,7 +166,7 @@ export async function continueInvoiceShipment(data: unknown) {
 }
 
 export async function updateShipmentTripStatus(data: unknown) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const parsed = updateShipmentTripStatusSchema.safeParse(data);
   if (!parsed.success) {
@@ -176,7 +176,7 @@ export async function updateShipmentTripStatus(data: unknown) {
   const { tripId, status, newTripDate } = parsed.data;
 
   const existing = await prisma.shipmentTrip.findFirst({
-    where: { id: tripId, userId: session.user.id },
+    where: { id: tripId, userId: ownerId },
   });
   if (!existing) {
     return { success: false as const, error: "الرحلة غير موجودة." };
@@ -226,7 +226,7 @@ export async function updateShipmentTripStatus(data: unknown) {
 }
 
 export async function assignShipmentToTrip(data: unknown) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const parsed = assignShipmentTripSchema.safeParse(data);
   if (!parsed.success) {
@@ -236,7 +236,7 @@ export async function assignShipmentToTrip(data: unknown) {
   const { shipmentId, tripId } = parsed.data;
 
   const shipment = await prisma.shipment.findFirst({
-    where: { id: shipmentId, userId: session.user.id },
+    where: { id: shipmentId, userId: ownerId },
   });
   if (!shipment) {
     return { success: false as const, error: "الشحنة غير موجودة." };
@@ -252,7 +252,7 @@ export async function assignShipmentToTrip(data: unknown) {
   }
 
   const trip = await prisma.shipmentTrip.findFirst({
-    where: { id: tripId, userId: session.user.id },
+    where: { id: tripId, userId: ownerId },
   });
   if (!trip) {
     return { success: false as const, error: "الرحلة غير موجودة." };

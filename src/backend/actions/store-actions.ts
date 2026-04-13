@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/backend/prisma";
-import { requireSession } from "@/backend/auth-utils";
+import { getOwnerUserId } from "@/backend/auth-utils";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import { storeSchema } from "@/frontend/validations/store";
 import { ShipmentTripStatus } from "@/generated/prisma/enums";
@@ -49,8 +49,7 @@ async function approvedCountrySet(): Promise<Set<string>> {
 }
 
 export async function getStores() {
-  const session = await requireSession();
-  const userId = session.user.id;
+  const userId = await getOwnerUserId();
 
   const stores = await prisma.store.findMany({
     where: { userId },
@@ -86,10 +85,10 @@ export async function getStores() {
 }
 
 export async function getInvoicesForStore(storeId: string) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const store = await prisma.store.findFirst({
-    where: { id: storeId, userId: session.user.id },
+    where: { id: storeId, userId: ownerId },
     select: { id: true, name: true, country: true, city: true },
   });
   if (!store) {
@@ -100,7 +99,7 @@ export async function getInvoicesForStore(storeId: string) {
 
   const candidates = await prisma.invoice.findMany({
     where: {
-      userId: session.user.id,
+      userId: ownerId,
       OR: [
         { storeId },
         {
@@ -151,7 +150,7 @@ export async function getInvoicesForStore(storeId: string) {
 }
 
 export async function createStore(data: unknown) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const parsed = storeSchema.safeParse(data);
   if (!parsed.success) {
@@ -179,7 +178,7 @@ export async function createStore(data: unknown) {
       city: parsed.data.city,
       googleMapsUrl: parsed.data.googleMapsUrl.trim(),
       notes: parsed.data.notes?.trim() ? parsed.data.notes.trim() : null,
-      userId: session.user.id,
+      userId: ownerId,
     },
   });
 
@@ -187,7 +186,7 @@ export async function createStore(data: unknown) {
 }
 
 export async function updateStore(id: string, data: unknown) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const parsed = storeSchema.safeParse(data);
   if (!parsed.success) {
@@ -195,7 +194,7 @@ export async function updateStore(id: string, data: unknown) {
   }
 
   const existing = await prisma.store.findFirst({
-    where: { id, userId: session.user.id },
+    where: { id, userId: ownerId },
   });
   if (!existing) {
     return { success: false as const, error: "المستودع غير موجود." };
@@ -230,10 +229,10 @@ export async function updateStore(id: string, data: unknown) {
 }
 
 export async function deleteStore(id: string) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const existing = await prisma.store.findFirst({
-    where: { id, userId: session.user.id },
+    where: { id, userId: ownerId },
   });
   if (!existing) {
     return { success: false as const, error: "المستودع غير موجود." };

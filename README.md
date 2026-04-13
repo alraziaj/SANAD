@@ -3,6 +3,7 @@
 ##
 ## Tech Stack
 #
+##
 | Layer | Technology | Version |
 |---|---|---|
 | Framework | Next.js (App Router) | 16.2 |
@@ -17,19 +18,21 @@
 | PDF | @react-pdf/renderer | Latest |
 | Forms | React Hook Form + Zod | Latest |
 #
+##
 ## Getting Started
 ```bash
 # 1. Init project
 npx create-next-app@latest . --typescript --tailwind --eslint --app --src-dir --turbopack
 
-
 # 2. Install dependencies
 npm install prisma @prisma/client better-auth @react-pdf/renderer
 npm install react-hook-form @hookform/resolvers zod recharts date-fns lucide-react
 
+
 # 3. Add UI components
 npx shadcn@latest init
 npx shadcn@latest add button card input label table dialog sheet select textarea badge separator tabs dropdown-menu navigation-menu sidebar toast form chart command popover calendar
+#
 #
 # 4. Init database
 npx prisma init

@@ -192,6 +192,8 @@ type Props = {
   internationalWeightRequired: boolean;
   internationalWeightUnit: string;
   warehouses: Array<{ id: string; name: string; country: string; city: string }>;
+  /** null = admin/no restriction. string[] = allowed currency codes for this employee. */
+  employeeCurrencies?: string[] | null;
 };
 
 export function InvoicesPageClient({
@@ -206,6 +208,7 @@ export function InvoicesPageClient({
   internationalWeightRequired,
   internationalWeightUnit,
   warehouses,
+  employeeCurrencies,
 }: Props) {
   const router = useRouter();
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
@@ -419,20 +422,27 @@ export function InvoicesPageClient({
     router.refresh();
   }
 
+  /** Employee-restricted invoices (pre-filter by allowed currencies). */
+  const employeeInvoices = useMemo(() => {
+    if (!employeeCurrencies || employeeCurrencies.length === 0) return invoices;
+    const allowed = new Set(employeeCurrencies.map((c) => c.toUpperCase()));
+    return invoices.filter((inv) => allowed.has(String(inv.currency ?? "").trim().toUpperCase()));
+  }, [invoices, employeeCurrencies]);
+
   const availableCurrencies = useMemo(() => {
     const set = new Set<string>();
-    for (const inv of invoices) {
+    for (const inv of employeeInvoices) {
       const cur = String(inv.currency ?? "").trim().toUpperCase();
       if (cur) set.add(cur);
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [invoices]);
+  }, [employeeInvoices]);
 
   const filteredInvoices = useMemo(() => {
     const c = currencyFilter.trim().toUpperCase();
-    if (!c) return invoices;
-    return invoices.filter((inv) => String(inv.currency ?? "").trim().toUpperCase() === c);
-  }, [currencyFilter, invoices]);
+    if (!c) return employeeInvoices;
+    return employeeInvoices.filter((inv) => String(inv.currency ?? "").trim().toUpperCase() === c);
+  }, [currencyFilter, employeeInvoices]);
 
   useEffect(() => {
     if (scopeEffectSkip.current) {

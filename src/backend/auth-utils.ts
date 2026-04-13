@@ -23,6 +23,7 @@ export type DashboardAccess = {
   userId: string;
   role: UserRole;
   permissions: string[];
+  placeOfWork: string | null;
 };
 
 /**
@@ -35,14 +36,32 @@ export async function getDashboardAccess(requestHeaders?: Headers): Promise<Dash
   if (!userId) return null;
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, role: true, permissions: true },
+    select: { id: true, role: true, permissions: true, placeOfWork: true, adminId: true },
   });
   if (!user) return null;
   return {
     userId: user.id,
     role: user.role,
     permissions: parsePermissions(user.permissions),
+    placeOfWork: user.placeOfWork ?? null,
   };
+}
+
+/**
+ * Returns the "owner" user ID for data access.
+ * - ADMIN → own ID (the admin owns their data).
+ * - Employee (USER) → their linked admin's ID (they work on the admin's data).
+ */
+export async function getOwnerUserId(requestHeaders?: Headers): Promise<string> {
+  const session = await requireSession(requestHeaders);
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { id: true, role: true, adminId: true },
+  });
+  if (!user) throw new Error("Unauthorized");
+  if (user.role === UserRole.ADMIN) return user.id;
+  if (!user.adminId) throw new Error("Employee account is not linked to an admin.");
+  return user.adminId;
 }
 
 export function parsePermissions(raw: string | null | undefined): string[] {

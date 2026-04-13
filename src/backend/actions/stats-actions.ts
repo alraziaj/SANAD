@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/backend/prisma";
-import { requireSession } from "@/backend/auth-utils";
+import { getOwnerUserId } from "@/backend/auth-utils";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { resolveStatsRange } from "@/frontend/stats/dashboard-stats-range";
@@ -143,7 +143,7 @@ function buildRevenueTrend(
 }
 
 export async function getDashboardStats(raw: unknown) {
-  const session = await requireSession();
+  const userId = await getOwnerUserId();
   const parsed = querySchema.safeParse(raw);
   if (!parsed.success) {
     return { success: false as const, error: "بيانات الفترة غير صالحة." };
@@ -156,7 +156,6 @@ export async function getDashboardStats(raw: unknown) {
   }
 
   const { start, end } = range;
-  const userId = session.user.id;
 
   const dateWhere = { gte: start, lte: end };
 

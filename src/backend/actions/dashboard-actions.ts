@@ -1,17 +1,18 @@
 "use server";
 
 import { prisma } from "@/backend/prisma";
-import { requireSession } from "@/backend/auth-utils";
+import { getOwnerUserId } from "@/backend/auth-utils";
 import { InvoiceStatus, ShipmentStatus } from "@/generated/prisma";
 import type { DashboardStats, RecentActivityItem, ChartDataPoint } from "@/types";
 
 export async function getDashboardStats(): Promise<DashboardStats> {
-  await requireSession();
+  const ownerId = await getOwnerUserId();
 
   // Check overdue invoices first
   const now = new Date();
   await prisma.invoice.updateMany({
     where: {
+      userId: ownerId,
       dueDate: { lt: now },
       status: { in: [InvoiceStatus.SENT, InvoiceStatus.VIEWED, InvoiceStatus.PARTIALLY_PAID] },
     },
@@ -30,16 +31,18 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   ] = await Promise.all([
     prisma.shipment.count({
       where: {
+        userId: ownerId,
         status: {
           in: [ShipmentStatus.PICKED_UP, ShipmentStatus.IN_TRANSIT, ShipmentStatus.OUT_FOR_DELIVERY],
         },
       },
     }),
     prisma.shipment.count({
-      where: { createdAt: { gte: firstOfMonth } },
+      where: { userId: ownerId, createdAt: { gte: firstOfMonth } },
     }),
     prisma.invoice.findMany({
       where: {
+        userId: ownerId,
         status: {
           notIn: [InvoiceStatus.PAID, InvoiceStatus.CANCELLED],
         },
@@ -47,11 +50,12 @@ export async function getDashboardStats(): Promise<DashboardStats> {
       select: { total: true, amountPaid: true },
     }),
     prisma.invoice.findMany({
-      where: { status: InvoiceStatus.OVERDUE },
+      where: { userId: ownerId, status: InvoiceStatus.OVERDUE },
       select: { total: true, amountPaid: true },
     }),
     prisma.invoice.aggregate({
       where: {
+        userId: ownerId,
         updatedAt: { gte: firstOfMonth },
         status: InvoiceStatus.PAID,
       },
@@ -82,20 +86,23 @@ export async function getDashboardStats(): Promise<DashboardStats> {
 }
 
 export async function getRecentActivity(): Promise<RecentActivityItem[]> {
-  await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const [invoices, quotes, shipments] = await Promise.all([
     prisma.invoice.findMany({
+      where: { userId: ownerId },
       take: 10,
       orderBy: { createdAt: "desc" },
       include: { client: true },
     }),
     prisma.quote.findMany({
+      where: { userId: ownerId },
       take: 10,
       orderBy: { createdAt: "desc" },
       include: { client: true },
     }),
     prisma.shipment.findMany({
+      where: { userId: ownerId },
       take: 10,
       orderBy: { createdAt: "desc" },
       include: { client: true },
@@ -135,7 +142,7 @@ export async function getRecentActivity(): Promise<RecentActivityItem[]> {
 }
 
 export async function getRevenueChart(): Promise<ChartDataPoint[]> {
-  await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const now = new Date();
   const months: ChartDataPoint[] = [];
@@ -146,6 +153,7 @@ export async function getRevenueChart(): Promise<ChartDataPoint[]> {
 
     const result = await prisma.invoice.aggregate({
       where: {
+        userId: ownerId,
         status: InvoiceStatus.PAID,
         updatedAt: { gte: date, lt: nextMonth },
       },
@@ -162,7 +170,7 @@ export async function getRevenueChart(): Promise<ChartDataPoint[]> {
 }
 
 export async function getShipmentChart(): Promise<ChartDataPoint[]> {
-  await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const now = new Date();
   const months: ChartDataPoint[] = [];
@@ -173,6 +181,7 @@ export async function getShipmentChart(): Promise<ChartDataPoint[]> {
 
     const count = await prisma.shipment.count({
       where: {
+        userId: ownerId,
         createdAt: { gte: date, lt: nextMonth },
       },
     });

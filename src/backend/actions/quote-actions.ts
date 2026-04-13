@@ -3,7 +3,7 @@
 import { prisma } from "@/backend/prisma";
 import { quoteSchema } from "@/frontend/validations/quote";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
-import { requireSession } from "@/backend/auth-utils";
+import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
 import { generateNumber } from "./numbering";
 import { QuoteStatus, InvoiceStatus } from "@/generated/prisma";
 import { revalidatePath } from "next/cache";
@@ -54,13 +54,13 @@ export async function getQuotes(params?: {
   page?: number;
   limit?: number;
 }) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const page = params?.page || 1;
   const limit = params?.limit || 10;
   const skip = (page - 1) * limit;
 
-  const where: Record<string, unknown> = { userId: session.user.id };
+  const where: Record<string, unknown> = { userId: ownerId };
   if (params?.status) where.status = params.status;
   if (params?.clientId) where.clientId = params.clientId;
 
@@ -82,10 +82,10 @@ export async function getQuotes(params?: {
 }
 
 export async function getQuote(id: string) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const quote = await prisma.quote.findFirst({
-    where: { id, userId: session.user.id },
+    where: { id, userId: ownerId },
     include: {
       client: true,
       items: { orderBy: { sortOrder: "asc" } },
@@ -100,7 +100,7 @@ export async function getQuote(id: string) {
 }
 
 export async function createQuote(data: unknown) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const parsed = quoteSchema.safeParse(data);
   if (!parsed.success) {
@@ -136,7 +136,7 @@ export async function createQuote(data: unknown) {
     data: {
       ...quoteData,
       quoteNumber,
-      userId: session.user.id,
+      userId: ownerId,
       subtotal,
       taxAmount,
       total,
@@ -169,10 +169,10 @@ export async function createQuote(data: unknown) {
 }
 
 export async function updateQuote(id: string, data: unknown) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const existingQ = await prisma.quote.findFirst({
-    where: { id, userId: session.user.id },
+    where: { id, userId: ownerId },
   });
   if (!existingQ) {
     return { success: false as const, error: "Quote not found" };
@@ -243,10 +243,10 @@ export async function updateQuote(id: string, data: unknown) {
 }
 
 export async function deleteQuote(id: string) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const quote = await prisma.quote.findFirst({
-    where: { id, userId: session.user.id },
+    where: { id, userId: ownerId },
   });
   if (!quote) {
     return { success: false as const, error: "Quote not found" };
@@ -302,7 +302,7 @@ export async function updateQuoteStatus(id: string, status: QuoteStatus) {
 }
 
 export async function convertToInvoice(quoteId: string) {
-  const session = await requireSession();
+  const ownerId = await getOwnerUserId();
 
   const quote = await prisma.quote.findUnique({
     where: { id: quoteId },
@@ -339,7 +339,7 @@ export async function convertToInvoice(quoteId: string) {
       data: {
         invoiceNumber,
         clientId: quote.clientId,
-        userId: session.user.id,
+        userId: ownerId,
         status: InvoiceStatus.SENT,
         isInternational: quote.isInternational ?? false,
         issueDate: new Date(),

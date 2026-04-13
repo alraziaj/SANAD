@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/backend/prisma";
-import { requireSession } from "@/backend/auth-utils";
+import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
 import { Document, renderToBuffer } from "@react-pdf/renderer";
 import { QuotePdfTemplate } from "@/backend/pdf/quote-template";
 import React from "react";
@@ -24,7 +24,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest, context: Params) {
   const quoteIdForLog = quoteIdFromRequestUrl(request.nextUrl.pathname);
   try {
-    const session = await requireSession(request.headers);
+    await requireSession(request.headers);
+    const ownerId = await getOwnerUserId(request.headers);
 
     let id = quoteIdFromRequestUrl(request.nextUrl.pathname);
     if (!id) {
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest, context: Params) {
     }
 
     const quote = await prisma.quote.findFirst({
-      where: { id, userId: session.user.id },
+      where: { id, userId: ownerId },
       include: {
         client: true,
         items: { orderBy: { sortOrder: "asc" } },

@@ -73,9 +73,13 @@ model User {
   placeOfWork   String?
   /** Comma-separated permission keys (e.g. "quotations,shipments"). Empty for admin — ADMIN role grants all. */
   permissions   String    @default("")
+  /** For employees (role=USER): the admin account whose data this employee can access. Null for admins. */
+  adminId       String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
+  admin         User?     @relation("EmployeeAdmin", fields: [adminId], references: [id], onDelete: Cascade)
+  employees     User[]    @relation("EmployeeAdmin")
   sessions      Session[]
   accounts      Account[]
   invoices      Invoice[]
@@ -85,6 +89,8 @@ model User {
   shipmentTrips ShipmentTrip[]
   stores        Store[]
   invoiceAttachments InvoiceAttachment[]
+
+  @@index([adminId])
 }
 
 /** مستندات مرافقة للفاتورة (صور / PDF) — التخزين محلي أو مفتاح S3 لاحقاً. */
@@ -513,6 +519,8 @@ model CompanySettings {
   currencyRates      Json     @default("{}")
   /** قائمة أسماء الدول المعتمدة لعروض الأسعار والفواتير (JSON array of strings). */
   operatingCountries Json     @default("[]")
+  /** خريطة اسم الدولة → رمز العملة (مثال: {"السعودية":"SAR","مصر":"EGP"}). */
+  countryCurrencyMap Json     @default("{}")
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/backend/prisma";
-import { requireSession } from "@/backend/auth-utils";
+import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
 import { Document, renderToBuffer } from "@react-pdf/renderer";
 import { InvoicePdfTemplate } from "@/backend/pdf/invoice-template";
 import { generateZatcaInvoiceQrDataUri } from "@/backend/pdf/zatca-qr";
@@ -26,8 +26,10 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest, context: Params) {
   const invoiceIdForLog = invoiceIdFromRequestUrl(request.nextUrl.pathname);
   try {
-    const session = await requireSession(request.headers);
     const draft = request.nextUrl.searchParams.get("draft") === "1";
+    await requireSession(request.headers);
+    const ownerId = await getOwnerUserId(request.headers);
+    const ownerId = await getOwnerUserId(request.headers);
 
     let id = invoiceIdFromRequestUrl(request.nextUrl.pathname);
     if (!id) {
@@ -39,7 +41,7 @@ export async function GET(request: NextRequest, context: Params) {
     }
 
     const invoice = await prisma.invoice.findFirst({
-      where: { id, userId: session.user.id },
+      where: { id, userId: ownerId },
       include: {
         client: true,
         items: { orderBy: { sortOrder: "asc" } },

@@ -2,13 +2,14 @@
 export const QUOTE_CURRENCY_OPTIONS: readonly { code: string; label: string }[] = [
   { code: "SAR", label: "SAR — ريال سعودي" },
   { code: "USD", label: "USD — دولار أمريكي" },
-  { code: "EUR", label: "EUR — يورو" },
   { code: "BHD", label: "BHD — دينار بحريني" },
   { code: "EGP", label: "EGP — جنيه مصري" },
   { code: "AED", label: "AED — درهم إماراتي" },
   { code: "OMR", label: "OMR — ريال عماني" },
   { code: "QAR", label: "QAR — ريال قطري" },
   { code: "KWD", label: "KWD — دينار كويتي" },
+  { code: "TRY", label: "TRY — ليرة تركية" },
+  { code: "YER", label: "YER — ريال يمني" },
 ] as const;
 
 const ALLOWED = new Set(QUOTE_CURRENCY_OPTIONS.map((c) => c.code));
