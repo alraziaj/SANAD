@@ -85,7 +85,7 @@ export async function getClientOptions(params?: { search?: string; limit?: numbe
     where,
     orderBy: { createdAt: "desc" },
     take: limit,
-    select: { id: true, name: true, company: true },
+    select: { id: true, name: true, company: true, phone: true },
   });
 
   return { success: true as const, data: clients };

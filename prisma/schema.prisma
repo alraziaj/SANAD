@@ -207,6 +207,16 @@ model Invoice {
   totalWeight       Float @default(0)
   /** مجموع كميات البنود (يُعرض مع SAR). */
   totalItemQuantity Float @default(0)
+  /** نوع المستند: STANDARD (افتراضي) | STORAGE (فاتورة تخزين) | SHIPPING (فاتورة شحن) */
+  docType           String    @default("STANDARD")
+  /** فاتورة تخزين: بداية ونهاية الفترة */
+  periodFrom        DateTime?
+  periodTo          DateTime?
+  /** فاتورة شحن: هاتف المُرسل (يُستنسخ من العميل عند الاختيار ويبقى قابلاً للتعديل) */
+  senderPhone       String?
+  /** فاتورة شحن: اسم المستلم وهاتفه (إدخال يدوي) */
+  receiverName      String?
+  receiverPhone     String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -286,6 +296,16 @@ model Quote {
   toCity               String      @default("")
   notes                String?
   terms                String?
+  /** نوع المستند: STANDARD (افتراضي) | STORAGE (تخزين) | SHIPPING (شحن) */
+  docType              String      @default("STANDARD")
+  /** تخزين: بداية ونهاية الفترة */
+  periodFrom           DateTime?
+  periodTo             DateTime?
+  /** شحن: هاتف المُرسل (يُستنسخ من العميل عند الاختيار، قابل للتعديل) */
+  senderPhone          String?
+  /** شحن: اسم المستلم وهاتفه (إدخال يدوي) */
+  receiverName         String?
+  receiverPhone        String?
   convertedToInvoiceId String?     @unique
   createdAt            DateTime    @default(now())
   updatedAt            DateTime    @updatedAt

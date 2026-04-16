@@ -11,6 +11,20 @@ export const invoiceItemSchema = z.object({
   sortOrder: z.number().int().default(0),
 });
 
+const optionalDateField = z
+  .union([z.string(), z.date(), z.null()])
+  .optional()
+  .transform((val) => {
+    if (val === null || val === undefined || val === "") return null;
+    return new Date(val);
+  });
+
+const trimmedNullableString = z
+  .string()
+  .optional()
+  .nullable()
+  .transform((v) => (v ?? "").trim() || null);
+
 export const invoiceSchema = z.object({
   isInternational: z.boolean().default(false),
   clientId: z.string().min(1, "Client is required"),
@@ -31,12 +45,37 @@ export const invoiceSchema = z.object({
   fromCity: z.string().default(""),
   toCountry: z.string().default(""),
   toCity: z.string().default(""),
-  /** كجم — يُخزَّن للفواتير بالريال SAR فقط */
+  /** كجم — يُخزَّن للفواتير بالريال SAR فقط */
   totalWeight: z.number().min(0).default(0),
+  /** نوع المستند: STANDARD (افتراضي) | STORAGE (تخزين) | SHIPPING (شحن) */
+  docType: z.enum(["STANDARD", "STORAGE", "SHIPPING"]).default("STANDARD"),
+  periodFrom: optionalDateField,
+  periodTo: optionalDateField,
+  senderPhone: trimmedNullableString,
+  receiverName: trimmedNullableString,
+  receiverPhone: trimmedNullableString,
   items: z.array(invoiceItemSchema).min(1, "At least one item is required"),
 }).superRefine((data, ctx) => {
   const fc = (data.fromCountry ?? "").trim();
   const tc = (data.toCountry ?? "").trim();
+
+  if (data.docType === "STORAGE") {
+    if (!data.periodFrom) {
+      ctx.addIssue({ code: "custom", path: ["periodFrom"], message: "بداية فترة التخزين مطلوبة" });
+    }
+    if (!data.periodTo) {
+      ctx.addIssue({ code: "custom", path: ["periodTo"], message: "نهاية فترة التخزين مطلوبة" });
+    }
+    if (data.periodFrom && data.periodTo && data.periodFrom > data.periodTo) {
+      ctx.addIssue({ code: "custom", path: ["periodTo"], message: "نهاية الفترة يجب أن تكون بعد بدايتها" });
+    }
+  }
+
+  if (data.docType === "SHIPPING") {
+    if (!data.receiverName) {
+      ctx.addIssue({ code: "custom", path: ["receiverName"], message: "اسم المستلم مطلوب" });
+    }
+  }
 
   if (data.isInternational) {
     if (!fc) ctx.addIssue({ code: "custom", path: ["fromCountry"], message: "من: الدولة مطلوبة" });

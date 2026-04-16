@@ -183,7 +183,7 @@ function newInstallmentRow(): InstallmentDraft {
 type Props = {
   initialInvoices: InvoiceListRow[];
   initialListScope: ListScope;
-  clients: Array<Pick<Client, "id" | "name" | "company">>;
+  clients: Array<Pick<Client, "id" | "name" | "company" | "phone">>;
   generalClientId: string;
   operatingCountries: string[];
   defaultCurrency: string;
@@ -256,6 +256,14 @@ export function InvoicesPageClient({
   /** كجم — يظهر ويُحفَظ مع العملة SAR فقط */
   const [addTotalWeightKg, setAddTotalWeightKg] = useState("");
   const [addInternationalWeight, setAddInternationalWeight] = useState("");
+  /** نوع الفاتورة: STANDARD (افتراضي) | STORAGE (تخزين) | SHIPPING (شحن) */
+  const [docType, setDocType] = useState<"STANDARD" | "STORAGE" | "SHIPPING">("STANDARD");
+  const [periodFrom, setPeriodFrom] = useState("");
+  const [periodTo, setPeriodTo] = useState("");
+  const [senderPhone, setSenderPhone] = useState("");
+  const [senderPhoneTouched, setSenderPhoneTouched] = useState(false);
+  const [receiverName, setReceiverName] = useState("");
+  const [receiverPhone, setReceiverPhone] = useState("");
 
   const [rowBusy, setRowBusy] = useState<{
     id: string;
@@ -486,6 +494,13 @@ export function InvoicesPageClient({
     setLines([newLine()]);
     setAddTotalWeightKg("");
     setAddInternationalWeight("");
+    setDocType("STANDARD");
+    setPeriodFrom("");
+    setPeriodTo("");
+    setSenderPhone("");
+    setSenderPhoneTouched(false);
+    setReceiverName("");
+    setReceiverPhone("");
     setAddOpen(true);
   }
 
@@ -530,6 +545,22 @@ export function InvoicesPageClient({
       setAddInternationalWeight("");
       setAddTotalWeightKg(sar ? String(inv.totalWeight ?? "") : "");
     }
+    const invDocType = ((inv as unknown as { docType?: string }).docType ?? "STANDARD") as
+      | "STANDARD"
+      | "STORAGE"
+      | "SHIPPING";
+    setDocType(invDocType);
+    const pf = (inv as unknown as { periodFrom?: Date | string | null }).periodFrom;
+    const pt = (inv as unknown as { periodTo?: Date | string | null }).periodTo;
+    setPeriodFrom(pf ? new Date(pf).toISOString().slice(0, 10) : "");
+    setPeriodTo(pt ? new Date(pt).toISOString().slice(0, 10) : "");
+    const invSenderPhone = ((inv as unknown as { senderPhone?: string | null }).senderPhone ?? "") as string;
+    const invReceiverName = ((inv as unknown as { receiverName?: string | null }).receiverName ?? "") as string;
+    const invReceiverPhone = ((inv as unknown as { receiverPhone?: string | null }).receiverPhone ?? "") as string;
+    setSenderPhone(invSenderPhone);
+    setSenderPhoneTouched(Boolean(invSenderPhone));
+    setReceiverName(invReceiverName);
+    setReceiverPhone(invReceiverPhone);
   }
 
   function openInvoiceFullEdit(inv: InvoiceListRow) {
@@ -553,6 +584,22 @@ export function InvoicesPageClient({
     return name.includes(q) || company.includes(q);
   });
 
+  const selectedClient = clients.find((c) => c.id === clientId);
+  const selectedClientPhone = (selectedClient?.phone ?? "").trim();
+
+  /** عند اختيار العميل في وضع فاتورة الشحن: استنسخ هاتفه في حقل هاتف المُرسل
+   *  ما لم يكن المستخدم قد عدّله يدوياً للعميل الحالي. */
+  useEffect(() => {
+    if (docType !== "SHIPPING") return;
+    if (senderPhoneTouched) return;
+    setSenderPhone(selectedClientPhone);
+  }, [docType, senderPhoneTouched, selectedClientPhone]);
+
+  /** تغيير العميل = إعادة تعيين «عُدِّل يدوياً» كي يُستنسخ رقم العميل الجديد. */
+  useEffect(() => {
+    setSenderPhoneTouched(false);
+  }, [clientId]);
+
   async function handleQuickAddClient() {
     const name = quickAddName.trim();
     if (name.length < 2) {
@@ -571,7 +618,10 @@ export function InvoicesPageClient({
         toast.error(r.error);
         return;
       }
-      setClients((prev) => [{ id: r.data.id, name: r.data.name, company: r.data.company ?? null }, ...prev]);
+      setClients((prev) => [
+        { id: r.data.id, name: r.data.name, company: r.data.company ?? null, phone: r.data.phone ?? null },
+        ...prev,
+      ]);
       setClientId(r.data.id);
       setQuickAddOpen(false);
       setQuickAddName("");
@@ -598,6 +648,12 @@ export function InvoicesPageClient({
           toCountry: string;
           toCity: string;
           storeId?: string;
+          docType: "STANDARD" | "STORAGE" | "SHIPPING";
+          periodFrom: string | null;
+          periodTo: string | null;
+          senderPhone: string | null;
+          receiverName: string | null;
+          receiverPhone: string | null;
           items: {
             description: string;
             hsCode: string;
@@ -671,6 +727,16 @@ export function InvoicesPageClient({
       }
       totalWeightPayload = w;
     }
+    if (docType === "STORAGE") {
+      if (!periodFrom) return { ok: false, message: "أدخل بداية فترة التخزين." };
+      if (!periodTo) return { ok: false, message: "أدخل نهاية فترة التخزين." };
+      if (new Date(periodFrom) > new Date(periodTo)) {
+        return { ok: false, message: "نهاية فترة التخزين يجب أن تكون بعد بدايتها." };
+      }
+    }
+    if (docType === "SHIPPING") {
+      if (!receiverName.trim()) return { ok: false, message: "أدخل اسم المستلم." };
+    }
     return {
       ok: true,
       payload: {
@@ -686,6 +752,12 @@ export function InvoicesPageClient({
         toCountry: isInternational || routeEnabled ? addToCountry : "",
         toCity: isInternational || routeEnabled ? addToCity.trim() : "",
         ...(addStoreId.trim() ? { storeId: addStoreId.trim() } : {}),
+        docType,
+        periodFrom: docType === "STORAGE" && periodFrom ? periodFrom : null,
+        periodTo: docType === "STORAGE" && periodTo ? periodTo : null,
+        senderPhone: docType === "SHIPPING" ? senderPhone.trim() || null : null,
+        receiverName: docType === "SHIPPING" ? receiverName.trim() || null : null,
+        receiverPhone: docType === "SHIPPING" ? receiverPhone.trim() || null : null,
         items,
       },
     };
@@ -1490,7 +1562,11 @@ export function InvoicesPageClient({
                       <h2 id="add-invoice-title" className="text-lg font-bold text-brand-dark">
                         {editingInvoiceId && editingInvoiceNumber
                           ? `تعديل فاتورة ${editingInvoiceNumber}`
-                          : "إضافة فاتورة"}
+                          : docType === "STORAGE"
+                            ? "إضافة فاتورة تخزين"
+                            : docType === "SHIPPING"
+                              ? "إضافة فاتورة شحن"
+                              : "إضافة فاتورة"}
                       </h2>
                       <button
                         type="button"
@@ -1510,6 +1586,50 @@ export function InvoicesPageClient({
                     <form onSubmit={(e) => void handleAddSubmit(e)} className="flex min-h-0 flex-1 flex-col">
                       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 sm:py-5 [scrollbar-gutter:stable]">
                         <div className="grid gap-4 sm:grid-cols-2">
+                          <div className="sm:col-span-2">
+                            <p className="text-sm font-semibold text-brand-dark">نوع المستند</p>
+                            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                              <button
+                                type="button"
+                                onClick={() => setDocType("STANDARD")}
+                                className={`rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
+                                  docType === "STANDARD"
+                                    ? "border-brand-light bg-brand-light/10 text-brand-dark"
+                                    : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                                }`}
+                              >
+                                فاتورة (افتراضي)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDocType("STORAGE")}
+                                className={`rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
+                                  docType === "STORAGE"
+                                    ? "border-brand-light bg-brand-light/10 text-brand-dark"
+                                    : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                                }`}
+                              >
+                                فاتورة تخزين
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDocType("SHIPPING");
+                                  setSenderPhoneTouched(false);
+                                }}
+                                className={`rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
+                                  docType === "SHIPPING"
+                                    ? "border-brand-light bg-brand-light/10 text-brand-dark"
+                                    : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                                }`}
+                              >
+                                فاتورة شحن
+                              </button>
+                            </div>
+                            <p className="mt-2 text-xs text-gray-500">
+                              التخزين: إدخال فترة من/إلى يدوياً. الشحن: المُرسل = العميل (هاتفه يُستنسخ تلقائياً، كل الحقول قابلة للتعديل).
+                            </p>
+                          </div>
                           <div className="sm:col-span-2">
                             <p className="text-sm font-semibold text-brand-dark">نوع الفاتورة</p>
                             <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -1584,7 +1704,6 @@ export function InvoicesPageClient({
                               dir="ltr"
                               lang="en"
                             />
-                            <p className="mt-1 text-xs text-gray-500">من 0 إلى 100</p>
                           </div>
                           <div className="sm:col-span-2">
                             <label className="mb-1 block text-sm font-medium text-gray-700">العميل</label>
@@ -1718,6 +1837,94 @@ export function InvoicesPageClient({
                             />
                           </div>
                         </div>
+
+                        {docType === "STORAGE" ? (
+                          <div className="rounded-lg border border-gray-200 bg-amber-50/40 p-4">
+                            <p className="text-sm font-semibold text-brand-dark">فترة التخزين</p>
+                            <p className="mt-1 text-xs text-gray-600">أدخل تواريخ بداية ونهاية الفترة يدوياً.</p>
+                            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                              <div>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">من تاريخ</label>
+                                <input
+                                  type="date"
+                                  value={periodFrom}
+                                  onChange={(e) => setPeriodFrom(e.target.value)}
+                                  className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                  required
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">إلى تاريخ</label>
+                                <input
+                                  type="date"
+                                  value={periodTo}
+                                  onChange={(e) => setPeriodTo(e.target.value)}
+                                  className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                  required
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {docType === "SHIPPING" ? (
+                          <div className="rounded-lg border border-gray-200 bg-indigo-50/40 p-4">
+                            <p className="text-sm font-semibold text-brand-dark">بيانات الشحن (المُرسل / المستلم)</p>
+                            <p className="mt-1 text-xs text-gray-600">
+                              المُرسل = العميل المختار أعلاه. يمكن تعديل جميع البيانات يدوياً.
+                            </p>
+                            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                              <div>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">المُرسل (العميل)</label>
+                                <input
+                                  value={selectedClient?.company ? `${selectedClient.name} (${selectedClient.company})` : (selectedClient?.name ?? "—")}
+                                  readOnly
+                                  className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-gray-700"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">هاتف المُرسل</label>
+                                <input
+                                  value={senderPhone}
+                                  onChange={(e) => {
+                                    setSenderPhoneTouched(true);
+                                    setSenderPhone(e.target.value);
+                                  }}
+                                  placeholder={selectedClientPhone ? "" : "لا يوجد رقم للمُرسل — أدخله يدوياً"}
+                                  className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                  dir="ltr"
+                                  lang="en"
+                                />
+                                {!selectedClientPhone ? (
+                                  <p className="mt-1 text-xs text-amber-700">لا يوجد رقم تواصل محفوظ لهذا العميل.</p>
+                                ) : (
+                                  <p className="mt-1 text-xs text-gray-500">تم استنساخ الرقم من ملف العميل — يمكنك تعديله.</p>
+                                )}
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">اسم المستلم</label>
+                                <input
+                                  value={receiverName}
+                                  onChange={(e) => setReceiverName(e.target.value)}
+                                  placeholder="اسم المستلم"
+                                  className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                  required
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">رقم تواصل المستلم</label>
+                                <input
+                                  value={receiverPhone}
+                                  onChange={(e) => setReceiverPhone(e.target.value)}
+                                  placeholder="+966…"
+                                  className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                  dir="ltr"
+                                  lang="en"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        ) : null}
 
                         {isInternational ? (
                           <div className="rounded-lg border border-gray-200 bg-sky-50/40 p-4">

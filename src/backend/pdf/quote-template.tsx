@@ -118,8 +118,29 @@ export function QuotePdfTemplate({ quote, settings, variant = "quote", draft = f
     </View>
   ) : null;
 
-  const docTitleEn = isPurchaseOrder ? "PURCHASE ORDER" : "QUOTATION";
-  const docTitleAr = isPurchaseOrder ? "طلب شراء" : "عرض سعر";
+  const qDocType = ((quote as unknown as { docType?: string }).docType ?? "STANDARD") as
+    | "STANDARD"
+    | "STORAGE"
+    | "SHIPPING";
+  const qPeriodFrom = (quote as unknown as { periodFrom?: Date | string | null }).periodFrom ?? null;
+  const qPeriodTo = (quote as unknown as { periodTo?: Date | string | null }).periodTo ?? null;
+  const qSenderPhone = (quote as unknown as { senderPhone?: string | null }).senderPhone ?? null;
+  const qReceiverName = (quote as unknown as { receiverName?: string | null }).receiverName ?? null;
+  const qReceiverPhone = (quote as unknown as { receiverPhone?: string | null }).receiverPhone ?? null;
+  const docTitleEn = isPurchaseOrder
+    ? "PURCHASE ORDER"
+    : qDocType === "STORAGE"
+      ? "STORAGE QUOTATION"
+      : qDocType === "SHIPPING"
+        ? "SHIPPING QUOTATION"
+        : "QUOTATION";
+  const docTitleAr = isPurchaseOrder
+    ? "طلب شراء"
+    : qDocType === "STORAGE"
+      ? "عرض سعر تخزين"
+      : qDocType === "SHIPPING"
+        ? "عرض سعر شحن"
+        : "عرض سعر";
   const docRefLabel = isPurchaseOrder ? "PO Ref" : "Quote #";
   const docRefLabelAr = isPurchaseOrder ? "مرجع طلب الشراء" : "رقم العرض";
 
@@ -163,6 +184,48 @@ export function QuotePdfTemplate({ quote, settings, variant = "quote", draft = f
     <>
       <BilingualKvRow labelEn="Issue date" labelAr="تاريخ الإصدار" value={formatDate(quote.issueDate)} />
       <BilingualKvRow labelEn="Valid until" labelAr="صالح حتى" value={formatDate(quote.validUntil)} />
+      {qDocType === "STORAGE" && qPeriodFrom ? (
+        <BilingualKvRow
+          labelEn="Storage from"
+          labelAr="بداية التخزين"
+          value={formatDate(qPeriodFrom as Date)}
+        />
+      ) : null}
+      {qDocType === "STORAGE" && qPeriodTo ? (
+        <BilingualKvRow
+          labelEn="Storage to"
+          labelAr="نهاية التخزين"
+          value={formatDate(qPeriodTo as Date)}
+        />
+      ) : null}
+      {qDocType === "SHIPPING" ? (
+        <>
+          <View style={{ marginTop: 4 }}>
+            <BiInlineLabel en="Sender" ar="المُرسل" />
+          </View>
+          <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(quote.client.name)}</Text>
+          {qSenderPhone ? (
+            <BilingualKvRow
+              labelEn="Sender phone"
+              labelAr="هاتف المُرسل"
+              value={sanitizeForPdfText(qSenderPhone)}
+            />
+          ) : (
+            <Text style={sharedStyles.infoValue}>— لا يوجد رقم للمُرسل —</Text>
+          )}
+          <View style={{ marginTop: 4 }}>
+            <BiInlineLabel en="Receiver" ar="المستلم" />
+          </View>
+          <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(qReceiverName ?? "—")}</Text>
+          {qReceiverPhone ? (
+            <BilingualKvRow
+              labelEn="Receiver phone"
+              labelAr="هاتف المستلم"
+              value={sanitizeForPdfText(qReceiverPhone)}
+            />
+          ) : null}
+        </>
+      ) : null}
       {isInternational ? (
         <BilingualKvRow
           labelEn={`Total weight (${intlUnit})`}

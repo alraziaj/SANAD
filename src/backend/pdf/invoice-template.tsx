@@ -65,6 +65,31 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
   const isBahrain = (invoice.currency ?? "").toUpperCase() === "BHD";
   const isInternational = Boolean((invoice as unknown as { isInternational?: boolean }).isInternational);
   const isCommercialInvoice = isInternational && Number(invoice.taxRate ?? 0) === 0;
+  const docType = ((invoice as unknown as { docType?: string }).docType ?? "STANDARD") as
+    | "STANDARD"
+    | "STORAGE"
+    | "SHIPPING";
+  const invPeriodFrom = (invoice as unknown as { periodFrom?: Date | string | null }).periodFrom ?? null;
+  const invPeriodTo = (invoice as unknown as { periodTo?: Date | string | null }).periodTo ?? null;
+  const invSenderPhone = (invoice as unknown as { senderPhone?: string | null }).senderPhone ?? null;
+  const invReceiverName = (invoice as unknown as { receiverName?: string | null }).receiverName ?? null;
+  const invReceiverPhone = (invoice as unknown as { receiverPhone?: string | null }).receiverPhone ?? null;
+  const docTitleAr =
+    docType === "STORAGE"
+      ? "فاتورة تخزين"
+      : docType === "SHIPPING"
+        ? "فاتورة شحن"
+        : isCommercialInvoice
+          ? "فاتورة تجارية"
+          : "فاتورة ضريبية";
+  const docTitleEn =
+    docType === "STORAGE"
+      ? "Storage Invoice"
+      : docType === "SHIPPING"
+        ? "Shipping Invoice"
+        : isCommercialInvoice
+          ? "Commercial Invoice"
+          : "Tax Invoice";
   const weightUnit = (settings as unknown as { internationalWeightUnit?: unknown })?.internationalWeightUnit;
   const intlUnit = typeof weightUnit === "string" && weightUnit.trim() ? weightUnit.trim() : "kg";
   const sarCrossBorder = isSaudi && isSarInternationalFreightRoute(invoice.fromCountry, invoice.toCountry);
@@ -222,12 +247,8 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
               <View style={sharedStyles.headerKsaCenter}>
                 {/* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf/renderer Image has no alt */}
                 {ksaLogoSrc ? <Image src={ksaLogoSrc} style={sharedStyles.logoKsaCenter} /> : null}
-                <Text style={sharedStyles.taxInvoiceTitleKsaAr}>
-                  {isCommercialInvoice ? "فاتورة تجارية" : "فاتورة ضريبية"}
-                </Text>
-                <Text style={sharedStyles.taxInvoiceTitleKsaEn}>
-                  {isCommercialInvoice ? "Commercial Invoice" : "Tax Invoice"}
-                </Text>
+                <Text style={sharedStyles.taxInvoiceTitleKsaAr}>{docTitleAr}</Text>
+                <Text style={sharedStyles.taxInvoiceTitleKsaEn}>{docTitleEn}</Text>
                 <View style={sharedStyles.titleAccentRuleKsa} />
               </View>
               <View style={sharedStyles.headerKsaQrWrap}>
@@ -257,12 +278,8 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
                 <Text style={companyDetailStyle as never}>{companyVat}</Text>
               </View>
               <View style={sharedStyles.headerTaxTitleCol}>
-                <Text style={sharedStyles.taxInvoiceTitleAr}>
-                  {isCommercialInvoice ? "فاتورة تجارية" : "فاتورة ضريبية"}
-                </Text>
-                <Text style={sharedStyles.taxInvoiceTitleEn}>
-                  {isCommercialInvoice ? "Commercial Invoice" : "Tax Invoice"}
-                </Text>
+                <Text style={sharedStyles.taxInvoiceTitleAr}>{docTitleAr}</Text>
+                <Text style={sharedStyles.taxInvoiceTitleEn}>{docTitleEn}</Text>
                 <View style={sharedStyles.titleAccentRule} />
               </View>
             </View>
@@ -326,6 +343,44 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
               labelAr="تاريخ الإصدار"
               value={formatDate(invoice.issueDate)}
             />
+            {docType === "STORAGE" && invPeriodFrom ? (
+              <BilingualKvRow
+                labelEn="Storage from"
+                labelAr="بداية التخزين"
+                value={formatDate(invPeriodFrom as Date)}
+              />
+            ) : null}
+            {docType === "STORAGE" && invPeriodTo ? (
+              <BilingualKvRow
+                labelEn="Storage to"
+                labelAr="نهاية التخزين"
+                value={formatDate(invPeriodTo as Date)}
+              />
+            ) : null}
+            {docType === "SHIPPING" ? (
+              <>
+                <BiInlineLabel en="Sender" ar="المُرسل" />
+                <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.name)}</Text>
+                {invSenderPhone ? (
+                  <BilingualKvRow
+                    labelEn="Sender phone"
+                    labelAr="هاتف المُرسل"
+                    value={sanitizeForPdfText(invSenderPhone)}
+                  />
+                ) : (
+                  <Text style={sharedStyles.infoValue}>— لا يوجد رقم للمُرسل —</Text>
+                )}
+                <BiInlineLabel en="Receiver" ar="المستلم" />
+                <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invReceiverName ?? "—")}</Text>
+                {invReceiverPhone ? (
+                  <BilingualKvRow
+                    labelEn="Receiver phone"
+                    labelAr="هاتف المستلم"
+                    value={sanitizeForPdfText(invReceiverPhone)}
+                  />
+                ) : null}
+              </>
+            ) : null}
           </View>
         </View>
 
