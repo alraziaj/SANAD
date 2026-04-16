@@ -63,6 +63,18 @@ function invoiceOutcomeLabelAr(s: InvoiceStatus): string {
   return "قيد التحصيل";
 }
 
+function docTypeLabelAr(t: string | null | undefined): string | null {
+  if (t === "STORAGE") return "تخزين";
+  if (t === "SHIPPING") return "شحن";
+  return null;
+}
+
+function docTypeBadgeClass(t: string | null | undefined): string {
+  if (t === "STORAGE") return "bg-amber-100 text-amber-900 ring-amber-200/80";
+  if (t === "SHIPPING") return "bg-indigo-100 text-indigo-900 ring-indigo-200/80";
+  return "bg-gray-100 text-gray-700 ring-gray-200/80";
+}
+
 function outcomeBadgeClass(s: InvoiceStatus): string {
   if (s === InvoiceStatus.PAID) return "bg-emerald-100 text-emerald-900 ring-emerald-200/80";
   if (s === InvoiceStatus.OVERDUE) return "bg-red-100 text-red-900 ring-red-200/80";
@@ -1213,11 +1225,20 @@ export function InvoicesPageClient({
                           {inv.client.company?.trim() ? <span className="text-gray-500"> — {inv.client.company}</span> : null}
                         </p>
                       </div>
-                      <span
-                        className={`inline-flex shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${outcomeBadgeClass(inv.status)}`}
-                      >
-                        {invoiceOutcomeLabelAr(inv.status)}
-                      </span>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${outcomeBadgeClass(inv.status)}`}
+                        >
+                          {invoiceOutcomeLabelAr(inv.status)}
+                        </span>
+                        {docTypeLabelAr((inv as unknown as { docType?: string }).docType) ? (
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${docTypeBadgeClass((inv as unknown as { docType?: string }).docType)}`}
+                          >
+                            {docTypeLabelAr((inv as unknown as { docType?: string }).docType)}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
 
                     <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
@@ -1396,6 +1417,13 @@ export function InvoicesPageClient({
                   <tr key={inv.id} className="hover:bg-gray-50/80">
                     <td className="px-4 py-3 font-medium text-brand-dark">
                       <div>{inv.invoiceNumber}</div>
+                      {docTypeLabelAr((inv as unknown as { docType?: string }).docType) ? (
+                        <span
+                          className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${docTypeBadgeClass((inv as unknown as { docType?: string }).docType)}`}
+                        >
+                          {docTypeLabelAr((inv as unknown as { docType?: string }).docType)}
+                        </span>
+                      ) : null}
                       {inv._count?.attachments ? (
                         <div className="mt-0.5 text-[11px] font-normal text-gray-500">
                           مرفقات: {inv._count.attachments}
