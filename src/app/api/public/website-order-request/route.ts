@@ -1,10 +1,11 @@
 import { createWebsiteOrderRequestFromPayload } from "@/backend/website-order-request-core";
-import { fsPathForOrderImageKey } from "@/backend/website-order-requests/paths";
+import {
+  saveWebsiteOrderImage,
+  websiteOrderImagesMustUseS3,
+} from "@/backend/website-order-requests/order-images-storage";
 import { prisma } from "@/backend/prisma";
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "crypto";
-import { mkdir, writeFile } from "fs/promises";
-import path from "path";
 import { NextResponse } from "next/server";
 
 const MAX_ORDER_IMAGES = 6;
@@ -35,10 +36,8 @@ async function saveOrderImages(orderId: string, files: File[]): Promise<string[]
     if (!ext) continue;
     const id = randomUUID();
     const storageKey = `${orderId}/${id}${ext}`;
-    const full = fsPathForOrderImageKey(storageKey);
-    await mkdir(path.dirname(full), { recursive: true });
     const buf = Buffer.from(await file.arrayBuffer());
-    await writeFile(full, buf);
+    await saveWebsiteOrderImage(storageKey, buf, mime);
     keys.push(storageKey);
   }
   return keys;
@@ -73,6 +72,17 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { success: false, error: `يمكن رفع ${MAX_ORDER_IMAGES} صور كحد أقصى.` },
         { status: 400 },
+      );
+    }
+
+    if (files.length > 0 && websiteOrderImagesMustUseS3()) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "تعذر حفظ الصور: لم يُضبط تخزين S3 على الخادم. أضف AWS_S3_BUCKET و AWS_REGION و AWS_ACCESS_KEY_ID و AWS_SECRET_ACCESS_KEY في إعدادات الاستضافة.",
+        },
+        { status: 503 },
       );
     }
 
