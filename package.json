@@ -16,6 +16,7 @@
     "env:init": "node scripts/init-env.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1033.0",
     "@hookform/resolvers": "^5.2.2",
     "@prisma/adapter-pg": "^7.7.0",
     "@prisma/client": "^7.5.0",

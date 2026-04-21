@@ -1,12 +1,15 @@
+import { NoSuchKey } from "@aws-sdk/client-s3";
 import { NextRequest, NextResponse } from "next/server";
 import { readFile } from "fs/promises";
 import path from "path";
 import { prisma } from "@/backend/prisma";
 import { requireSession } from "@/backend/auth-utils";
 import {
-  WEBSITE_ORDER_REQUESTS_UPLOAD_ROOT,
-  fsPathForOrderImageKey,
-} from "@/backend/website-order-requests/paths";
+  localOrderImageRootResolved,
+  readWebsiteOrderImage,
+  resolveLocalOrderImagePathForRead,
+  websiteOrderImagesUseS3,
+} from "@/backend/website-order-requests/order-images-storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,14 +45,28 @@ export async function GET(request: NextRequest, context: Params) {
     if (!key.startsWith(`${orderId}/`)) {
       return NextResponse.json({ error: "مسار غير صالح." }, { status: 400 });
     }
-
-    const fullPath = path.resolve(fsPathForOrderImageKey(key));
-    const root = path.resolve(WEBSITE_ORDER_REQUESTS_UPLOAD_ROOT);
-    if (!fullPath.startsWith(root + path.sep) && fullPath !== root) {
+    if (key.includes("..") || key.includes("\\")) {
       return NextResponse.json({ error: "مسار غير صالح." }, { status: 400 });
     }
 
-    const data = await readFile(fullPath);
+    let data: Buffer;
+    if (websiteOrderImagesUseS3()) {
+      try {
+        data = await readWebsiteOrderImage(key);
+      } catch (e) {
+        if (e instanceof NoSuchKey) {
+          return NextResponse.json({ error: "غير موجود." }, { status: 404 });
+        }
+        throw e;
+      }
+    } else {
+      const fullPath = resolveLocalOrderImagePathForRead(key);
+      const root = localOrderImageRootResolved();
+      if (!fullPath.startsWith(root + path.sep) && fullPath !== root) {
+        return NextResponse.json({ error: "مسار غير صالح." }, { status: 400 });
+      }
+      data = await readFile(fullPath);
+    }
     return new NextResponse(new Uint8Array(data), {
       headers: {
         "Content-Type": mimeForKey(key),

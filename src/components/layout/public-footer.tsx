@@ -118,7 +118,7 @@ export function PublicFooter() {
             </div>
             <div className="mt-4 flex justify-center lg:justify-start gap-3">
               <a
-                href="https://www.instagram.com/special_choice_?igsh=MTdrMm5nNG1qY21pdQ=="
+                href="https://www.instagram.com/altamayoz.logist/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn-crystal-pill-icon h-10 w-10"
@@ -129,7 +129,7 @@ export function PublicFooter() {
                 </svg>
               </a>
               <a
-                href="https://www.facebook.com/share/1B7cRBL58D/?mibextid=wwXIfr"
+                href="https://www.facebook.com/altamayoz.logist"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn-crystal-pill-icon h-10 w-10"
@@ -140,7 +140,7 @@ export function PublicFooter() {
                 </svg>
               </a>
               <a
-                href="https://vt.tiktok.com/ZSHQ9QFtQ/"
+                href="https://www.tiktok.com/@altamayoz.logist"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn-crystal-pill-icon h-10 w-10"

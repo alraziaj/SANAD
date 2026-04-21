@@ -480,7 +480,7 @@ model WebsiteOrderRequest {
   /** اختياري — إن لم يُحدَّد يُخزَّن كقيمة فارغة في المنطق. */
   pickupDate DateTime?
 
-  /** مسارات نسبية تحت uploads/website-order-requests (لاحقاً S3). */
+  /** مسارات نسبية؛ محلياً تحت uploads/website-order-requests أو في S3 عند ضبط AWS_S3_BUCKET. */
   imageStorageKeys String[] @default([])
 
   fromCountry String
