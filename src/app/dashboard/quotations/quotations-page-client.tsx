@@ -245,6 +245,7 @@ export function QuotationsPageClient({
   const [quickAddContact, setQuickAddContact] = useState("");
   const [quickAddSaving, setQuickAddSaving] = useState(false);
   const [totalWeight, setTotalWeight] = useState("");
+  const [addTotalWeightKg, setAddTotalWeightKg] = useState("");
   const [validUntil, setValidUntil] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 30);
@@ -306,6 +307,7 @@ export function QuotationsPageClient({
     setTaxRate(String(Number.isFinite(quotePrefillFromOrder.taxRate) ? quotePrefillFromOrder.taxRate : 0));
     setClientId(quotePrefillFromOrder.clientId);
     setTotalWeight(quotePrefillFromOrder.totalWeight);
+    setAddTotalWeightKg("");
     setValidUntil(quotePrefillFromOrder.validUntil);
     setFromCountry(quotePrefillFromOrder.fromCountry);
     setFromCity(quotePrefillFromOrder.fromCity);
@@ -369,6 +371,7 @@ export function QuotationsPageClient({
     return grandLineTotal * (tr / 100);
   }, [grandLineTotal, taxRate]);
   const grandTotalWithTax = useMemo(() => grandLineTotal + taxAmount, [grandLineTotal, taxAmount]);
+  const isSar = currency.trim().toUpperCase() === "SAR";
 
   async function refreshList() {
     const r = await getQuotes({ limit: 200 });
@@ -387,6 +390,7 @@ export function QuotationsPageClient({
     setIsInternational(false);
     setRouteEnabled(false);
     setTotalWeight("");
+    setAddTotalWeightKg("");
     const d = new Date();
     d.setDate(d.getDate() + 30);
     setValidUntil(d.toISOString().slice(0, 10));
@@ -419,7 +423,14 @@ export function QuotationsPageClient({
         q.toCity?.trim(),
     );
     setRouteEnabled(hasRoute);
-    setTotalWeight(q.isInternational ? String(q.totalWeight ?? "") : "");
+    const sar = normalizeQuoteCurrencyCode(q.currency).trim().toUpperCase() === "SAR";
+    if (q.isInternational) {
+      setTotalWeight(String(q.totalWeight ?? ""));
+      setAddTotalWeightKg("");
+    } else {
+      setTotalWeight("");
+      setAddTotalWeightKg(sar ? String(q.totalWeight ?? "") : "");
+    }
     setValidUntil(new Date(q.validUntil).toISOString().slice(0, 10));
     setFromCountry(q.fromCountry ?? "");
     setFromCity(q.fromCity ?? "");
@@ -565,6 +576,14 @@ export function QuotationsPageClient({
         return;
       }
       w = Number.isFinite(parsedW) ? parsedW : 0;
+    } else if (isSar) {
+      const rawW = addTotalWeightKg.trim().replace(",", ".");
+      const parsedW = rawW === "" ? 0 : Number.parseFloat(rawW);
+      if (!Number.isFinite(parsedW) || parsedW < 0) {
+        toast.error("أدخل وزناً إجمالياً صالحاً بالكيلوغرام (أو اتركه فارغاً للصفر).");
+        return;
+      }
+      w = parsedW;
     }
     const tr = parseFloat(taxRate);
     if (!Number.isFinite(tr) || tr < 0 || tr > 100) {
@@ -1423,6 +1442,7 @@ export function QuotationsPageClient({
                         setIsInternational(true);
                         setRouteEnabled(true);
                         setTaxRate("0");
+                        setAddTotalWeightKg("");
                       }}
                       className={`rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
                         isInternational
@@ -1882,7 +1902,7 @@ export function QuotationsPageClient({
               <div className="w-full min-w-0 max-w-full overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-inner">
                 <table
                   lang="en"
-                  className="w-full min-w-0 table-fixed border-collapse text-sm [&_th]:break-words [&_td]:break-words"
+                  className="hidden w-full min-w-0 table-fixed border-collapse text-sm [&_th]:break-words [&_td]:break-words sm:table"
                 >
                   <thead>
                     <tr className="border-b border-gray-200 bg-gray-50 text-xs font-semibold text-gray-700">
@@ -2035,7 +2055,218 @@ export function QuotationsPageClient({
                       </tr>
                     ))}
                   </tbody>
+                  {isSar && !isInternational ? (
+                    <tfoot>
+                      <tr className="border-t-2 border-brand-light/40 bg-gray-100/95">
+                        <td colSpan={8} className="px-3 py-3">
+                          <div className="flex flex-wrap items-center justify-between gap-4 text-sm text-gray-900">
+                            <span className="font-semibold">
+                              مجموع الكميات:{" "}
+                              <span className="tabular-nums font-bold" dir="ltr" lang="en">
+                                {formatNumber(sumQty)}
+                              </span>
+                            </span>
+                            <span className="flex flex-wrap items-center gap-2">
+                              <label
+                                htmlFor="quote-add-total-weight-kg"
+                                className="font-semibold whitespace-nowrap"
+                              >
+                                الوزن الإجمالي (كجم)
+                              </label>
+                              <input
+                                id="quote-add-total-weight-kg"
+                                type="number"
+                                inputMode="decimal"
+                                min={0}
+                                step="any"
+                                value={addTotalWeightKg}
+                                onChange={(e) => setAddTotalWeightKg(e.target.value)}
+                                placeholder="0"
+                                className="w-32 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                                dir="ltr"
+                                lang="en"
+                              />
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                    </tfoot>
+                  ) : null}
                 </table>
+
+                <div className="space-y-3 p-3 sm:hidden">
+                  {lines.map((line, idx) => (
+                    <div
+                      key={line.key}
+                      className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm"
+                    >
+                      <div className="mb-2 flex items-center justify-between">
+                        <span className="text-xs font-semibold text-gray-500">
+                          بند #{idx + 1}
+                        </span>
+                        {lines.length > 1 ? (
+                          <button
+                            type="button"
+                            className="inline-flex rounded-md p-1.5 text-red-600 hover:bg-red-50"
+                            aria-label="حذف السطر"
+                            title="حذف السطر"
+                            onClick={() =>
+                              setLines((prev) => prev.filter((x) => x.key !== line.key))
+                            }
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        ) : null}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="mb-1 block text-xs font-medium text-gray-700">
+                            الوصف
+                          </label>
+                          <input
+                            value={line.description}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setLines((prev) =>
+                                prev.map((x) =>
+                                  x.key === line.key ? { ...x, description: v } : x,
+                                ),
+                              );
+                            }}
+                            placeholder="وصف البند"
+                            className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-medium text-gray-700">
+                            سعر الوحدة
+                          </label>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step="any"
+                            value={line.unitPrice}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setLines((prev) =>
+                                prev.map((x) =>
+                                  x.key === line.key ? { ...x, unitPrice: v } : x,
+                                ),
+                              );
+                            }}
+                            className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                            dir="ltr"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-medium text-gray-700">
+                            الكمية
+                          </label>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step="any"
+                            value={line.quantity}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setLines((prev) =>
+                                prev.map((x) =>
+                                  x.key === line.key ? { ...x, quantity: v } : x,
+                                ),
+                              );
+                            }}
+                            className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                            dir="ltr"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-medium text-gray-700">
+                            إجمالي البند
+                          </label>
+                          <div
+                            className="rounded-md border border-gray-200 bg-gray-100/80 px-2 py-1.5 text-center text-sm tabular-nums text-gray-900"
+                            dir="ltr"
+                          >
+                            {formatDecimal(lineTotals[idx], 2)}{" "}
+                            <span className="text-xs text-gray-600">{currency}</span>
+                          </div>
+                        </div>
+                      </div>
+                      {isInternational ? (
+                        <div className="mt-2 grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-gray-700">
+                              HS Code
+                            </label>
+                            <input
+                              value={line.hsCode}
+                              onChange={(e) => {
+                                const v = e.target.value;
+                                setLines((prev) =>
+                                  prev.map((x) =>
+                                    x.key === line.key ? { ...x, hsCode: v } : x,
+                                  ),
+                                );
+                              }}
+                              placeholder="8544.42"
+                              className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                              dir="ltr"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-gray-700">
+                              أصل البضاعة
+                            </label>
+                            <input
+                              value={line.origin}
+                              onChange={(e) => {
+                                const v = e.target.value;
+                                setLines((prev) =>
+                                  prev.map((x) =>
+                                    x.key === line.key ? { ...x, origin: v } : x,
+                                  ),
+                                );
+                              }}
+                              placeholder="الصين…"
+                              className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                            />
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                  {isSar && !isInternational ? (
+                    <div className="mt-2 rounded-xl border-t-2 border-brand-light/40 bg-gray-100/95 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-gray-900">
+                        <span className="font-semibold">
+                          مجموع الكميات:{" "}
+                          <span className="tabular-nums font-bold" dir="ltr" lang="en">
+                            {formatNumber(sumQty)}
+                          </span>
+                        </span>
+                        <span className="flex flex-wrap items-center gap-2">
+                          <label className="font-semibold whitespace-nowrap">
+                            الوزن الإجمالي (كجم)
+                          </label>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step="any"
+                            value={addTotalWeightKg}
+                            onChange={(e) => setAddTotalWeightKg(e.target.value)}
+                            placeholder="0"
+                            className="w-24 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                            dir="ltr"
+                            lang="en"
+                          />
+                        </span>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
               </div>
 
               <button
