@@ -2119,7 +2119,7 @@ export function QuotationsPageClient({
                         ) : null}
                       </div>
                       <div className="grid grid-cols-2 gap-2">
-                        <div>
+                        <div className="col-span-2">
                           <label className="mb-1 block text-xs font-medium text-gray-700">
                             الوصف
                           </label>
@@ -2181,7 +2181,7 @@ export function QuotationsPageClient({
                             dir="ltr"
                           />
                         </div>
-                        <div>
+                        <div className="col-span-2">
                           <label className="mb-1 block text-xs font-medium text-gray-700">
                             إجمالي البند
                           </label>
