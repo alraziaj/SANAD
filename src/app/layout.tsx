@@ -23,10 +23,30 @@ const readexArabic = Readex_Pro({
   adjustFontFallback: true,
 });
 
+/** Absolute base for social link previews (WhatsApp, etc.) — required so og:image resolves to a full URL. */
+const siteUrl =
+  process.env.NEXT_PUBLIC_APP_URL ??
+  process.env.BETTER_AUTH_URL ??
+  "http://localhost:2000";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: "Tamayoz",
   description:
     "Integrated logistics: freight, warehousing, shipment tracking, and customs clearance.",
+  openGraph: {
+    title: "Tamayoz",
+    description:
+      "Integrated logistics: freight, warehousing, shipment tracking, and customs clearance.",
+    siteName: "Tamayoz",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Tamayoz",
+    description:
+      "Integrated logistics: freight, warehousing, shipment tracking, and customs clearance.",
+  },
   other: {
     "apple-mobile-web-app-status-bar-style": "black-translucent",
   },
