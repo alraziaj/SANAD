@@ -95,6 +95,15 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
   const sarCrossBorder = isSaudi && isSarInternationalFreightRoute(invoice.fromCountry, invoice.toCountry);
   const sarDomestic = isSaudi && isSarDomesticFreightRoute(invoice.fromCountry, invoice.toCountry);
   const items = Array.isArray(invoice.items) ? invoice.items.filter(Boolean) : [];
+  const discountTotal = items.reduce(
+    (s, it) => s + (Number((it as unknown as { discount?: number | null }).discount ?? 0) || 0),
+    0,
+  );
+  const hasAnyDiscountColumn = items.some(
+    (it) =>
+      (it as unknown as { discount?: number | null }).discount !== null &&
+      (it as unknown as { discount?: number | null }).discount !== undefined,
+  );
   const cleanedNotes = sanitizeForPdfText(stripZatcaIntlNote(invoice.notes));
   const ksaLogoSrc = publicImageDataUri("Logo_formal_KSA.png") ?? "";
   const bhLogoSrc = publicImageDataUri("logo_formal_Bahrain.png") ?? "";
@@ -388,7 +397,7 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
         <View style={sharedStyles.table}>
           <View style={sharedStyles.tableHeader}>
             <View style={[sharedStyles.tableHeaderRow, sharedStyles.tableHeaderRowDivider]}>
-              <Text style={[{ width: isInternational ? "45%" : "55%" }, sharedStyles.tableHeaderText]}>الوصف</Text>
+              <Text style={[{ width: isInternational ? (hasAnyDiscountColumn ? "42%" : "45%") : hasAnyDiscountColumn ? "52%" : "55%" }, sharedStyles.tableHeaderText]}>الوصف</Text>
               {isInternational ? (
                 <>
                   <Text style={[sharedStyles.colHs, sharedStyles.tableHeaderText]}>الرمز المنسق</Text>
@@ -396,6 +405,7 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
                 </>
               ) : null}
               <Text style={[sharedStyles.colQty, sharedStyles.tableHeaderText]}>الكمية</Text>
+              {hasAnyDiscountColumn ? <Text style={[{ width: "10%", textAlign: "right" }, sharedStyles.tableHeaderText]}>الخصم</Text> : null}
               <Text style={[sharedStyles.colPrice, sharedStyles.tableHeaderText]}>
                 سعر الوحدة{isBahrain ? " (BHD)" : ""}
               </Text>
@@ -404,7 +414,7 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
               </Text>
             </View>
             <View style={sharedStyles.tableHeaderRow}>
-              <Text style={[{ width: isInternational ? "45%" : "55%" }, sharedStyles.tableHeaderText]}>Description</Text>
+              <Text style={[{ width: isInternational ? (hasAnyDiscountColumn ? "42%" : "45%") : hasAnyDiscountColumn ? "52%" : "55%" }, sharedStyles.tableHeaderText]}>Description</Text>
               {isInternational ? (
                 <>
                   <Text style={[sharedStyles.colHs, sharedStyles.tableHeaderText]}>HS Code</Text>
@@ -412,6 +422,7 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
                 </>
               ) : null}
               <Text style={[sharedStyles.colQty, sharedStyles.tableHeaderText]}>Qty</Text>
+              {hasAnyDiscountColumn ? <Text style={[{ width: "10%", textAlign: "right" }, sharedStyles.tableHeaderText]}>Discount</Text> : null}
               <Text style={[sharedStyles.colPrice, sharedStyles.tableHeaderText]}>
                 Unit Price{isBahrain ? " (BHD)" : ""}
               </Text>
@@ -434,7 +445,7 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
                 index % 2 === 1 ? sharedStyles.tableRowAlt : {},
               ]}
             >
-              <Text style={[{ width: isInternational ? "45%" : "55%" } as never]}>
+              <Text style={[{ width: isInternational ? (hasAnyDiscountColumn ? "42%" : "45%") : hasAnyDiscountColumn ? "52%" : "55%" } as never]}>
                 {sanitizeForPdfText(
                   pdfLineDescriptionForSarCrossBorder(
                     item.description,
@@ -451,6 +462,16 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
                 </>
               ) : null}
               <Text style={sharedStyles.colQty as never}>{item.quantity}</Text>
+              {hasAnyDiscountColumn ? (
+                <View style={{ width: "10%", alignItems: "flex-end" }}>
+                  <PdfMoney
+                    amount={Number((item as unknown as { discount?: number | null }).discount ?? 0) || 0}
+                    currency={invoice.currency}
+                    isSaudi={isSaudi}
+                    isBahrain={isBahrain}
+                  />
+                </View>
+              ) : null}
               <View style={sharedStyles.colPriceBox}>
                 <PdfMoney amount={item.unitPrice} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
               </View>
@@ -499,6 +520,31 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
                 </View>
               </View>
             ) : null}
+            {hasAnyDiscountColumn && discountTotal > 0 ? (
+              <View style={sharedStyles.totalRow}>
+                <BiInlineTotalColumn en="Discount:" ar="إجمالي الخصم:" />
+                <View style={sharedStyles.totalValueBox}>
+                  <PdfMoney amount={discountTotal} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
+                </View>
+              </View>
+            ) : null}
+            <View style={sharedStyles.totalRow}>
+              <BiInlineTotalColumn en="Amount Paid:" ar="المبلغ المدفوع:" />
+              <View style={sharedStyles.totalValueBox}>
+                <PdfMoney amount={invoice.amountPaid} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
+              </View>
+            </View>
+            <View style={sharedStyles.totalRow}>
+              <BiInlineTotalColumn en="Balance Due:" ar="المبلغ المتبقي:" />
+              <View style={sharedStyles.totalValueBox}>
+                <PdfMoney
+                  amount={Math.max(0, invoice.total - invoice.amountPaid)}
+                  currency={invoice.currency}
+                  isSaudi={isSaudi}
+                  isBahrain={isBahrain}
+                />
+              </View>
+            </View>
             <View style={sharedStyles.totalRow}>
               <BiInlineTotalColumn en="Total:" ar="الإجمالي:" final />
               <View style={[sharedStyles.totalValueBox, sharedStyles.totalFinal]}>
@@ -514,33 +560,6 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
                 />
               </View>
             </View>
-            {sarCrossBorder && !isCommercialInvoice ? (
-              <View style={sharedStyles.sarIntlNoteInline}>
-                <Text>{ZATCA_ZERO_RATED_INTL_NOTE_EN}</Text>
-                <Text>{ZATCA_ZERO_RATED_INTL_NOTE_AR}</Text>
-              </View>
-            ) : null}
-            {invoice.amountPaid > 0 && (
-              <>
-                <View style={sharedStyles.totalRow}>
-                  <BiInlineTotalColumn en="Amount Paid:" ar="المبلغ المدفوع:" />
-                  <View style={sharedStyles.totalValueBox}>
-                    <PdfMoney amount={invoice.amountPaid} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
-                  </View>
-                </View>
-                <View style={sharedStyles.totalRow}>
-                  <BiInlineTotalColumn en="Balance Due:" ar="المبلغ المتبقي:" />
-                  <View style={sharedStyles.totalValueBox}>
-                    <PdfMoney
-                      amount={invoice.total - invoice.amountPaid}
-                      currency={invoice.currency}
-                      isSaudi={isSaudi}
-                      isBahrain={isBahrain}
-                    />
-                  </View>
-                </View>
-              </>
-            )}
           </View>
         </View>
 

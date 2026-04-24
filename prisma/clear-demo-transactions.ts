@@ -46,9 +46,20 @@ async function main() {
   await prisma.companySettings.updateMany({
     data: {
       nextInvoiceNumber: 1,
+      nextInvoiceNumberByTag: {},
+      draftInvoicePrefix: "DINV",
+      nextDraftInvoiceNumber: 1,
+      nextDraftInvoiceNumberByTag: {},
       nextQuoteNumber: 1,
+      nextQuoteNumberByTag: {},
       nextShipmentNumber: 1,
       nextTripNumber: 1,
+      nextPurchaseNumber: 1,
+      nextPurchaseNumberByTag: {},
+      nextCreditNoteNumber: 1,
+      nextCreditNoteNumberByTag: {},
+      nextDebitNoteNumber: 1,
+      nextDebitNoteNumberByTag: {},
     },
   });
 

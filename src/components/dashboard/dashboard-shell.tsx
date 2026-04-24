@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Image from "next/image";
 import {
+  ArrowLeftRight,
   BarChart3,
   ClipboardList,
   FileSpreadsheet,
@@ -33,6 +34,8 @@ type NavItem = {
     | "orders"
     | "quotations"
     | "invoices"
+    | "purchases"
+    | "notes"
     | "shipments"
     | "stores"
     | "settings";
@@ -45,6 +48,8 @@ const NAV: readonly NavItem[] = [
   { href: "/dashboard/orders", label: "الطلبات", icon: ClipboardList, gate: "orders" },
   { href: "/dashboard/quotations", label: "عروض الأسعار", icon: FileSpreadsheet, gate: "quotations" },
   { href: "/dashboard/invoices", label: "الفواتير", icon: FileText, gate: "invoices" },
+  { href: "/dashboard/purchases", label: "المشتريات", icon: FileText, gate: "purchases" },
+  { href: "/dashboard/notes", label: "إشعار دائن/مدين", icon: ArrowLeftRight, gate: "notes" },
   { href: "/dashboard/shipments", label: "الشحنات", icon: Truck, gate: "shipments" },
   { href: "/dashboard/stores", label: "المستودعات", icon: Warehouse, gate: "stores" },
   { href: "/dashboard/settings", label: "الإعدادات", icon: Settings, gate: "settings" },

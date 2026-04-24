@@ -9,7 +9,6 @@ import { QuoteStatus, InvoiceStatus } from "@/generated/prisma";
 import { revalidatePath } from "next/cache";
 import {
   isSarCurrency,
-  mergeInternationalZeroRatedNote,
   resolvedSarVatPercentForRoute,
 } from "@/frontend/sar-zatca-route";
 
@@ -125,18 +124,27 @@ export async function createQuote(data: unknown) {
     toCity: rest.toCity.trim(),
   };
 
-  const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+  const subtotal = items.reduce((sum, item) => {
+    const discount = Number(item.discount ?? 0) || 0;
+    return sum + Math.max(0, item.quantity * item.unitPrice - discount);
+  }, 0);
   const taxAmount = subtotal * (quoteData.taxRate / 100);
   const total = subtotal + taxAmount;
   const totalItemQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
 
   const quoteNumber = await generateNumber("quote", { currency: quoteData.currency });
 
+  const { clientId, convertedToInvoiceId: _convertedToInvoiceId, ...quoteScalarRest } = quoteData as typeof quoteData & {
+    clientId: string;
+    convertedToInvoiceId?: string | null;
+  };
+
   const quote = await prisma.quote.create({
     data: {
-      ...quoteData,
+      ...quoteScalarRest,
       quoteNumber,
-      userId: ownerId,
+      client: { connect: { id: clientId } },
+      user: { connect: { id: ownerId } },
       subtotal,
       taxAmount,
       total,
@@ -147,8 +155,9 @@ export async function createQuote(data: unknown) {
           hsCode: item.hsCode,
           origin: item.origin,
           quantity: item.quantity,
+          discount: item.discount ?? null,
           unitPrice: item.unitPrice,
-          total: item.quantity * item.unitPrice,
+          total: Math.max(0, item.quantity * item.unitPrice - (Number(item.discount ?? 0) || 0)),
           sortOrder: item.sortOrder ?? index,
         })),
       },
@@ -207,10 +216,18 @@ export async function updateQuote(id: string, data: unknown) {
     toCity: rest.toCity.trim(),
   };
 
-  const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+  const subtotal = items.reduce((sum, item) => {
+    const discount = Number(item.discount ?? 0) || 0;
+    return sum + Math.max(0, item.quantity * item.unitPrice - discount);
+  }, 0);
   const taxAmount = subtotal * (quoteData.taxRate / 100);
   const total = subtotal + taxAmount;
   const totalItemQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
+
+  const { clientId, convertedToInvoiceId: _convertedToInvoiceId, ...quoteScalarRest } = quoteData as typeof quoteData & {
+    clientId: string;
+    convertedToInvoiceId?: string | null;
+  };
 
   const quote = await prisma.$transaction(async (tx) => {
     await tx.quoteItem.deleteMany({ where: { quoteId: id } });
@@ -218,7 +235,8 @@ export async function updateQuote(id: string, data: unknown) {
     return tx.quote.update({
       where: { id },
       data: {
-        ...quoteData,
+        ...quoteScalarRest,
+        client: { connect: { id: clientId } },
         subtotal,
         taxAmount,
         total,
@@ -229,8 +247,9 @@ export async function updateQuote(id: string, data: unknown) {
             hsCode: item.hsCode,
             origin: item.origin,
             quantity: item.quantity,
+            discount: item.discount ?? null,
             unitPrice: item.unitPrice,
-            total: item.quantity * item.unitPrice,
+            total: Math.max(0, item.quantity * item.unitPrice - (Number(item.discount ?? 0) || 0)),
             sortOrder: item.sortOrder ?? index,
           })),
         },
@@ -330,16 +349,15 @@ export async function convertToInvoice(quoteId: string) {
     (quote.fromCountry ?? "").trim(),
     (quote.toCountry ?? "").trim(),
   );
-  if (isSar && routeTax === 0) {
-    notes = mergeInternationalZeroRatedNote(notes);
-  }
+  // Don't inject the ZATCA zero-rated international note into invoice notes.
+  // The PDF should not show this phrase (requested).
 
   const result = await prisma.$transaction(async (tx) => {
     const invoice = await tx.invoice.create({
       data: {
         invoiceNumber,
-        clientId: quote.clientId,
-        userId: ownerId,
+        client: { connect: { id: quote.clientId } },
+        user: { connect: { id: ownerId } },
         status: InvoiceStatus.SENT,
         isInternational: quote.isInternational ?? false,
         issueDate: new Date(),
@@ -362,6 +380,7 @@ export async function convertToInvoice(quoteId: string) {
             hsCode: item.hsCode?.trim() ?? "",
             origin: item.origin?.trim() ?? "",
             quantity: item.quantity,
+            discount: (item as unknown as { discount?: number | null }).discount ?? null,
             unitPrice: item.unitPrice,
             total: item.total,
             sortOrder: item.sortOrder,

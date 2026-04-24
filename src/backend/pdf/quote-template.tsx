@@ -59,6 +59,10 @@ export function QuotePdfTemplate({ quote, settings, variant = "quote", draft = f
   ];
 
   const isInternational = Boolean((quote as unknown as { isInternational?: boolean }).isInternational);
+  const discountTotal = (quote.items ?? []).reduce((s, it) => s + (Number((it as unknown as { discount?: number | null }).discount ?? 0) || 0), 0);
+  const hasAnyDiscountColumn = (quote.items ?? []).some(
+    (it) => (it as unknown as { discount?: number | null }).discount !== null && (it as unknown as { discount?: number | null }).discount !== undefined,
+  );
   const weightUnit = (settings as unknown as { internationalWeightUnit?: unknown })?.internationalWeightUnit;
   const intlUnit = typeof weightUnit === "string" && weightUnit.trim() ? weightUnit.trim() : "kg";
 
@@ -471,7 +475,7 @@ export function QuotePdfTemplate({ quote, settings, variant = "quote", draft = f
                 ...(isPurchaseOrder ? [{ borderBottomColor: poRed }] : []),
               ]}
             >
-              <Text style={[{ width: isInternational ? "45%" : "55%" }, sharedStyles.tableHeaderText]}>الوصف</Text>
+              <Text style={[{ width: isInternational ? (hasAnyDiscountColumn ? "42%" : "45%") : hasAnyDiscountColumn ? "52%" : "55%" }, sharedStyles.tableHeaderText]}>الوصف</Text>
               {isInternational ? (
                 <>
                   <Text style={[sharedStyles.colHs, sharedStyles.tableHeaderText]}>الرمز المنسق</Text>
@@ -479,6 +483,7 @@ export function QuotePdfTemplate({ quote, settings, variant = "quote", draft = f
                 </>
               ) : null}
               <Text style={[sharedStyles.colQty, sharedStyles.tableHeaderText]}>الكمية</Text>
+              {hasAnyDiscountColumn ? <Text style={[{ width: "10%", textAlign: "right" }, sharedStyles.tableHeaderText]}>الخصم</Text> : null}
               <Text style={[sharedStyles.colPrice, sharedStyles.tableHeaderText]}>
                 {isBahrain ? `سعر الوحدة (${currencyUpper})` : "سعر الوحدة"}
               </Text>
@@ -487,7 +492,7 @@ export function QuotePdfTemplate({ quote, settings, variant = "quote", draft = f
               </Text>
             </View>
             <View style={sharedStyles.tableHeaderRow}>
-              <Text style={[{ width: isInternational ? "45%" : "55%" }, sharedStyles.tableHeaderText]}>
+              <Text style={[{ width: isInternational ? (hasAnyDiscountColumn ? "42%" : "45%") : hasAnyDiscountColumn ? "52%" : "55%" }, sharedStyles.tableHeaderText]}>
                 Description
               </Text>
               {isInternational ? (
@@ -497,6 +502,7 @@ export function QuotePdfTemplate({ quote, settings, variant = "quote", draft = f
                 </>
               ) : null}
               <Text style={[sharedStyles.colQty, sharedStyles.tableHeaderText]}>Qty</Text>
+              {hasAnyDiscountColumn ? <Text style={[{ width: "10%", textAlign: "right" }, sharedStyles.tableHeaderText]}>Discount</Text> : null}
               <Text style={[sharedStyles.colPrice, sharedStyles.tableHeaderText]}>
                 {isBahrain ? `Unit Price (${currencyUpper})` : "Unit Price"}
               </Text>
@@ -510,7 +516,7 @@ export function QuotePdfTemplate({ quote, settings, variant = "quote", draft = f
               key={item.id}
               style={[sharedStyles.tableRow, index % 2 === 1 ? sharedStyles.tableRowAlt : {}]}
             >
-              <Text style={[{ width: isInternational ? "45%" : "55%" } as never]}>
+              <Text style={[{ width: isInternational ? (hasAnyDiscountColumn ? "42%" : "45%") : hasAnyDiscountColumn ? "52%" : "55%" } as never]}>
                 {sanitizeForPdfText(item.description)}
               </Text>
               {isInternational ? (
@@ -520,6 +526,16 @@ export function QuotePdfTemplate({ quote, settings, variant = "quote", draft = f
                 </>
               ) : null}
               <Text style={sharedStyles.colQty as never}>{item.quantity}</Text>
+              {hasAnyDiscountColumn ? (
+                <View style={{ width: "10%", alignItems: "flex-end" }}>
+                  <PdfMoney
+                    amount={Number((item as unknown as { discount?: number | null }).discount ?? 0) || 0}
+                    currency={quote.currency}
+                    isSaudi={isSaudi}
+                    isBahrain={isBahrain}
+                  />
+                </View>
+              ) : null}
               <View style={sharedStyles.colPriceBox}>
                 <PdfMoney
                   amount={item.unitPrice}
@@ -561,6 +577,14 @@ export function QuotePdfTemplate({ quote, settings, variant = "quote", draft = f
                 </View>
               </View>
             )}
+            {hasAnyDiscountColumn && discountTotal > 0 ? (
+              <View style={sharedStyles.totalRow}>
+                <BiInlineTotalColumn en="Discount:" ar="إجمالي الخصم:" />
+                <View style={sharedStyles.totalValueBox}>
+                  <PdfMoney amount={discountTotal} currency={quote.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
+                </View>
+              </View>
+            ) : null}
             <View style={sharedStyles.totalRow}>
               <BiInlineTotalColumn
                 en="Total:"

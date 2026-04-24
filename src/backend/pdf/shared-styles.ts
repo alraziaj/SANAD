@@ -450,21 +450,35 @@ export const sharedStyles = StyleSheet.create({
   },
 });
 
+function finiteNumber(n: number): number {
+  return Number.isFinite(n) ? n : 0;
+}
+
 export function formatCurrency(amount: number, currency: string = "USD"): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-  }).format(amount);
+  const safe = finiteNumber(Number(amount));
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency,
+    }).format(safe);
+  } catch {
+    return String(safe);
+  }
 }
 
 /** Currency string without the currency label/symbol (used when we render a custom icon). */
 export function formatCurrencyNumber(amount: number, currency: string = "USD"): string {
-  const parts = new Intl.NumberFormat("en-US", { style: "currency", currency }).formatToParts(amount);
-  return parts
-    .filter((p) => p.type !== "currency")
-    .map((p) => p.value)
-    .join("")
-    .trim();
+  const safe = finiteNumber(Number(amount));
+  try {
+    const parts = new Intl.NumberFormat("en-US", { style: "currency", currency }).formatToParts(safe);
+    return parts
+      .filter((p) => p.type !== "currency" && p.type !== "nan")
+      .map((p) => p.value)
+      .join("")
+      .trim();
+  } catch {
+    return String(safe);
+  }
 }
 
 export function formatDate(date: Date | string): string {
@@ -476,8 +490,9 @@ export function formatDate(date: Date | string): string {
 }
 
 export function formatPdfNumber(n: number, maxFractionDigits = 4): string {
+  const safe = finiteNumber(Number(n));
   return new Intl.NumberFormat("en-US", {
     minimumFractionDigits: 0,
     maximumFractionDigits: maxFractionDigits,
-  }).format(n);
+  }).format(safe);
 }

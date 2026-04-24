@@ -329,7 +329,10 @@ export async function createInvoice(data: unknown) {
     toCity: (invoiceRest.toCity ?? "").trim(),
   };
 
-  const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+  const subtotal = items.reduce((sum, item) => {
+    const discount = Number(item.discount ?? 0) || 0;
+    return sum + Math.max(0, item.quantity * item.unitPrice - discount);
+  }, 0);
   const isSar = isSarCurrency(invoiceRest.currency);
   const taxRateToUse = parsedTaxRate;
   const notesToUse = parsedNotes ?? null;
@@ -339,19 +342,26 @@ export async function createInvoice(data: unknown) {
   const totalItemQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const totalWeight = isSar || invoiceRest.isInternational ? Math.max(0, invoiceRest.totalWeight ?? 0) : 0;
 
-  const invoiceNumber = await generateNumber("invoice", { currency: invoiceRest.currency });
+  // Draft number should not consume official invoice numbering.
+  const invoiceNumber = await generateNumber("draftInvoice", { currency: invoiceRest.currency });
+
+  const { clientId, tripId: _tripId, ...invoiceScalarRest } = invoiceRest as typeof invoiceRest & {
+    clientId: string;
+    tripId?: string | null;
+  };
 
   const invoice = await prisma.invoice.create({
     data: {
-      ...invoiceRest,
-      storeId: storeRes.storeId,
+      ...invoiceScalarRest,
+      client: { connect: { id: clientId } },
+      user: { connect: { id: ownerId } },
+      ...(storeRes.storeId ? { store: { connect: { id: storeRes.storeId } } } : {}),
       taxRate: taxRateToUse,
       notes: notesToUse,
       ...trimmedRoute,
       totalWeight,
       totalItemQuantity,
       invoiceNumber,
-      userId: ownerId,
       subtotal,
       taxAmount,
       total,
@@ -361,8 +371,9 @@ export async function createInvoice(data: unknown) {
           hsCode: (item.hsCode ?? "").trim(),
           origin: (item.origin ?? "").trim(),
           quantity: item.quantity,
+          discount: item.discount ?? null,
           unitPrice: item.unitPrice,
-          total: item.quantity * item.unitPrice,
+          total: Math.max(0, item.quantity * item.unitPrice - (Number(item.discount ?? 0) || 0)),
           sortOrder: item.sortOrder ?? index,
         })),
       },
@@ -435,7 +446,10 @@ export async function updateInvoice(id: string, data: unknown) {
     toCity: (invoiceRest.toCity ?? "").trim(),
   };
 
-  const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+  const subtotal = items.reduce((sum, item) => {
+    const discount = Number(item.discount ?? 0) || 0;
+    return sum + Math.max(0, item.quantity * item.unitPrice - discount);
+  }, 0);
   const isSar = isSarCurrency(invoiceRest.currency);
   const taxRateToUse = parsedTaxRate;
   const notesToUse = parsedNotes ?? null;
@@ -445,6 +459,11 @@ export async function updateInvoice(id: string, data: unknown) {
   const totalItemQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const totalWeight = isSar || invoiceRest.isInternational ? Math.max(0, invoiceRest.totalWeight ?? 0) : 0;
 
+  const { clientId, tripId: _tripId, ...invoiceScalarRest } = invoiceRest as typeof invoiceRest & {
+    clientId: string;
+    tripId?: string | null;
+  };
+
   const invoice = await prisma.$transaction(async (tx) => {
     // Delete existing items
     await tx.invoiceItem.deleteMany({ where: { invoiceId: id } });
@@ -453,8 +472,9 @@ export async function updateInvoice(id: string, data: unknown) {
     return tx.invoice.update({
       where: { id },
       data: {
-        ...invoiceRest,
-        storeId: storeRes.storeId,
+        ...invoiceScalarRest,
+        client: { connect: { id: clientId } },
+        store: storeRes.storeId ? { connect: { id: storeRes.storeId } } : { disconnect: true },
         taxRate: taxRateToUse,
         notes: notesToUse,
         ...trimmedRoute,
@@ -469,8 +489,9 @@ export async function updateInvoice(id: string, data: unknown) {
             hsCode: (item.hsCode ?? "").trim(),
             origin: (item.origin ?? "").trim(),
             quantity: item.quantity,
+            discount: item.discount ?? null,
             unitPrice: item.unitPrice,
-            total: item.quantity * item.unitPrice,
+            total: Math.max(0, item.quantity * item.unitPrice - (Number(item.discount ?? 0) || 0)),
             sortOrder: item.sortOrder ?? index,
           })),
         },
@@ -505,19 +526,36 @@ export async function deleteInvoice(id: string) {
   }
 }
 
-/** Mark invoice مدفوع (full amount) or ملغية. */
-export async function setInvoiceSettlementStatus(id: string, target: "PAID" | "CANCELLED") {
+/** Mark invoice مدفوع (full amount), مؤرشفة (cancelled) أو استعادة من الأرشيف. */
+export async function setInvoiceSettlementStatus(id: string, target: "PAID" | "CANCELLED" | "RESTORE") {
   await requireSession();
 
   const inv = await prisma.invoice.findUnique({ where: { id } });
   if (!inv) {
     return { success: false as const, error: "Invoice not found" };
   }
-  if (inv.status === InvoiceStatus.CANCELLED) {
+  if (inv.status === InvoiceStatus.CANCELLED && target !== "RESTORE") {
     return { success: false as const, error: "Cannot change a cancelled invoice" };
   }
   if (inv.status === InvoiceStatus.PAID && target === "CANCELLED") {
     return { success: false as const, error: "Cannot cancel a paid invoice" };
+  }
+
+  if (target === "RESTORE") {
+    if (inv.status !== InvoiceStatus.CANCELLED) {
+      return { success: false as const, error: "Invoice is not archived" };
+    }
+    const newStatus =
+      inv.amountPaid >= inv.total - 1e-4
+        ? InvoiceStatus.PAID
+        : inv.amountPaid > 0
+          ? InvoiceStatus.PARTIALLY_PAID
+          : InvoiceStatus.SENT;
+    await prisma.invoice.update({
+      where: { id },
+      data: { status: newStatus },
+    });
+    return { success: true as const, data: { ok: true } };
   }
 
   if (target === "PAID") {
@@ -548,6 +586,8 @@ export async function applyInvoiceUpdate(
     notes: string | null;
     installments: InvoiceInstallmentInput[];
     recordPaymentAmount: number;
+    /** Optional: override the total amount paid (can decrease). */
+    setAmountPaid?: number | null;
     cancelInvoice: boolean;
   },
 ) {
@@ -571,8 +611,24 @@ export async function applyInvoiceUpdate(
     return { success: false as const, error: "Invalid payment amount" };
   }
 
+  const setPaidRaw = data.setAmountPaid;
+  const hasSetPaid = setPaidRaw !== null && setPaidRaw !== undefined;
+  const setPaid = hasSetPaid ? Number(setPaidRaw) : null;
+  if (hasSetPaid && (!Number.isFinite(setPaid) || (setPaid as number) < 0)) {
+    return { success: false as const, error: "Invalid paid amount" };
+  }
+  if (hasSetPaid && (setPaid as number) > inv.total + 1e-4) {
+    return { success: false as const, error: "Paid amount exceeds invoice total" };
+  }
+
   if (data.cancelInvoice && paymentAmt > 0) {
     return { success: false as const, error: "Cannot record payment while cancelling" };
+  }
+  if (data.cancelInvoice && hasSetPaid) {
+    return { success: false as const, error: "Cannot edit paid amount while cancelling" };
+  }
+  if (hasSetPaid && paymentAmt > 0) {
+    return { success: false as const, error: "Cannot record payment while editing paid amount" };
   }
 
   for (const row of data.installments) {
@@ -585,14 +641,18 @@ export async function applyInvoiceUpdate(
     }
   }
 
-  const fullyPaid =
-    inv.status === InvoiceStatus.PAID || inv.amountPaid >= inv.total - 1e-4;
+  const basePaidForChecks = hasSetPaid ? (setPaid as number) : inv.amountPaid;
+  const fullyPaid = inv.status === InvoiceStatus.PAID || basePaidForChecks >= inv.total - 1e-4;
   if (paymentAmt > 0 && fullyPaid) {
     return { success: false as const, error: "Invoice is already fully paid" };
   }
 
   if (paymentAmt > 0) {
-    const newPaid = inv.amountPaid + paymentAmt;
+    const remaining = Math.max(0, inv.total - basePaidForChecks);
+    if (paymentAmt > remaining + 1e-4) {
+      return { success: false as const, error: "Payment exceeds remaining balance" };
+    }
+    const newPaid = basePaidForChecks + paymentAmt;
     if (newPaid > inv.total + 1e-4) {
       return { success: false as const, error: "Payment exceeds invoice total" };
     }
@@ -647,10 +707,23 @@ export async function applyInvoiceUpdate(
       status?: InvoiceStatus;
     } = { dueDate: due, notes: data.notes };
 
+    if (hasSetPaid) {
+      const nextPaid = Math.max(0, Math.min(inv.total, setPaid as number));
+      updateData.amountPaid = nextPaid;
+      // Keep draft invoices editable; status is "issued" via sendInvoice.
+      if (inv.status !== InvoiceStatus.DRAFT) {
+        if (nextPaid >= inv.total - 1e-4) updateData.status = InvoiceStatus.PAID;
+        else if (nextPaid > 0) updateData.status = InvoiceStatus.PARTIALLY_PAID;
+        else if (inv.status === InvoiceStatus.PAID || inv.status === InvoiceStatus.PARTIALLY_PAID) updateData.status = InvoiceStatus.SENT;
+      }
+    }
+
     if (paymentAmt > 0) {
-      const newPaid = inv.amountPaid + paymentAmt;
+      const newPaid = basePaidForChecks + paymentAmt;
       updateData.amountPaid = newPaid;
-      updateData.status = newPaid >= inv.total - 1e-4 ? InvoiceStatus.PAID : InvoiceStatus.PARTIALLY_PAID;
+      if (inv.status !== InvoiceStatus.DRAFT) {
+        updateData.status = newPaid >= inv.total - 1e-4 ? InvoiceStatus.PAID : InvoiceStatus.PARTIALLY_PAID;
+      }
     }
 
     await tx.invoice.update({
@@ -666,11 +739,22 @@ export async function sendInvoice(id: string) {
   await requireSession();
 
   try {
+    const inv = await prisma.invoice.findUnique({ where: { id } });
+    if (!inv) return { success: false as const, error: "Invoice not found" };
+    if (inv.amountPaid < inv.total - 1e-4) {
+      return { success: false as const, error: "Invoice must be fully paid before sending" };
+    }
+    const finalNumberNeeded = inv.status === InvoiceStatus.DRAFT;
+    const finalInvoiceNumber = finalNumberNeeded
+      ? await generateNumber("invoice", { currency: inv.currency })
+      : inv.invoiceNumber;
+
     const invoice = await prisma.invoice.update({
       where: { id },
       data: {
         status: InvoiceStatus.SENT,
         issueDate: new Date(),
+        ...(finalNumberNeeded ? { invoiceNumber: finalInvoiceNumber } : {}),
       },
     });
     return { success: true as const, data: invoice };
@@ -697,15 +781,23 @@ export async function recordPayment(id: string, amount: number) {
     return { success: false as const, error: "Invoice is already fully paid" };
   }
 
+  const remaining = Math.max(0, invoice.total - invoice.amountPaid);
+  if (amount > remaining + 1e-4) {
+    return { success: false as const, error: "Payment exceeds remaining balance" };
+  }
+
   const newAmountPaid = invoice.amountPaid + amount;
   if (newAmountPaid > invoice.total + 1e-4) {
     return { success: false as const, error: "Payment exceeds invoice total" };
   }
 
+  // Draft invoices can record payments, but remain draft until explicitly confirmed (sendInvoice).
   const newStatus =
-    newAmountPaid >= invoice.total - 1e-4
-      ? InvoiceStatus.PAID
-      : InvoiceStatus.PARTIALLY_PAID;
+    invoice.status === InvoiceStatus.DRAFT
+      ? InvoiceStatus.DRAFT
+      : newAmountPaid >= invoice.total - 1e-4
+        ? InvoiceStatus.PAID
+        : InvoiceStatus.PARTIALLY_PAID;
 
   const updated = await prisma.invoice.update({
     where: { id },

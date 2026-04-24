@@ -1,12 +1,12 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
-export type LineItemNavCol = "description" | "hsCode" | "origin" | "unitPrice" | "quantity";
+export type LineItemNavCol = "description" | "hsCode" | "origin" | "unitPrice" | "quantity" | "discount";
 
 export function lineItemEditableColumnOrder(isInternational: boolean): LineItemNavCol[] {
   if (isInternational) {
-    return ["description", "hsCode", "origin", "unitPrice", "quantity"];
+    return ["description", "hsCode", "origin", "unitPrice", "quantity", "discount"];
   }
-  return ["description", "unitPrice", "quantity"];
+  return ["description", "unitPrice", "quantity", "discount"];
 }
 
 /**

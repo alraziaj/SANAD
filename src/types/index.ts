@@ -20,6 +20,7 @@ export type {
 export type { ClientFormData } from "@/frontend/validations/client";
 export type { InvoiceFormData, InvoiceItemFormData } from "@/frontend/validations/invoice";
 export type { QuoteFormData, QuoteItemFormData } from "@/frontend/validations/quote";
+export type { PurchaseFormData, PurchaseItemFormData } from "@/frontend/validations/purchase";
 export type { ShipmentFormData, StatusUpdateFormData } from "@/frontend/validations/shipment";
 export type { SettingsFormData } from "@/frontend/validations/settings";
 

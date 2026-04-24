@@ -61,16 +61,23 @@ function buildZatcaTlvBase64(input: {
 
 type InvoiceForQr = Invoice & { items: InvoiceItem[] };
 
+export type ZatcaQrDocumentInput = {
+  currency: string;
+  issueDate: Date | string;
+  total: number;
+  taxAmount: number;
+  documentNumber: string;
+};
+
 /**
- * يولّد صورة QR (data URL) لمطابقة تنسيق TLV البسيط لهيئة الزكاة والضريبة (مرحلة التكامل).
- * المحتوى: اسم البائع، الرقم الضريبي، الطابع الزمني، إجمالي الفاتورة، مبلغ الضريبة، رقم الفاتورة.
+ * QR موحّد لأي مستند SAR (فاتورة، إشعار دائن، إشعار مدين…) بنفس تنسيق TLV المستخدم للفواتير.
  */
-export async function generateZatcaInvoiceQrDataUri(invoice: InvoiceForQr): Promise<string | null> {
-  if ((invoice.currency ?? "").toUpperCase() !== "SAR") {
+export async function generateZatcaQrDataUri(input: ZatcaQrDocumentInput): Promise<string | null> {
+  if ((input.currency ?? "").toUpperCase() !== "SAR") {
     return null;
   }
 
-  const total = Number(invoice.total);
+  const total = Number(input.total);
   if (!Number.isFinite(total) || total <= 0) {
     return null;
   }
@@ -84,10 +91,10 @@ export async function generateZatcaInvoiceQrDataUri(invoice: InvoiceForQr): Prom
     const tlvBase64 = buildZatcaTlvBase64({
       sellerName: DEFAULT_SELLER_AR,
       vatNumber: vatDigits,
-      timestamp: formatZatcaTimestamp(new Date(invoice.issueDate)),
+      timestamp: formatZatcaTimestamp(new Date(input.issueDate)),
       invoiceTotal: total.toFixed(2),
-      vatAmount: Math.max(0, Number(invoice.taxAmount)).toFixed(2),
-      invoiceNumber: invoice.invoiceNumber,
+      vatAmount: Math.max(0, Number(input.taxAmount)).toFixed(2),
+      invoiceNumber: input.documentNumber,
     });
 
     return await QRCode.toDataURL(tlvBase64, {
@@ -100,4 +107,18 @@ export async function generateZatcaInvoiceQrDataUri(invoice: InvoiceForQr): Prom
   } catch {
     return null;
   }
+}
+
+/**
+ * يولّد صورة QR (data URL) لمطابقة تنسيق TLV البسيط لهيئة الزكاة والضريبة (مرحلة التكامل).
+ * المحتوى: اسم البائع، الرقم الضريبي، الطابع الزمني، إجمالي الفاتورة، مبلغ الضريبة، رقم الفاتورة.
+ */
+export async function generateZatcaInvoiceQrDataUri(invoice: InvoiceForQr): Promise<string | null> {
+  return generateZatcaQrDataUri({
+    currency: invoice.currency ?? "SAR",
+    issueDate: invoice.issueDate,
+    total: Number(invoice.total),
+    taxAmount: Number(invoice.taxAmount),
+    documentNumber: invoice.invoiceNumber,
+  });
 }

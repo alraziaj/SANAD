@@ -12,6 +12,8 @@ const PERMISSION_KEYS = [
   "orders",
   "quotations",
   "invoices",
+  "purchases",
+  "notes",
   "shipments",
   "stores",
   "settings",

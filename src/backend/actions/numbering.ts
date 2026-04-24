@@ -2,7 +2,15 @@
 
 import { prisma } from "@/backend/prisma";
 
-type NumberType = "invoice" | "quote" | "shipment" | "trip";
+type NumberType =
+  | "invoice"
+  | "draftInvoice"
+  | "quote"
+  | "purchase"
+  | "creditNote"
+  | "debitNote"
+  | "shipment"
+  | "trip";
 
 function normalizeTagFromCurrency(currency: string | null | undefined): string {
   const c = (currency ?? "").trim().toUpperCase();
@@ -45,6 +53,74 @@ export async function generateNumber(
         nextNumber = current.nextInvoiceNumber;
         updateData.nextInvoiceNumber = nextNumber + 1;
         break;
+      case "draftInvoice":
+        prefix = current.draftInvoicePrefix;
+        if (opts?.currency) {
+          const tag = normalizeTagFromCurrency(opts.currency);
+          const mapRaw = current.nextDraftInvoiceNumberByTag as unknown;
+          const map =
+            mapRaw && typeof mapRaw === "object" && !Array.isArray(mapRaw)
+              ? (mapRaw as Record<string, unknown>)
+              : {};
+          const cur = Number(map[tag]);
+          nextNumber = Number.isFinite(cur) && cur > 0 ? cur : 1;
+          updateJson.nextDraftInvoiceNumberByTag = { ...map, [tag]: nextNumber + 1 };
+          break;
+        }
+        nextNumber = current.nextDraftInvoiceNumber;
+        updateData.nextDraftInvoiceNumber = nextNumber + 1;
+        break;
+      case "purchase":
+        prefix = current.purchasePrefix;
+        if (opts?.currency) {
+          const tag = normalizeTagFromCurrency(opts.currency);
+          const mapRaw = current.nextPurchaseNumberByTag as unknown;
+          const map =
+            mapRaw && typeof mapRaw === "object" && !Array.isArray(mapRaw)
+              ? (mapRaw as Record<string, unknown>)
+              : {};
+          const cur = Number(map[tag]);
+          nextNumber = Number.isFinite(cur) && cur > 0 ? cur : 1;
+          updateJson.nextPurchaseNumberByTag = { ...map, [tag]: nextNumber + 1 };
+          break;
+        }
+        nextNumber = current.nextPurchaseNumber;
+        updateData.nextPurchaseNumber = nextNumber + 1;
+        break;
+      case "creditNote":
+        prefix = current.creditNotePrefix;
+        if (opts?.currency) {
+          const tag = normalizeTagFromCurrency(opts.currency);
+          const mapRaw = current.nextCreditNoteNumberByTag as unknown;
+          const map =
+            mapRaw && typeof mapRaw === "object" && !Array.isArray(mapRaw)
+              ? (mapRaw as Record<string, unknown>)
+              : {};
+          const cur = Number(map[tag]);
+          nextNumber = Number.isFinite(cur) && cur > 0 ? cur : 1;
+          updateJson.nextCreditNoteNumberByTag = { ...map, [tag]: nextNumber + 1 };
+          break;
+        }
+        nextNumber = current.nextCreditNoteNumber;
+        updateData.nextCreditNoteNumber = nextNumber + 1;
+        break;
+      case "debitNote":
+        prefix = current.debitNotePrefix;
+        if (opts?.currency) {
+          const tag = normalizeTagFromCurrency(opts.currency);
+          const mapRaw = current.nextDebitNoteNumberByTag as unknown;
+          const map =
+            mapRaw && typeof mapRaw === "object" && !Array.isArray(mapRaw)
+              ? (mapRaw as Record<string, unknown>)
+              : {};
+          const cur = Number(map[tag]);
+          nextNumber = Number.isFinite(cur) && cur > 0 ? cur : 1;
+          updateJson.nextDebitNoteNumberByTag = { ...map, [tag]: nextNumber + 1 };
+          break;
+        }
+        nextNumber = current.nextDebitNoteNumber;
+        updateData.nextDebitNoteNumber = nextNumber + 1;
+        break;
       case "quote":
         prefix = current.quotePrefix;
         if (opts?.currency) {
@@ -83,7 +159,15 @@ export async function generateNumber(
   });
 
   if ("prefix" in settings) {
-    if ((type === "invoice" || type === "quote") && opts?.currency) {
+    if (
+      (type === "invoice" ||
+        type === "draftInvoice" ||
+        type === "quote" ||
+        type === "purchase" ||
+        type === "creditNote" ||
+        type === "debitNote") &&
+      opts?.currency
+    ) {
       const tag = normalizeTagFromCurrency(opts.currency);
       const padded = String(settings.nextNumber).padStart(5, "0");
       return `${settings.prefix}-${tag}-${padded}`;
@@ -94,8 +178,25 @@ export async function generateNumber(
   }
 
   // Fallback for newly created settings
-  const prefixMap = { invoice: "INV", quote: "QT", shipment: "SHP", trip: "TRP" };
-  if ((type === "invoice" || type === "quote") && opts?.currency) {
+  const prefixMap = {
+    invoice: "INV",
+    draftInvoice: "DINV",
+    quote: "QT",
+    purchase: "PUR",
+    creditNote: "CN",
+    debitNote: "DN",
+    shipment: "SHP",
+    trip: "TRP",
+  } as const;
+  if (
+    (type === "invoice" ||
+      type === "draftInvoice" ||
+      type === "quote" ||
+      type === "purchase" ||
+      type === "creditNote" ||
+      type === "debitNote") &&
+    opts?.currency
+  ) {
     const tag = normalizeTagFromCurrency(opts.currency);
     return `${prefixMap[type]}-${tag}-00001`;
   }

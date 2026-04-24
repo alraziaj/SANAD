@@ -30,6 +30,8 @@ type PermissionKey =
   | "orders"
   | "quotations"
   | "invoices"
+  | "purchases"
+  | "notes"
   | "shipments"
   | "stores"
   | "settings";
@@ -40,6 +42,8 @@ const PERMISSIONS: { key: PermissionKey; label: string }[] = [
   { key: "orders", label: "الطلبات" },
   { key: "quotations", label: "عروض الأسعار" },
   { key: "invoices", label: "الفواتير" },
+  { key: "purchases", label: "المشتريات" },
+  { key: "notes", label: "إشعار دائن/مدين" },
   { key: "shipments", label: "الشحنات" },
   { key: "stores", label: "المستودعات" },
   { key: "settings", label: "الإعدادات" },

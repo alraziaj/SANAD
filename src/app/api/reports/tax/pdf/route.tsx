@@ -1,0 +1,190 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/backend/prisma";
+import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
+import { renderToBuffer } from "@react-pdf/renderer";
+import React from "react";
+import { TaxReportPdfTemplate } from "@/backend/pdf/tax-report-template";
+import { InvoiceStatus } from "@/generated/prisma/enums";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function parseDateParam(v: string | null): Date | null {
+  const s = (v ?? "").trim();
+  if (!s) return null;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Avoid NaN from Prisma Decimal / bad data — @react-pdf text layout can crash if Intl emits "nan" glyphs. */
+function safeMoney(n: unknown): number {
+  const x = typeof n === "number" ? n : Number(n);
+  return Number.isFinite(x) ? x : 0;
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    await requireSession(request.headers);
+    const ownerId = await getOwnerUserId(request.headers);
+    const sp = request.nextUrl.searchParams;
+    const from = parseDateParam(sp.get("from"));
+    const to = parseDateParam(sp.get("to"));
+    const currency = (sp.get("currency") ?? "").trim().toUpperCase();
+    if (!from || !to) {
+      return NextResponse.json({ error: "اختر الفترة (من / إلى)." }, { status: 400 });
+    }
+    if (!currency) {
+      return NextResponse.json({ error: "اختر العملة." }, { status: 400 });
+    }
+    if (from > to) {
+      return NextResponse.json({ error: "تاريخ (إلى) يجب أن يكون بعد (من)." }, { status: 400 });
+    }
+
+    const start = new Date(from);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(to);
+    end.setHours(23, 59, 59, 999);
+
+    const [sales, purchases, creditNotes, debitNotes] = await Promise.all([
+      prisma.invoice.findMany({
+        where: {
+          userId: ownerId,
+          currency,
+          issueDate: { gte: start, lte: end },
+          status: { not: InvoiceStatus.CANCELLED },
+        },
+        select: {
+          issueDate: true,
+          invoiceNumber: true,
+          taxAmount: true,
+          client: { select: { name: true } },
+        },
+        orderBy: { issueDate: "asc" },
+      }),
+      prisma.purchase.findMany({
+        where: { userId: ownerId, currency, issueDate: { gte: start, lte: end } },
+        select: { issueDate: true, purchaseNumber: true, taxAmount: true, supplierName: true },
+        orderBy: { issueDate: "asc" },
+      }),
+      prisma.creditNote.findMany({
+        where: { userId: ownerId, currency, issueDate: { gte: start, lte: end } },
+        select: {
+          issueDate: true,
+          creditNoteNumber: true,
+          taxAmount: true,
+          invoice: { select: { invoiceNumber: true } },
+        },
+        orderBy: { issueDate: "asc" },
+      }),
+      prisma.debitNote.findMany({
+        where: { userId: ownerId, currency, issueDate: { gte: start, lte: end } },
+        select: {
+          issueDate: true,
+          debitNoteNumber: true,
+          taxAmount: true,
+          invoice: { select: { invoiceNumber: true } },
+        },
+        orderBy: { issueDate: "asc" },
+      }),
+    ]);
+
+    const entries: Array<{ date: Date; ref: string; details: string; debit: number; credit: number }> = [];
+    for (const inv of sales) {
+      const tax = safeMoney(inv.taxAmount);
+      entries.push({
+        date: inv.issueDate,
+        ref: String(inv.invoiceNumber ?? ""),
+        details: `فاتورة بيع لـ ${inv.client?.name ?? "عميل"}`,
+        debit: 0,
+        credit: Math.max(0, tax),
+      });
+    }
+    for (const p of purchases) {
+      const tax = safeMoney(p.taxAmount);
+      entries.push({
+        date: p.issueDate,
+        ref: String(p.purchaseNumber ?? ""),
+        details: `فاتورة مشتريات من ${p.supplierName ?? "مورد"}`,
+        debit: Math.max(0, tax),
+        credit: 0,
+      });
+    }
+    for (const cn of creditNotes) {
+      const tax = safeMoney(cn.taxAmount);
+      entries.push({
+        date: cn.issueDate,
+        ref: String(cn.creditNoteNumber ?? ""),
+        details: `إشعار دائن للفاتورة رقم ${cn.invoice?.invoiceNumber ?? "—"}`,
+        debit: Math.max(0, tax),
+        credit: 0,
+      });
+    }
+    for (const dn of debitNotes) {
+      const tax = safeMoney(dn.taxAmount);
+      entries.push({
+        date: dn.issueDate,
+        ref: String(dn.debitNoteNumber ?? ""),
+        details: `إشعار مدين للفاتورة رقم ${dn.invoice?.invoiceNumber ?? "—"}`,
+        debit: 0,
+        credit: Math.max(0, tax),
+      });
+    }
+
+    entries.sort((a, b) => {
+      const d = a.date.getTime() - b.date.getTime();
+      if (d !== 0) return d;
+      return a.ref.localeCompare(b.ref);
+    });
+
+    let running = 0;
+    let totalDebit = 0;
+    let totalCredit = 0;
+    const rows = entries.map((e) => {
+      const debit = safeMoney(e.debit);
+      const credit = safeMoney(e.credit);
+      totalDebit += debit;
+      totalCredit += credit;
+      running = safeMoney(running + debit - credit);
+      return {
+        dateIso: e.date.toISOString(),
+        ref: e.ref,
+        details: e.details,
+        debit,
+        credit,
+        balance: running,
+      };
+    });
+
+    const payable = Math.max(0, safeMoney(totalCredit - totalDebit));
+    const refundable = Math.max(0, safeMoney(totalDebit - totalCredit));
+
+    const buffer = await renderToBuffer(
+      <TaxReportPdfTemplate
+        currency={currency}
+        fromIso={start.toISOString()}
+        toIso={end.toISOString()}
+        rows={rows}
+        totals={{
+          debit: safeMoney(totalDebit),
+          credit: safeMoney(totalCredit),
+          balance: safeMoney(totalDebit - totalCredit),
+          payable,
+          refundable,
+        }}
+      />,
+    );
+
+    return new NextResponse(new Uint8Array(buffer), {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="tax-report-${currency}.pdf"`,
+      },
+    });
+  } catch (e) {
+    if (e instanceof Error && e.message === "Unauthorized") {
+      return NextResponse.json({ error: "غير مصرّح." }, { status: 401 });
+    }
+    console.error("[tax report pdf]", e);
+    return NextResponse.json({ error: "تعذر إصدار تقرير الضريبة." }, { status: 500 });
+  }
+}

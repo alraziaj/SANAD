@@ -53,6 +53,7 @@ type LineDraft = {
   origin: string;
   unitPrice: string;
   quantity: string;
+  discount: string;
 };
 
 function newLine(): LineDraft {
@@ -63,6 +64,7 @@ function newLine(): LineDraft {
     origin: "",
     unitPrice: "",
     quantity: "1",
+    discount: "",
   };
 }
 
@@ -323,6 +325,7 @@ export function QuotationsPageClient({
         origin: l.origin,
         quantity: l.quantity,
         unitPrice: l.unitPrice,
+        discount: "",
       })),
     );
     setPendingWebsiteOrderRequestId(key);
@@ -357,14 +360,24 @@ export function QuotationsPageClient({
       lines.map((l) => {
         const q = parseFloat(l.quantity);
         const p = parseFloat(l.unitPrice);
+        const d = parseFloat(l.discount);
         const qq = Number.isFinite(q) ? q : 0;
         const pp = Number.isFinite(p) ? p : 0;
-        return qq * pp;
+        const dd = Number.isFinite(d) ? Math.max(0, d) : 0;
+        return Math.max(0, qq * pp - dd);
       }),
     [lines],
   );
 
   const grandLineTotal = useMemo(() => lineTotals.reduce((a, b) => a + b, 0), [lineTotals]);
+  const totalDiscount = useMemo(
+    () =>
+      lines.reduce((acc, l) => {
+        const d = parseFloat(l.discount);
+        return acc + (Number.isFinite(d) ? Math.max(0, d) : 0);
+      }, 0),
+    [lines],
+  );
   const taxAmount = useMemo(() => {
     const tr = parseFloat(taxRate);
     if (!Number.isFinite(tr) || tr <= 0) return 0;
@@ -447,6 +460,7 @@ export function QuotationsPageClient({
               origin: it.origin ?? "",
               quantity: String(it.quantity),
               unitPrice: String(it.unitPrice),
+              discount: String(((it as unknown as { discount?: number | null }).discount ?? "") || ""),
             }))
         : [newLine()],
     );
@@ -595,6 +609,7 @@ export function QuotationsPageClient({
       hsCode: isInternational ? l.hsCode.trim() : "",
       origin: isInternational ? l.origin.trim() : "",
       quantity: parseFloat(l.quantity),
+      discount: l.discount.trim() === "" ? null : parseFloat(l.discount),
       unitPrice: parseFloat(l.unitPrice),
       sortOrder: i,
     }));
@@ -613,6 +628,10 @@ export function QuotationsPageClient({
       }
       if (!Number.isFinite(it.unitPrice) || it.unitPrice < 0) {
         toast.error("سعر الوحدة غير صالح");
+        return;
+      }
+      if (it.discount !== null && (!Number.isFinite(it.discount) || it.discount < 0)) {
+        toast.error("قيمة الخصم غير صالحة");
         return;
       }
     }
@@ -1886,6 +1905,15 @@ export function QuotationsPageClient({
                   <span className="font-semibold tabular-nums">
                     {formatDecimal(grandLineTotal, 2)} {currency}
                   </span>
+                  {totalDiscount > 0 ? (
+                    <>
+                      {" — "}
+                      إجمالي الخصم:{" "}
+                      <span className="font-semibold tabular-nums">
+                        {formatDecimal(totalDiscount, 2)} {currency}
+                      </span>
+                    </>
+                  ) : null}
                   {" — "}
                   الضريبة:{" "}
                   <span className="font-semibold tabular-nums">
@@ -1916,6 +1944,7 @@ export function QuotationsPageClient({
                       ) : null}
                       <th className="w-28 whitespace-nowrap px-2 py-2.5 text-center">سعر الوحدة</th>
                       <th className="w-24 whitespace-nowrap px-2 py-2.5 text-center">الكمية</th>
+                      <th className="w-24 whitespace-nowrap px-2 py-2.5 text-center">الخصم</th>
                       <th className="w-32 whitespace-nowrap px-2 py-2.5 text-center">إجمالي البند</th>
                       <th className="w-14 px-1 py-2.5 text-center" aria-label="حذف">
                         {/* حذف */}
@@ -2026,6 +2055,27 @@ export function QuotationsPageClient({
                             }
                             className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
                             dir="ltr"
+                          />
+                        </td>
+                        <td className="px-2 py-1.5">
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step="any"
+                            value={line.discount}
+                            data-line-item-nav="discount"
+                            data-line-item-row={idx}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setLines((prev) => prev.map((x) => (x.key === line.key ? { ...x, discount: v } : x)));
+                            }}
+                            onKeyDown={(e) =>
+                              onLineItemEnterKeyNavigate(e, idx, "discount", lines.length, isInternational)
+                            }
+                            className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                            dir="ltr"
+                            placeholder="0"
                           />
                         </td>
                         <td className="px-2 py-1.5">

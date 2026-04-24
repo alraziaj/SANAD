@@ -89,6 +89,10 @@ model User {
   shipmentTrips ShipmentTrip[]
   stores        Store[]
   invoiceAttachments InvoiceAttachment[]
+  purchases     Purchase[]
+  purchaseAttachments PurchaseAttachment[]
+  creditNotes   CreditNote[]
+  debitNotes    DebitNote[]
 
   @@index([adminId])
 }
@@ -109,6 +113,25 @@ model InvoiceAttachment {
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([invoiceId])
+  @@index([userId])
+}
+
+/** مرفقات فاتورة شراء (صور / PDF). */
+model PurchaseAttachment {
+  id           String   @id @default(cuid())
+  purchaseId   String
+  userId       String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  /** مسار نسبي من جذر التخزين (مثال: {userId}/{purchaseId}/{id}.pdf) */
+  storageKey   String
+  createdAt    DateTime @default(now())
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([purchaseId])
   @@index([userId])
 }
 
@@ -228,6 +251,8 @@ model Invoice {
   installments       InvoiceInstallment[]
   convertedFromQuote Quote?        @relation("QuoteToInvoice")
   attachments        InvoiceAttachment[]
+  creditNotes        CreditNote[]
+  debitNotes         DebitNote[]
 
   @@index([clientId])
   @@index([userId])
@@ -238,6 +263,45 @@ model Invoice {
   @@index([storeId])
 }
 
+/** فاتورة شراء (مورد) — منفصلة عن فواتير العملاء. */
+model Purchase {
+  id             String   @id @default(cuid())
+  purchaseNumber String   @unique
+  userId         String
+  supplierName   String
+  issueDate      DateTime @default(now())
+  currency       String   @default("USD")
+  taxRate        Float    @default(0)
+  subtotal       Float    @default(0)
+  taxAmount      Float    @default(0)
+  total          Float    @default(0)
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items       PurchaseItem[]
+  attachments PurchaseAttachment[]
+
+  @@index([userId])
+  @@index([issueDate])
+  @@index([createdAt])
+}
+
+model PurchaseItem {
+  id          String @id @default(cuid())
+  purchaseId  String
+  description String
+  quantity    Float
+  unitPrice   Float
+  total       Float
+  sortOrder   Int    @default(0)
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+
+  @@index([purchaseId])
+}
+
 model InvoiceItem {
   id          String @id @default(cuid())
   invoiceId   String
@@ -245,6 +309,8 @@ model InvoiceItem {
   hsCode      String @default("")
   origin      String @default("")
   quantity    Float
+  /** خصم البند (مبلغ) — إن تُرك فارغًا يبقى null ولا يظهر في PDF إلا إذا وُجد خصم بأي بند. */
+  discount    Float?
   unitPrice   Float
   total       Float
   sortOrder   Int    @default(0)
@@ -252,6 +318,92 @@ model InvoiceItem {
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([invoiceId])
+}
+
+/** إشعار دائن (تخفيض مبلغ فاتورة بيع / خصم) مرتبط بفاتورة أصلية. */
+model CreditNote {
+  id               String   @id @default(cuid())
+  creditNoteNumber String   @unique
+  invoiceId        String
+  userId           String
+  issueDate        DateTime @default(now())
+  currency         String   @default("USD")
+  taxRate          Float    @default(0)
+  subtotal         Float    @default(0)
+  taxAmount        Float    @default(0)
+  total            Float    @default(0)
+  reason           String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  invoice Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items   CreditNoteItem[]
+
+  @@index([invoiceId])
+  @@index([userId])
+  @@index([issueDate])
+  @@index([createdAt])
+}
+
+model CreditNoteItem {
+  id          String @id @default(cuid())
+  creditNoteId String
+  description String
+  hsCode      String @default("")
+  origin      String @default("")
+  quantity    Float
+  discount    Float?
+  unitPrice   Float
+  total       Float
+  sortOrder   Int    @default(0)
+
+  creditNote CreditNote @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
+
+  @@index([creditNoteId])
+}
+
+/** إشعار مدين (زيادة مبلغ فاتورة بيع) مرتبط بفاتورة أصلية. */
+model DebitNote {
+  id             String   @id @default(cuid())
+  debitNoteNumber String  @unique
+  invoiceId      String
+  userId         String
+  issueDate      DateTime @default(now())
+  currency       String   @default("USD")
+  taxRate        Float    @default(0)
+  subtotal       Float    @default(0)
+  taxAmount      Float    @default(0)
+  total          Float    @default(0)
+  reason         String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  invoice Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items   DebitNoteItem[]
+
+  @@index([invoiceId])
+  @@index([userId])
+  @@index([issueDate])
+  @@index([createdAt])
+}
+
+model DebitNoteItem {
+  id         String @id @default(cuid())
+  debitNoteId String
+  description String
+  hsCode      String @default("")
+  origin      String @default("")
+  quantity    Float
+  discount    Float?
+  unitPrice   Float
+  total       Float
+  sortOrder   Int    @default(0)
+
+  debitNote DebitNote @relation(fields: [debitNoteId], references: [id], onDelete: Cascade)
+
+  @@index([debitNoteId])
 }
 
 /** Planned split payments (e.g. by month); amounts need not sum to invoice total. */
@@ -328,6 +480,8 @@ model QuoteItem {
   hsCode      String?
   origin      String?
   quantity    Float
+  /** خصم البند (مبلغ) — إن تُرك فارغًا يبقى null ولا يظهر في PDF إلا إذا وُجد خصم بأي بند. */
+  discount    Float?
   unitPrice   Float
   total       Float
   sortOrder   Int    @default(0)
@@ -511,13 +665,29 @@ model CompanySettings {
   taxId              String   @default("")
   bankDetails        String   @default("")
   invoicePrefix      String   @default("INV")
+  /** Draft invoice prefix (does not consume official invoice numbering). */
+  draftInvoicePrefix String   @default("DINV")
+  /** Purchase invoice prefix (supplier invoices). */
+  purchasePrefix     String   @default("PUR")
+  /** إشعار دائن / إشعار مدين (مرتبط بفاتورة بيع). */
+  creditNotePrefix   String   @default("CN")
+  debitNotePrefix    String   @default("DN")
   quotePrefix        String   @default("QT")
   shipmentPrefix     String   @default("SHP")
   tripPrefix         String   @default("TRP")
   nextInvoiceNumber  Int      @default(1)
+  nextDraftInvoiceNumber Int  @default(1)
+  nextPurchaseNumber Int      @default(1)
+  nextCreditNoteNumber Int    @default(1)
+  nextDebitNoteNumber  Int    @default(1)
   nextQuoteNumber    Int      @default(1)
   /** Per-tag numbering for invoices, e.g. { "SA": 12, "BH": 3 }. Tag defaults to first 2 letters of currency code. */
   nextInvoiceNumberByTag Json @default("{}")
+  /** Per-tag numbering for draft invoices (does not affect official invoice numbering). */
+  nextDraftInvoiceNumberByTag Json @default("{}")
+  nextPurchaseNumberByTag Json @default("{}")
+  nextCreditNoteNumberByTag Json @default("{}")
+  nextDebitNoteNumberByTag  Json @default("{}")
   /** Per-tag numbering for quotations, e.g. { "SA": 12, "BH": 3 }. Tag defaults to first 2 letters of currency code. */
   nextQuoteNumberByTag   Json @default("{}")
   nextShipmentNumber Int      @default(1)

@@ -61,6 +61,13 @@ export async function GET(request: NextRequest, context: Params) {
       );
     }
 
+    if (!draft && invoice.amountPaid < invoice.total - 1e-4) {
+      return NextResponse.json(
+        { success: false, error: "Invoice must be fully paid before PDF download" },
+        { status: 403 },
+      );
+    }
+
     const settings = await prisma.companySettings.findFirst();
 
     const isSar = (invoice.currency ?? "").toUpperCase() === "SAR";

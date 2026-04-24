@@ -51,6 +51,19 @@ export async function resetAllDashboardData(confirmationPhrase: string) {
             nextQuoteNumber: 1,
             nextShipmentNumber: 1,
             nextTripNumber: 1,
+            // Per-currency maps must be cleared, otherwise numbering will continue from old values.
+            nextInvoiceNumberByTag: {},
+            nextQuoteNumberByTag: {},
+            nextPurchaseNumberByTag: {},
+            nextCreditNoteNumberByTag: {},
+            nextDebitNoteNumberByTag: {},
+            // Draft invoice numbering should also reset.
+            nextDraftInvoiceNumber: 1,
+            nextDraftInvoiceNumberByTag: {},
+            // Also reset credit/debit note counters for full clean slate.
+            nextCreditNoteNumber: 1,
+            nextDebitNoteNumber: 1,
+            nextPurchaseNumber: 1,
           },
         });
       }

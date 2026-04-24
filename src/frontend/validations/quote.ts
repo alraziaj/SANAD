@@ -6,6 +6,13 @@ export const quoteItemInputSchema = z.object({
   hsCode: z.string().default(""),
   origin: z.string().default(""),
   quantity: z.number().positive("الكمية يجب أن تكون أكبر من صفر"),
+  /** خصم البند (مبلغ) — اختياري */
+  discount: z
+    .number()
+    .min(0, "الخصم يجب أن يكون صفراً أو أكثر")
+    .optional()
+    .nullable()
+    .transform((v) => (v === undefined ? null : v)),
   unitPrice: z.number().min(0, "سعر الوحدة يجب أن يكون صفراً أو أكثر"),
   sortOrder: z.number().int().optional(),
 });

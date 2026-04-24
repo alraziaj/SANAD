@@ -6,6 +6,13 @@ export const invoiceItemSchema = z.object({
   hsCode: z.string().default(""),
   origin: z.string().default(""),
   quantity: z.number().positive("Quantity must be greater than 0"),
+  /** Line discount (amount) — optional */
+  discount: z
+    .number()
+    .min(0, "Discount must be 0 or more")
+    .optional()
+    .nullable()
+    .transform((v) => (v === undefined ? null : v)),
   unitPrice: z.number().min(0, "Unit price must be 0 or more"),
   total: z.number().min(0),
   sortOrder: z.number().int().default(0),
