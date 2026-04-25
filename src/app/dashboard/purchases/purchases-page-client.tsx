@@ -11,6 +11,10 @@ import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { createPurchase, updatePurchase, getPurchases, deletePurchase } from "@/backend/actions/purchase-actions";
 import { deletePurchaseAttachment, getPurchaseAttachments } from "@/backend/actions/purchase-attachment-actions";
+import {
+  PURCHASE_ATTACHMENT_MAX_BYTES,
+  PURCHASE_ATTACHMENT_MAX_PER_PURCHASE,
+} from "@/backend/purchase-attachments/config";
 
 type PurchaseWithRelations = Purchase & { items: Array<{ id: string }>; attachments: Array<{ id: string }> };
 
@@ -266,6 +270,26 @@ export function PurchasesPageClient({
       setAttachmentsBusy(false);
       if (attachmentFileInputRef.current) attachmentFileInputRef.current.value = "";
     }
+  }
+
+  async function uploadAttachmentFiles(files: FileList | null) {
+    if (!attachmentsPurchase || !files?.length) return;
+    // Reset the input early so selecting same files again triggers change.
+    if (attachmentFileInputRef.current) attachmentFileInputRef.current.value = "";
+
+    const remaining = Math.max(0, PURCHASE_ATTACHMENT_MAX_PER_PURCHASE - attachmentRows.length);
+    const picked = Array.from(files).slice(0, remaining);
+    if (picked.length === 0) return;
+
+    let anyOk = false;
+    for (const f of picked) {
+      // stop if modal was closed mid-loop
+      if (!attachmentsPurchase) break;
+      // eslint-disable-next-line no-await-in-loop
+      await uploadAttachment(f);
+      anyOk = true;
+    }
+    if (anyOk) toast.success("تم رفع المستندات المحددة.");
   }
 
   async function removeAttachment(attId: string) {
@@ -625,108 +649,134 @@ export function PurchasesPageClient({
       {attachmentsPurchase && portalTarget
         ? createPortal(
             <div
-              className="fixed inset-0"
-              style={{ zIndex: 2147483647 }}
+              className="fixed inset-0 z-[2147483646] flex items-center justify-center p-4"
+              style={{ zIndex: 2147483646 }}
               role="dialog"
               aria-modal="true"
               aria-labelledby="purchase-attachments-title"
               dir="rtl"
               lang="ar"
             >
-              <div
-                className="fixed inset-0 z-0"
-                style={{
-                  backgroundColor: "rgba(15, 23, 42, 0.58)",
-                  backdropFilter: "blur(12px) saturate(1.15)",
-                  WebkitBackdropFilter: "blur(12px) saturate(1.15)",
-                }}
-                aria-hidden
+              <button
+                type="button"
+                className="absolute inset-0 bg-black/45"
+                aria-label="إغلاق"
                 onClick={closeAttachmentsModal}
               />
-              <div className="fixed inset-0 z-10 overflow-y-auto overflow-x-hidden">
-                <div className="flex min-h-[100dvh] justify-center px-4 py-6 sm:items-center sm:px-8 sm:py-10">
-                  <div className="relative my-auto w-full max-w-lg rounded-2xl border border-gray-200 bg-white shadow-2xl ring-1 ring-white/60">
-                    <div className="flex items-center justify-between border-b border-gray-200 px-6 py-5">
-                      <div>
-                        <h2 id="purchase-attachments-title" className="text-lg font-bold text-brand-dark">
-                          مستندات المشتريات
-                        </h2>
-                        <p className="mt-0.5 text-sm text-gray-600">{attachmentsPurchase.purchaseNumber}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={closeAttachmentsModal}
-                        className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
-                        aria-label="إغلاق"
-                      >
-                        <X className="h-5 w-5" />
-                      </button>
-                    </div>
-                    <div className="space-y-3 px-6 py-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <input
-                          ref={attachmentFileInputRef}
-                          type="file"
-                          accept="application/pdf,image/jpeg,image/png,image/webp"
-                          disabled={attachmentsBusy}
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) void uploadAttachment(f);
-                          }}
-                        />
-                        {attachmentsPurchase && attachmentRows.length > 0 ? (
-                          <a
-                            href={`/api/purchases/${attachmentsPurchase.id}/attachments/download-all`}
-                            className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
-                          >
-                            تنزيل الكل
-                          </a>
-                        ) : null}
-                        {attachmentsLoading ? (
-                          <span className="text-sm text-gray-500">جاري التحميل…</span>
-                        ) : null}
-                      </div>
-                      <div className="divide-y divide-gray-100 rounded-xl border border-gray-200">
-                        {attachmentRows.length === 0 ? (
-                          <div className="px-4 py-6 text-center text-sm text-gray-500">لا توجد مستندات بعد.</div>
-                        ) : (
-                          attachmentRows.map((att) => (
-                            <div key={att.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                              <div className="min-w-0">
-                                <div className="truncate text-sm font-medium text-gray-900">{att.originalName}</div>
-                                <div className="mt-0.5 text-xs text-gray-500">{att.mimeType}</div>
-                              </div>
-                              <div className="flex shrink-0 items-center gap-2">
-                                <a
-                                  href={`/api/purchases/${attachmentsPurchase?.id ?? ""}/attachments/${att.id}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-xs font-medium text-brand-light hover:underline"
-                                >
-                                  عرض
-                                </a>
-                                <a
-                                  href={`/api/purchases/${attachmentsPurchase?.id ?? ""}/attachments/${att.id}?download=1`}
-                                  className="text-xs font-medium text-gray-600 hover:underline"
-                                  download
-                                >
-                                  تنزيل
-                                </a>
-                                <button
-                                  type="button"
-                                  disabled={attachmentsBusy}
-                                  onClick={() => void removeAttachment(att.id)}
-                                  className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
-                                >
-                                  حذف
-                                </button>
-                              </div>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    </div>
+              <div className="relative z-10 max-h-[min(90vh,40rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-gray-200 bg-white p-6 shadow-xl">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 id="purchase-attachments-title" className="text-lg font-semibold text-brand-dark">
+                      مستندات مرافقة
+                    </h3>
+                    <p className="mt-1 font-mono text-sm text-gray-600" dir="ltr" lang="en">
+                      {attachmentsPurchase.purchaseNumber}
+                    </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={closeAttachmentsModal}
+                    className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                    aria-label="إغلاق"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+                <p className="mt-4 text-xs leading-relaxed text-gray-600">
+                  صور أو PDF بسيطة مرافقة للمدفوعات. الحد:{" "}
+                  <strong>{Math.round(PURCHASE_ATTACHMENT_MAX_BYTES / (1024 * 1024))} ميجابايت</strong> لكل ملف،
+                  وإجمالي <strong>{PURCHASE_ATTACHMENT_MAX_PER_PURCHASE}</strong> ملفات كحد أقصى.
+                </p>
+                <input
+                  ref={attachmentFileInputRef}
+                  type="file"
+                  multiple
+                  accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  tabIndex={-1}
+                  onChange={(e) => void uploadAttachmentFiles(e.target.files)}
+                />
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => attachmentFileInputRef.current?.click()}
+                    disabled={
+                      attachmentsBusy ||
+                      attachmentsLoading ||
+                      attachmentRows.length >= PURCHASE_ATTACHMENT_MAX_PER_PURCHASE
+                    }
+                    className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-50"
+                  >
+                    {attachmentsBusy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                    ) : (
+                      <Paperclip className="h-4 w-4" aria-hidden />
+                    )}
+                    إضافة ملفات
+                  </button>
+                  <span className="self-center text-xs text-gray-500">
+                    {attachmentRows.length} / {PURCHASE_ATTACHMENT_MAX_PER_PURCHASE}
+                  </span>
+                  {attachmentsPurchase && attachmentRows.length > 0 ? (
+                    <a
+                      href={`/api/purchases/${attachmentsPurchase.id}/attachments/download-all`}
+                      className="inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                    >
+                      تنزيل الكل
+                    </a>
+                  ) : null}
+                </div>
+                <div className="mt-5">
+                  {attachmentsLoading ? (
+                    <div className="flex justify-center py-10">
+                      <Loader2 className="h-8 w-8 animate-spin text-brand-light" aria-hidden />
+                    </div>
+                  ) : attachmentRows.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-8 text-center text-sm text-gray-600">
+                      لا توجد مرفقات بعد.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200">
+                      {attachmentRows.map((att) => (
+                        <li key={att.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm">
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-medium text-gray-900" title={att.originalName}>
+                              {att.originalName}
+                            </p>
+                            <p className="text-[11px] text-gray-500">
+                              {formatDate(typeof att.createdAt === "string" ? new Date(att.createdAt) : att.createdAt)}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <a
+                              href={`/api/purchases/${attachmentsPurchase.id}/attachments/${att.id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs font-medium text-brand-light hover:underline"
+                            >
+                              عرض
+                            </a>
+                            <a
+                              href={`/api/purchases/${attachmentsPurchase.id}/attachments/${att.id}?download=1`}
+                              className="text-xs font-medium text-gray-600 hover:underline"
+                              download
+                            >
+                              تنزيل
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => void removeAttachment(att.id)}
+                              disabled={attachmentsBusy}
+                              className="rounded p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                              title="حذف"
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden />
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </div>
             </div>,

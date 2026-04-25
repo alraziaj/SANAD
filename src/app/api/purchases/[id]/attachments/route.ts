@@ -92,6 +92,28 @@ export async function POST(request: NextRequest, context: Params) {
     if (e instanceof Error && e.message === "Unauthorized") {
       return NextResponse.json({ error: "غير مصرّح." }, { status: 401 });
     }
+    const any = e as unknown as {
+      name?: string;
+      Code?: string;
+      code?: string;
+      $metadata?: { httpStatusCode?: number };
+      message?: string;
+    };
+    const accessDenied =
+      any?.name === "AccessDenied" ||
+      any?.Code === "AccessDenied" ||
+      any?.code === "AccessDenied" ||
+      any?.$metadata?.httpStatusCode === 403 ||
+      String(any?.message ?? "").includes("AccessDenied");
+    if (accessDenied) {
+      return NextResponse.json(
+        {
+          error:
+            "تعذر رفع الملف إلى S3 بسبب صلاحيات AWS (AccessDenied). تأكد أن المستخدم/الدور لديه إذن s3:PutObject على مسار purchase-attachments داخل الـBucket.",
+        },
+        { status: 403 },
+      );
+    }
     console.error("[purchase attachment upload]", e);
     return NextResponse.json({ error: "تعذر حفظ الملف." }, { status: 500 });
   }
