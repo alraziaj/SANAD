@@ -111,6 +111,15 @@ export function PurchasesPageClient({
     return computeInclusiveTax(totalAmount, rate);
   }, [totalAmount, taxRate]);
 
+  const supplierNameSuggestions = useMemo(() => {
+    const unique = new Set<string>();
+    for (const r of rows) {
+      const n = String(r.supplierName ?? "").trim();
+      if (n) unique.add(n);
+    }
+    return Array.from(unique).sort((a, b) => a.localeCompare(b, "ar"));
+  }, [rows]);
+
   async function refreshList() {
     const r = await getPurchases({ limit: 200 });
     if (r.success) setRows(r.data.data as PurchaseWithRelations[]);
@@ -307,6 +316,7 @@ export function PurchasesPageClient({
               <th className="px-4 py-3 text-start font-semibold text-gray-700">رقم</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">التاريخ</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">الجهة</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">النوع</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">الإجمالي</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">المرفقات</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">الإجراءات</th>
@@ -315,7 +325,7 @@ export function PurchasesPageClient({
           <tbody className="divide-y divide-gray-100">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-gray-500">
+                <td colSpan={7} className="px-4 py-10 text-center text-gray-500">
                   لا توجد مدفوعات بعد. اضغط «إضافة مدفوعات» للبدء.
                 </td>
               </tr>
@@ -325,6 +335,21 @@ export function PurchasesPageClient({
                   <td className="px-4 py-3 font-medium text-brand-dark">{p.purchaseNumber}</td>
                   <td className="px-4 py-3 whitespace-nowrap text-gray-600">{formatDate(p.issueDate)}</td>
                   <td className="px-4 py-3 text-gray-900">{p.supplierName}</td>
+                  <td className="px-4 py-3 text-gray-900">
+                    {
+                      PAYMENT_TYPE_AR[
+                        ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
+                          "CUSTOMS" ||
+                        ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
+                          "SALARIES" ||
+                        ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
+                          "OTHER"
+                          ? (((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ??
+                              "PURCHASE_INVOICE") as PaymentType)
+                          : "PURCHASE_INVOICE"
+                      ]
+                    }
+                  </td>
                   <td className="px-4 py-3 tabular-nums text-gray-900">{fmtMoney(p.total, p.currency)}</td>
                   <td className="px-4 py-3 text-gray-600">{p.attachments?.length ?? 0}</td>
                   <td className="px-4 py-3">
@@ -413,9 +438,15 @@ export function PurchasesPageClient({
                             <input
                               value={supplierName}
                               onChange={(e) => setSupplierName(e.target.value)}
+                              list="payments-supplier-suggestions"
                               className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                               placeholder="مثال: شركة..."
                             />
+                            <datalist id="payments-supplier-suggestions">
+                              {supplierNameSuggestions.map((n) => (
+                                <option key={n} value={n} />
+                              ))}
+                            </datalist>
                           </div>
                           <div>
                             <label className="mb-1 block text-sm font-medium text-gray-700">التاريخ</label>
