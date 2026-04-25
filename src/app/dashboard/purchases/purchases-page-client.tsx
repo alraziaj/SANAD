@@ -2,7 +2,7 @@
 
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Receipt, X, Paperclip, Loader2, Trash2, Pencil, TrendingDown, TrendingUp } from "lucide-react";
+import { Plus, Receipt, X, Paperclip, Loader2, Trash2, Pencil, TrendingDown, TrendingUp, FolderDown } from "lucide-react";
 import { toast } from "sonner";
 import type { Purchase } from "@/generated/prisma/browser";
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES } from "@/frontend/constants/quote-currencies";
@@ -42,6 +42,17 @@ function computeInclusiveTax(totalAmount: number, taxRate: number) {
 
 function fmtMoney(n: number, cur: string) {
   return `${formatDecimal(n, 2)} ${cur}`;
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 export function PurchasesPageClient({
@@ -87,11 +98,17 @@ export function PurchasesPageClient({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const attachmentFileInputRef = useRef<HTMLInputElement>(null);
 
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportSupplier, setExportSupplier] = useState<string>("ALL");
+  const [exportFrom, setExportFrom] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [exportTo, setExportTo] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [exportBusy, setExportBusy] = useState(false);
+
   useEffect(() => {
     setPortalTarget(document.getElementById("dashboard-modal-root") ?? document.body);
   }, []);
 
-  const anyModalOpen = modalOpen || attachmentsPurchase !== null;
+  const anyModalOpen = modalOpen || attachmentsPurchase !== null || exportOpen;
   useEffect(() => {
     setFullscreenModalOpen(anyModalOpen);
     if (anyModalOpen) document.documentElement.style.overflow = "hidden";
@@ -123,6 +140,52 @@ export function PurchasesPageClient({
     }
     return Array.from(unique).sort((a, b) => a.localeCompare(b, "ar"));
   }, [rows]);
+
+  const exportSupplierOptions = useMemo(() => ["ALL", ...supplierNameSuggestions], [supplierNameSuggestions]);
+
+  async function downloadPaymentsAttachmentsZip() {
+    if (!exportFrom || !exportTo) {
+      toast.error("اختر الفترة (من / إلى).");
+      return;
+    }
+    if (new Date(exportFrom) > new Date(exportTo)) {
+      toast.error("تاريخ (إلى) يجب أن يكون بعد (من).");
+      return;
+    }
+    setExportBusy(true);
+    try {
+      const qs = new URLSearchParams({
+        from: exportFrom,
+        to: exportTo,
+        supplier: exportSupplier || "ALL",
+      });
+      const res = await fetch(`/api/purchases/attachments/download-all?${qs.toString()}`, { credentials: "include" });
+      if (!res.ok) {
+        const rawText = await res.text().catch(() => "");
+        let msg: string | undefined;
+        try {
+          const j = JSON.parse(rawText) as { error?: string };
+          msg = j?.error;
+        } catch {
+          msg = undefined;
+        }
+        toast.error(msg ?? `تعذر تنزيل المستندات. (HTTP ${res.status})`);
+        return;
+      }
+      const blob = await res.blob();
+      const filename =
+        exportSupplier && exportSupplier !== "ALL"
+          ? `مستندات المدفوعات - ${exportSupplier}.zip`
+          : "مستندات المدفوعات.zip";
+      downloadBlob(blob, filename);
+      toast.success("تم تنزيل المستندات");
+      setExportOpen(false);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "تعذر تنزيل المستندات.");
+    } finally {
+      setExportBusy(false);
+    }
+  }
 
   async function refreshList() {
     const r = await getPurchases({ limit: 200 });
@@ -317,19 +380,32 @@ export function PurchasesPageClient({
             <h1 className="text-2xl font-bold text-brand-dark">المدفوعات</h1>
             <p className="mt-1 text-sm text-gray-600">المشتريات، الجمارك، الرواتب، وغيرها.</p>
           </div>
-          <button
-            type="button"
-            onClick={openAdd}
-            className="group relative inline-flex items-center gap-3 overflow-hidden rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
-          >
-            <span className="relative inline-flex size-9 items-center justify-center rounded-xl bg-brand-light text-white shadow-sm" aria-hidden>
-              <Receipt className="h-5 w-5" strokeWidth={2.25} />
-            </span>
-            <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
-              <Plus className="h-4 w-4 text-brand-light" strokeWidth={2.75} aria-hidden />
-              إضافة مدفوعات
-            </span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setExportOpen(true)}
+              className="inline-flex items-center gap-2 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
+            >
+              <FolderDown className="h-5 w-5 text-brand-light" aria-hidden />
+              مستندات المدفوعات
+            </button>
+            <button
+              type="button"
+              onClick={openAdd}
+              className="group relative inline-flex items-center gap-3 overflow-hidden rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
+            >
+              <span
+                className="relative inline-flex size-9 items-center justify-center rounded-xl bg-brand-light text-white shadow-sm"
+                aria-hidden
+              >
+                <Receipt className="h-5 w-5" strokeWidth={2.25} />
+              </span>
+              <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
+                <Plus className="h-4 w-4 text-brand-light" strokeWidth={2.75} aria-hidden />
+                إضافة مدفوعات
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -639,6 +715,107 @@ export function PurchasesPageClient({
                       </div>
                     </form>
                   </div>
+                </div>
+              </div>
+            </div>,
+            portalTarget,
+          )
+        : null}
+
+      {exportOpen && portalTarget
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[2147483647] flex items-center justify-center p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="payments-docs-title"
+              dir="rtl"
+              lang="ar"
+            >
+              <button
+                type="button"
+                className="absolute inset-0 cursor-default bg-slate-900/55 backdrop-blur-[2px]"
+                aria-label="إغلاق"
+                onClick={() => setExportOpen(false)}
+              />
+              <div className="relative z-10 w-full max-w-lg rounded-2xl border border-gray-200 bg-white p-6 shadow-xl">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 id="payments-docs-title" className="text-lg font-bold text-brand-dark">
+                      مستندات المدفوعات
+                    </h2>
+                    <p className="mt-1 text-sm text-gray-600">
+                      اختر الجهة (كل الجهات أو جهة محددة) ثم الفترة لتنزيل ملف ZIP يحتوي على كل المستندات المرافقة.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setExportOpen(false)}
+                    className="shrink-0 rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                    aria-label="إغلاق"
+                    disabled={exportBusy}
+                  >
+                    <X className="size-5" />
+                  </button>
+                </div>
+
+                <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label className="mb-1.5 block text-sm font-medium text-gray-800">الجهة</label>
+                    <select
+                      value={exportSupplier}
+                      onChange={(e) => setExportSupplier(e.target.value)}
+                      disabled={exportBusy}
+                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+                    >
+                      <option value="ALL">كل الجهات</option>
+                      {supplierNameSuggestions.map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-gray-800">من</label>
+                    <input
+                      type="date"
+                      value={exportFrom}
+                      onChange={(e) => setExportFrom(e.target.value)}
+                      disabled={exportBusy}
+                      className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-gray-800">إلى</label>
+                    <input
+                      type="date"
+                      value={exportTo}
+                      onChange={(e) => setExportTo(e.target.value)}
+                      disabled={exportBusy}
+                      className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-gray-200 pt-4">
+                  <button
+                    type="button"
+                    disabled={exportBusy}
+                    onClick={() => setExportOpen(false)}
+                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exportBusy}
+                    onClick={() => void downloadPaymentsAttachmentsZip()}
+                    className="inline-flex items-center gap-2 rounded-lg bg-brand-light px-4 py-2 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-50"
+                  >
+                    {exportBusy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+                    {exportBusy ? "جاري التجهيز…" : "تنزيل ZIP"}
+                  </button>
                 </div>
               </div>
             </div>,
