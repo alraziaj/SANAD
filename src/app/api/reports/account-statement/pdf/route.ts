@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/backend/prisma";
 import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
 import { Document, renderToBuffer } from "@react-pdf/renderer";
-import { InvoicePdfTemplate } from "@/backend/pdf/invoice-template";
+import { InvoicePdfTemplate, type NoteQrEntry } from "@/backend/pdf/invoice-template";
 import { generateZatcaInvoiceQrDataUri } from "@/backend/pdf/zatca-qr";
+import { generateIbanQrDataUri } from "@/backend/pdf/iban-qr";
 import { PDFDocument } from "pdf-lib";
 import { InvoiceStatus } from "@/generated/prisma/enums";
 import React from "react";
+import QRCode from "qrcode";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -58,6 +60,8 @@ export async function GET(request: NextRequest) {
         convertedFromQuote: {
           select: { id: true, quoteNumber: true, items: { orderBy: { sortOrder: "asc" } } },
         },
+        creditNotes: { select: { id: true, creditNoteNumber: true } },
+        debitNotes: { select: { id: true, debitNoteNumber: true } },
       },
       orderBy: { issueDate: "asc" },
     });
@@ -67,20 +71,46 @@ export async function GET(request: NextRequest) {
     }
 
     const settings = await prisma.companySettings.findFirst();
+    const origin = request.nextUrl.origin;
+    const noteQrOpts = { errorCorrectionLevel: "M" as const, type: "image/png" as const, width: 120, margin: 1 };
 
     const pdfBuffers: Uint8Array[] = [];
     for (const invoice of invoices) {
       const isPaid = invoice.status === InvoiceStatus.PAID;
       const draft = !isPaid;
-      const isSar = (invoice.currency ?? "").toUpperCase() === "SAR";
+      const currency = (invoice.currency ?? "").toUpperCase();
+      const isSar = currency === "SAR";
+      const isBhd = currency === "BHD";
       const zatcaQrDataUri = !draft && isSar ? await generateZatcaInvoiceQrDataUri(invoice) : null;
+      const ibanForQr = isSar
+        ? "SA1910000005200000544410"
+        : isBhd
+          ? "BH70BIB00100001297615"
+          : "";
+      const ibanQrDataUri = ibanForQr ? await generateIbanQrDataUri(ibanForQr) : null;
+
+      const noteQrs: NoteQrEntry[] = [];
+      if (!draft) {
+        for (const cn of invoice.creditNotes ?? []) {
+          const url = `${origin}/api/public/notes/credit/${cn.id}/pdf`;
+          const qrDataUri = await QRCode.toDataURL(url, noteQrOpts).catch(() => null);
+          if (qrDataUri) noteQrs.push({ label: "إشعار دائن | Credit Note", number: cn.creditNoteNumber, qrDataUri });
+        }
+        for (const dn of invoice.debitNotes ?? []) {
+          const url = `${origin}/api/public/notes/debit/${dn.id}/pdf`;
+          const qrDataUri = await QRCode.toDataURL(url, noteQrOpts).catch(() => null);
+          if (qrDataUri) noteQrs.push({ label: "إشعار مدين | Debit Note", number: dn.debitNoteNumber, qrDataUri });
+        }
+      }
 
       const buf = await renderToBuffer(
         React.createElement(InvoicePdfTemplate, {
           invoice,
           settings,
           zatcaQrDataUri,
+          ibanQrDataUri,
           draft,
+          noteQrs: noteQrs.length > 0 ? noteQrs : undefined,
         }) as React.ReactElement<React.ComponentProps<typeof Document>>,
       );
       pdfBuffers.push(new Uint8Array(buf));

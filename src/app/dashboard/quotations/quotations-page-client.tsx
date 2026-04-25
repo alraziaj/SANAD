@@ -1130,7 +1130,7 @@ export function QuotationsPageClient({
                 onChange={(e) => setFilterValue(e.target.value)}
                 placeholder="ابحث برقم العرض أو اسم العميل أو الملاحظات…"
                 autoFocus
-                className="h-9 w-full rounded-xl border border-brand-light bg-white pe-9 ps-3 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+                className="h-9 w-full rounded-xl border border-brand-light bg-white pe-9 ps-9 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-light/25"
               />
               {filterValue && (
                 <button
