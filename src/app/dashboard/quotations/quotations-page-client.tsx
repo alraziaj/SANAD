@@ -225,8 +225,9 @@ export function QuotationsPageClient({
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [quotes, setQuotes] = useState(initialQuotes);
-  const [filterMode, setFilterMode] = useState<"" | "currency" | "search" | "customer">("");
-  const [filterValue, setFilterValue] = useState("");
+  const [filterCurrency, setFilterCurrency] = useState("");
+  const [filterClientId, setFilterClientId] = useState("");
+  const [filterSearch, setFilterSearch] = useState("");
   const [clients, setClients] = useState(() => [...initialClients]);
   const [modalOpen, setModalOpen] = useState(false);
   // ── Account statement ────────────────────────────────────────
@@ -334,14 +335,17 @@ export function QuotationsPageClient({
 
   const filteredQuotes = useMemo(() => {
     let result = employeeQuotes;
-    if (filterMode === "currency" && filterValue) {
+    if (filterCurrency) {
+      const cur = filterCurrency.trim().toUpperCase();
       result = result.filter(
-        (q) => String(q.currency ?? "").trim().toUpperCase() === filterValue.trim().toUpperCase(),
+        (q) => String(q.currency ?? "").trim().toUpperCase() === cur,
       );
-    } else if (filterMode === "customer" && filterValue) {
-      result = result.filter((q) => q.client.id === filterValue);
-    } else if (filterMode === "search" && filterValue.trim()) {
-      const sq = normalizeArabic(filterValue.trim());
+    }
+    if (filterClientId) {
+      result = result.filter((q) => q.client.id === filterClientId);
+    }
+    if (filterSearch.trim()) {
+      const sq = normalizeArabic(filterSearch.trim());
       result = result.filter(
         (q) =>
           normalizeArabic(q.quoteNumber).includes(sq) ||
@@ -350,7 +354,7 @@ export function QuotationsPageClient({
       );
     }
     return result;
-  }, [filterMode, filterValue, employeeQuotes]);
+  }, [filterCurrency, filterClientId, filterSearch, employeeQuotes]);
 
   const bulkFilteredQuotes = useMemo(() => {
     if (!bulkClientId) return [];
@@ -1077,72 +1081,51 @@ export function QuotationsPageClient({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          {/* Filter-type selector */}
+          {/* العملة */}
           <select
-            value={filterMode}
-            onChange={(e) => {
-              setFilterMode(e.target.value as typeof filterMode);
-              setFilterValue("");
-            }}
+            value={filterCurrency}
+            onChange={(e) => setFilterCurrency(e.target.value)}
             className="h-9 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
           >
-            <option value="">— تصفية —</option>
-            <option value="currency">العملة</option>
-            <option value="customer">العملاء</option>
-            <option value="search">البحث</option>
+            <option value="">العملة: الكل</option>
+            {availableCurrencies.map((cur) => (
+              <option key={cur} value={cur}>{cur}</option>
+            ))}
           </select>
 
-          {/* Currency value */}
-          {filterMode === "currency" && (
-            <select
-              value={filterValue}
-              onChange={(e) => setFilterValue(e.target.value)}
-              className="h-9 rounded-xl border border-brand-light bg-white px-3 text-sm text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-            >
-              <option value="">الكل</option>
-              {availableCurrencies.map((cur) => (
-                <option key={cur} value={cur}>{cur}</option>
-              ))}
-            </select>
-          )}
+          {/* العملاء */}
+          <select
+            value={filterClientId}
+            onChange={(e) => setFilterClientId(e.target.value)}
+            className="h-9 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+          >
+            <option value="">العملاء: الكل</option>
+            {allUniqueClients.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
 
-          {/* Customer value */}
-          {filterMode === "customer" && (
-            <select
-              value={filterValue}
-              onChange={(e) => setFilterValue(e.target.value)}
-              className="h-9 rounded-xl border border-brand-light bg-white px-3 text-sm text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-            >
-              <option value="">— كل العملاء —</option>
-              {allUniqueClients.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-          )}
-
-          {/* Search value */}
-          {filterMode === "search" && (
-            <div className="relative flex-1 min-w-[180px]">
-              <Search className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-              <input
-                type="text"
-                value={filterValue}
-                onChange={(e) => setFilterValue(e.target.value)}
-                placeholder="ابحث برقم العرض أو اسم العميل أو الملاحظات…"
-                autoFocus
-                className="h-9 w-full rounded-xl border border-brand-light bg-white pe-9 ps-9 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-              />
-              {filterValue && (
-                <button
-                  type="button"
-                  onClick={() => setFilterValue("")}
-                  className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-          )}
+          {/* البحث */}
+          <div className="relative flex-1 min-w-[180px]">
+            <Search className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <input
+              type="text"
+              value={filterSearch}
+              onChange={(e) => setFilterSearch(e.target.value)}
+              placeholder="ابحث برقم العرض أو اسم العميل أو الملاحظات…"
+              className="h-9 w-full rounded-xl border border-gray-300 bg-white pe-9 ps-9 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+            />
+            {filterSearch && (
+              <button
+                type="button"
+                onClick={() => setFilterSearch("")}
+                className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                aria-label="مسح"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
