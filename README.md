@@ -51,7 +51,7 @@ npm run dev
 ### Environment Variables
 
 Create a `.env` file:
-
+##
 ```
 DATABASE_URL=postgresql://user:password@localhost:5432/business_app
 # At least 32 characters (openssl rand -base64 32). Vercel: set BETTER_AUTH_SECRET on the project.
