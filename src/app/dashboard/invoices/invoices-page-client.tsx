@@ -1491,7 +1491,18 @@ export function InvoicesPageClient({
           <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setFiltersVisible((v) => !v)}
+            onClick={() => {
+              setFiltersVisible((v) => {
+                if (v) {
+                  setFilterCurrency("");
+                  setFilterClientId("");
+                  setFilterDocType("");
+                  setFilterSearch("");
+                  setListScope("all");
+                }
+                return !v;
+              });
+            }}
             className="inline-flex items-center justify-center rounded-2xl border border-gray-300 bg-white p-3 text-gray-600 shadow-sm hover:bg-gray-50 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
             aria-expanded={filtersVisible}
             aria-label={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
