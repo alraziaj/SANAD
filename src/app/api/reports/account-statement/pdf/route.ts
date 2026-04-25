@@ -76,26 +76,51 @@ export async function GET(request: NextRequest) {
         ? { status: InvoiceStatus.PAID }
         : { status: { not: InvoiceStatus.CANCELLED } };
 
-    const [invoices, pickedClient] = await Promise.all([
-      prisma.invoice.findMany({
-        where: {
-          userId: ownerId,
-          issueDate: { gte: start, lte: end },
-          ...(clientId ? { clientId } : {}),
-          ...statusWhere,
+    const invoices = await prisma.invoice.findMany({
+      where: {
+        userId: ownerId,
+        issueDate: { gte: start, lte: end },
+        ...(clientId ? { clientId } : {}),
+        ...statusWhere,
+      },
+      select: {
+        issueDate: true,
+        invoiceNumber: true,
+        currency: true,
+        total: true,
+        amountPaid: true,
+        client: {
+          select: {
+            name: true,
+            company: true,
+            address: true,
+            city: true,
+            country: true,
+            email: true,
+            phone: true,
+            taxId: true,
+          },
         },
-        select: {
-          issueDate: true,
-          invoiceNumber: true,
-          currency: true,
-          total: true,
-          amountPaid: true,
-        },
-        orderBy: { issueDate: "asc" },
-      }),
-      clientId
-        ? prisma.client.findFirst({
-            where: { id: clientId, userId: ownerId },
+      },
+      orderBy: { issueDate: "asc" },
+    });
+
+    // Client model is not directly scoped by userId — read it via the invoice relation
+    // (already gated by `userId: ownerId` above), or fall back via a `clientId`-only lookup
+    // when the period has no invoices, but only after verifying the user owns at least one
+    // invoice for that client.
+    let pickedClient: AccountStatementClient | null = null;
+    if (clientId) {
+      if (invoices.length > 0 && invoices[0].client) {
+        pickedClient = invoices[0].client;
+      } else {
+        const ownsClient = await prisma.invoice.findFirst({
+          where: { userId: ownerId, clientId },
+          select: { id: true },
+        });
+        if (ownsClient) {
+          const c = await prisma.client.findUnique({
+            where: { id: clientId },
             select: {
               name: true,
               company: true,
@@ -106,9 +131,11 @@ export async function GET(request: NextRequest) {
               phone: true,
               taxId: true,
             },
-          })
-        : Promise.resolve(null),
-    ]);
+          });
+          pickedClient = c;
+        }
+      }
+    }
 
     const rows: AccountStatementRow[] = invoices.map((inv) => {
       const total = safeMoney(inv.total);
@@ -138,31 +165,18 @@ export async function GET(request: NextRequest) {
       a.currency.localeCompare(b.currency),
     );
 
-    const client: AccountStatementClient | null = pickedClient
-      ? {
-          name: pickedClient.name,
-          company: pickedClient.company,
-          address: pickedClient.address,
-          city: pickedClient.city,
-          country: pickedClient.country,
-          email: pickedClient.email,
-          phone: pickedClient.phone,
-          taxId: pickedClient.taxId,
-        }
-      : null;
-
     const buffer = await renderToBuffer(
       React.createElement(AccountStatementPdfTemplate, {
         fromIso: start.toISOString(),
         toIso: end.toISOString(),
-        client,
+        client: pickedClient,
         statusFilter,
         rows,
         totalsByCurrency,
       }),
     );
 
-    const safeName = (client?.name ?? "كشف-حساب").replace(/[^\w؀-ۿ\s-]/g, "").trim().slice(0, 40) || "كشف-حساب";
+    const safeName = (pickedClient?.name ?? "كشف-حساب").replace(/[^\w؀-ۿ\s-]/g, "").trim().slice(0, 40) || "كشف-حساب";
     const encodedFilename = encodeURIComponent(`${safeName}_كشف-حساب.pdf`);
 
     return new NextResponse(new Uint8Array(buffer), {
