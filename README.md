@@ -63,6 +63,8 @@ If `BETTER_AUTH_SECRET` is missing in local development, a dev-only fallback is 
 
 ---
 
+
+##
 ## Project Structure
 
 ```
