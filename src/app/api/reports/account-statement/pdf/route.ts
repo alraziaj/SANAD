@@ -1,15 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/backend/prisma";
 import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
-import { renderToBuffer } from "@react-pdf/renderer";
+import { Document, renderToBuffer } from "@react-pdf/renderer";
 import {
   AccountStatementPdfTemplate,
   type AccountStatementRow,
   type AccountStatementCurrencyTotal,
   type AccountStatementClient,
 } from "@/backend/pdf/account-statement-template";
+import { InvoicePdfTemplate } from "@/backend/pdf/invoice-template";
 import { InvoiceStatus } from "@/generated/prisma/enums";
 import { generateIbanQrDataUri } from "@/backend/pdf/iban-qr";
+import { generateZatcaInvoiceQrDataUri } from "@/backend/pdf/zatca-qr";
+import { PDFDocument } from "pdf-lib";
+import QRCode from "qrcode";
 import React from "react";
 
 export const runtime = "nodejs";
@@ -77,6 +81,7 @@ export async function GET(request: NextRequest) {
         ? { status: InvoiceStatus.PAID }
         : { status: { not: InvoiceStatus.CANCELLED } };
 
+    // Fetch full invoice data — needed for both the statement summary and individual invoice PDFs
     const invoices = await prisma.invoice.findMany({
       where: {
         userId: ownerId,
@@ -84,32 +89,19 @@ export async function GET(request: NextRequest) {
         ...(clientId ? { clientId } : {}),
         ...statusWhere,
       },
-      select: {
-        issueDate: true,
-        invoiceNumber: true,
-        currency: true,
-        total: true,
-        amountPaid: true,
-        client: {
-          select: {
-            name: true,
-            company: true,
-            address: true,
-            city: true,
-            country: true,
-            email: true,
-            phone: true,
-            taxId: true,
-          },
+      include: {
+        client: true,
+        items: { orderBy: { sortOrder: "asc" } },
+        convertedFromQuote: {
+          select: { id: true, quoteNumber: true, items: { orderBy: { sortOrder: "asc" } } },
         },
+        creditNotes: { select: { id: true, creditNoteNumber: true } },
+        debitNotes:  { select: { id: true, debitNoteNumber: true } },
       },
       orderBy: { issueDate: "asc" },
     });
 
-    // Client model is not directly scoped by userId — read it via the invoice relation
-    // (already gated by `userId: ownerId` above), or fall back via a `clientId`-only lookup
-    // when the period has no invoices, but only after verifying the user owns at least one
-    // invoice for that client.
+    // Client info for the statement header
     let pickedClient: AccountStatementClient | null = null;
     if (clientId) {
       if (invoices.length > 0 && invoices[0].client) {
@@ -138,6 +130,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // Build account statement rows and per-currency totals
     const rows: AccountStatementRow[] = invoices.map((inv) => {
       const total = safeMoney(inv.total);
       const paid = safeMoney(inv.amountPaid);
@@ -166,9 +159,13 @@ export async function GET(request: NextRequest) {
       a.currency.localeCompare(b.currency),
     );
 
+    const settings = await prisma.companySettings.findFirst();
+
+    // Generate shared IBAN QR once — used in both the statement and each invoice
     const ibanQrDataUri = await generateIbanQrDataUri("SA1910000005200000544410");
 
-    const buffer = await renderToBuffer(
+    // ── 1. Render the account statement summary page ──────────────────────────
+    const statementBuffer = await renderToBuffer(
       React.createElement(AccountStatementPdfTemplate, {
         fromIso: start.toISOString(),
         toIso: end.toISOString(),
@@ -177,13 +174,67 @@ export async function GET(request: NextRequest) {
         rows,
         totalsByCurrency,
         ibanQrDataUri,
-      }),
+      }) as React.ReactElement<React.ComponentProps<typeof Document>>,
     );
+
+    // ── 2. Render each individual invoice PDF ────────────────────────────────
+    const origin = request.nextUrl.origin;
+    const noteQrOpts = { errorCorrectionLevel: "M" as const, type: "image/png" as const, width: 120, margin: 1 };
+
+    const invoicePdfBuffers: Uint8Array[] = [];
+    for (const invoice of invoices) {
+      const isPaid = invoice.status === InvoiceStatus.PAID;
+      const draft = !isPaid;
+      const isSar = (invoice.currency ?? "").toUpperCase() === "SAR";
+      const zatcaQrDataUri = !draft && isSar ? await generateZatcaInvoiceQrDataUri(invoice) : null;
+
+      // Generate credit/debit note QR codes — same logic as the individual invoice PDF route
+      const noteQrs: { label: string; number: string; qrDataUri: string }[] = [];
+      if (!draft) {
+        for (const cn of invoice.creditNotes ?? []) {
+          const url = `${origin}/api/public/notes/credit/${cn.id}/pdf`;
+          const qrDataUri = await QRCode.toDataURL(url, noteQrOpts).catch(() => null);
+          if (qrDataUri) noteQrs.push({ label: "إشعار دائن | Credit Note", number: cn.creditNoteNumber, qrDataUri });
+        }
+        for (const dn of invoice.debitNotes ?? []) {
+          const url = `${origin}/api/public/notes/debit/${dn.id}/pdf`;
+          const qrDataUri = await QRCode.toDataURL(url, noteQrOpts).catch(() => null);
+          if (qrDataUri) noteQrs.push({ label: "إشعار مدين | Debit Note", number: dn.debitNoteNumber, qrDataUri });
+        }
+      }
+
+      const buf = await renderToBuffer(
+        React.createElement(InvoicePdfTemplate, {
+          invoice,
+          settings,
+          zatcaQrDataUri,
+          ibanQrDataUri,
+          draft,
+          noteQrs: noteQrs.length > 0 ? noteQrs : undefined,
+        }) as React.ReactElement<React.ComponentProps<typeof Document>>,
+      );
+      invoicePdfBuffers.push(new Uint8Array(buf));
+    }
+
+    // ── 3. Merge: statement first, then invoices in date order ───────────────
+    const merged = await PDFDocument.create();
+
+    const statementDoc = await PDFDocument.load(new Uint8Array(statementBuffer));
+    const statementPages = await merged.copyPages(statementDoc, statementDoc.getPageIndices());
+    for (const page of statementPages) merged.addPage(page);
+
+    for (const buf of invoicePdfBuffers) {
+      const src = await PDFDocument.load(buf);
+      const pages = await merged.copyPages(src, src.getPageIndices());
+      for (const page of pages) merged.addPage(page);
+    }
+
+    const mergedBytes = await merged.save();
 
     const safeName = (pickedClient?.name ?? "كشف-حساب").replace(/[^\w؀-ۿ\s-]/g, "").trim().slice(0, 40) || "كشف-حساب";
     const encodedFilename = encodeURIComponent(`${safeName}_كشف-حساب.pdf`);
 
-    return new NextResponse(new Uint8Array(buffer), {
+    return new NextResponse(Buffer.from(mergedBytes), {
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="account-statement.pdf"; filename*=UTF-8''${encodedFilename}`,
