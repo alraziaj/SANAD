@@ -265,6 +265,7 @@ export function InvoicesPageClient({
   const [listScope, setListScope] = useState<ListScope>(initialListScope);
   const [filterCurrency, setFilterCurrency] = useState("");
   const [filterClientId, setFilterClientId] = useState("");
+  const [filterDocType, setFilterDocType] = useState<"" | "STANDARD" | "STORAGE" | "SHIPPING">("");
   const [filterSearch, setFilterSearch] = useState("");
   const [filtersVisible, setFiltersVisible] = useState(true);
   const [clients, setClients] = useState(() => [...initialClients]);
@@ -550,6 +551,12 @@ export function InvoicesPageClient({
     if (filterClientId) {
       result = result.filter((inv) => inv.client.id === filterClientId);
     }
+    if (filterDocType) {
+      result = result.filter((inv) => {
+        const dt = ((inv as unknown as { docType?: string }).docType ?? "STANDARD").toUpperCase();
+        return dt === filterDocType;
+      });
+    }
     if (filterSearch.trim()) {
       const q = normalizeArabic(filterSearch.trim());
       result = result.filter(
@@ -560,7 +567,7 @@ export function InvoicesPageClient({
       );
     }
     return result;
-  }, [filterCurrency, filterClientId, filterSearch, employeeInvoices]);
+  }, [filterCurrency, filterClientId, filterDocType, filterSearch, employeeInvoices]);
 
   const bulkFilteredInvoices = useMemo(() => {
     if (!bulkClientId) return [];
@@ -1571,6 +1578,18 @@ export function InvoicesPageClient({
             {allUniqueClients.map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
+          </select>
+
+          {/* نوع المستند */}
+          <select
+            value={filterDocType}
+            onChange={(e) => setFilterDocType(e.target.value as typeof filterDocType)}
+            className="h-9 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+          >
+            <option value="">المستند: الكل</option>
+            <option value="STANDARD">عادية</option>
+            <option value="SHIPPING">شحن</option>
+            <option value="STORAGE">تخزين</option>
           </select>
 
           {/* البحث */}
