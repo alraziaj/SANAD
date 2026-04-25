@@ -2,8 +2,7 @@
 
 import { prisma } from "@/backend/prisma";
 import { getOwnerUserId } from "@/backend/auth-utils";
-import { unlink } from "fs/promises";
-import { fsPathForStorageKey } from "@/backend/invoice-attachments/paths";
+import { deleteInvoiceAttachmentFile } from "@/backend/invoice-attachments/storage";
 
 export async function getInvoiceAttachments(invoiceId: string) {
   const ownerId = await getOwnerUserId();
@@ -47,11 +46,7 @@ export async function deleteInvoiceAttachment(invoiceId: string, attachmentId: s
 
   await prisma.invoiceAttachment.delete({ where: { id: attachmentId } });
 
-  try {
-    await unlink(fsPathForStorageKey(row.storageKey));
-  } catch {
-    /* ملف مفقود من القرص — تجاهل */
-  }
+  await deleteInvoiceAttachmentFile(row.storageKey);
 
   return { success: true as const };
 }

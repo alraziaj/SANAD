@@ -48,7 +48,7 @@ const NAV: readonly NavItem[] = [
   { href: "/dashboard/orders", label: "الطلبات", icon: ClipboardList, gate: "orders" },
   { href: "/dashboard/quotations", label: "عروض الأسعار", icon: FileSpreadsheet, gate: "quotations" },
   { href: "/dashboard/invoices", label: "الفواتير", icon: FileText, gate: "invoices" },
-  { href: "/dashboard/purchases", label: "المشتريات", icon: FileText, gate: "purchases" },
+  { href: "/dashboard/purchases", label: "المدفوعات", icon: FileText, gate: "purchases" },
   { href: "/dashboard/notes", label: "إشعار دائن/مدين", icon: ArrowLeftRight, gate: "notes" },
   { href: "/dashboard/shipments", label: "الشحنات", icon: Truck, gate: "shipments" },
   { href: "/dashboard/stores", label: "المستودعات", icon: Warehouse, gate: "stores" },

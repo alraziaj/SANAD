@@ -11,8 +11,9 @@ import {
   BilingualKvRow,
   BilingualRoutePoint,
 } from "./pdf-bilingual";
-import { sanitizeForPdfText } from "./pdf-text-sanitize";
+import { sanitizeForPdfTextSafe as sanitizeForPdfText } from "./pdf-text-sanitize";
 import { PdfMoney } from "./pdf-money";
+import { formatIbanGroups } from "./iban-qr";
 
 type QuoteWithRelations = Quote & {
   client: Client;
@@ -27,9 +28,11 @@ type Props = {
   /** طلب شراء: يعكس الأدوار — المشتري = العميل، المورد = شركتنا */
   variant?: QuotePdfVariant;
   draft?: boolean;
+  /** QR للآيبان لتسهيل النسخ (بديل عملي داخل PDF) */
+  ibanQrDataUri?: string | null;
 };
 
-export function QuotePdfTemplate({ quote, settings, variant = "quote", draft = false }: Props) {
+export function QuotePdfTemplate({ quote, settings, variant = "quote", draft = false, ibanQrDataUri = null }: Props) {
   const isPurchaseOrder = variant === "purchaseOrder";
   const currencyUpper = (quote.currency ?? "").toUpperCase();
   const isSaudi = currencyUpper === "SAR";
@@ -88,8 +91,19 @@ export function QuotePdfTemplate({ quote, settings, variant = "quote", draft = f
         <Text style={sharedStyles.notesText}>IBAN</Text>
         <Text style={sharedStyles.notesText}> | </Text>
         <Text style={sharedStyles.notesText}>رقم الآيبان:</Text>
-        <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> SA1910000005200000544410</Text>
+        <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> {formatIbanGroups("SA1910000005200000544410")}</Text>
       </View>
+      {ibanQrDataUri ? (
+        <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 2 }}>
+          {/* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf/renderer Image has no alt */}
+          <Image src={ibanQrDataUri} style={{ width: 52, height: 52 }} />
+          <View style={{ width: 6 }} />
+          <View style={{ justifyContent: "center" }}>
+            <Text style={[sharedStyles.notesText, { fontSize: 7 }]}>Scan to copy IBAN</Text>
+            <Text style={[sharedStyles.notesText, { fontSize: 7 }]}>امسح لنسخ الآيبان</Text>
+          </View>
+        </View>
+      ) : null}
       <View style={{ flexDirection: "row", flexWrap: "nowrap" }}>
         <Text style={sharedStyles.notesText}>مؤسسة التميز لاين</Text>
       </View>
@@ -102,17 +116,35 @@ export function QuotePdfTemplate({ quote, settings, variant = "quote", draft = f
         <Text style={sharedStyles.notesText}> | </Text>
         <Text style={[sharedStyles.notesText, { fontSize: 8 }]}>Bahrain Islamic Bank</Text>
       </View>
-      <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
-        <Text style={sharedStyles.notesText}>Account name</Text>
-        <Text style={sharedStyles.notesText}> | </Text>
-        <Text style={sharedStyles.notesText}>اسم الحساب:</Text>
-        <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> Excellence for General Rrade and logisti</Text>
+      <View style={{ flexDirection: "column", marginBottom: 3 }}>
+        <View style={{ flexDirection: "row", flexWrap: "nowrap" }}>
+          <Text style={sharedStyles.notesText}>Account name</Text>
+          <Text style={sharedStyles.notesText}> | </Text>
+          <Text style={sharedStyles.notesText}>اسم الحساب:</Text>
+        </View>
+        <Text style={[sharedStyles.notesText, { fontSize: 8, marginTop: 1 }]}>
+          {" "}
+          {sanitizeForPdfText("EXCELLENCE FOR GENRAL TRADE AND LOGISTICS SERVICE")}
+        </Text>
       </View>
-      <View style={{ flexDirection: "row", flexWrap: "nowrap" }}>
-        <Text style={sharedStyles.notesText}>IBAN</Text>
-        <Text style={sharedStyles.notesText}> | </Text>
-        <Text style={sharedStyles.notesText}>رقم الآيبان:</Text>
-        <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> BH70BIB00100001297615</Text>
+      <View style={{ flexDirection: "column" }}>
+        <View style={{ flexDirection: "row", flexWrap: "nowrap" }}>
+          <Text style={sharedStyles.notesText}>IBAN</Text>
+          <Text style={sharedStyles.notesText}> | </Text>
+          <Text style={sharedStyles.notesText}>رقم الآيبان:</Text>
+          <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> {formatIbanGroups("BH70BIB00100001297615")}</Text>
+        </View>
+        {ibanQrDataUri ? (
+          <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 2 }}>
+            {/* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf/renderer Image has no alt */}
+            <Image src={ibanQrDataUri} style={{ width: 52, height: 52 }} />
+            <View style={{ width: 6 }} />
+            <View style={{ justifyContent: "center" }}>
+              <Text style={[sharedStyles.notesText, { fontSize: 7 }]}>Scan to copy IBAN</Text>
+              <Text style={[sharedStyles.notesText, { fontSize: 7 }]}>امسح لنسخ الآيبان</Text>
+            </View>
+          </View>
+        ) : null}
       </View>
     </View>
   ) : settings?.bankDetails ? (

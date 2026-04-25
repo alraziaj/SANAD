@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readFile } from "fs/promises";
 import { prisma } from "@/backend/prisma";
 import { getOwnerUserId } from "@/backend/auth-utils";
-import { fsPathForStorageKey } from "@/backend/invoice-attachments/paths";
+import { presignInvoiceAttachmentUrl, readInvoiceAttachment } from "@/backend/invoice-attachments/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,11 +27,20 @@ export async function GET(request: NextRequest, context: Params) {
       return NextResponse.json({ error: "غير موجود." }, { status: 404 });
     }
 
-    const fullPath = fsPathForStorageKey(row.storageKey);
-    const data = await readFile(fullPath);
-
     const download = request.nextUrl.searchParams.get("download") === "1";
     const encoded = encodeURIComponent(row.originalName.replace(/"/g, "_"));
+
+    const presigned = await presignInvoiceAttachmentUrl({
+      storageKey: row.storageKey,
+      originalName: row.originalName,
+      mimeType: row.mimeType,
+      download,
+    });
+    if (presigned) {
+      return NextResponse.redirect(presigned, { status: 302 });
+    }
+
+    const data = await readInvoiceAttachment(row.storageKey);
 
     return new NextResponse(new Uint8Array(data), {
       headers: {

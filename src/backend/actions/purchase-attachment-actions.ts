@@ -2,8 +2,7 @@
 
 import { prisma } from "@/backend/prisma";
 import { getOwnerUserId } from "@/backend/auth-utils";
-import { unlink } from "fs/promises";
-import { fsPathForStorageKey } from "@/backend/purchase-attachments/paths";
+import { deletePurchaseAttachmentFile } from "@/backend/purchase-attachments/storage";
 
 export async function getPurchaseAttachments(purchaseId: string) {
   const ownerId = await getOwnerUserId();
@@ -43,11 +42,7 @@ export async function deletePurchaseAttachment(purchaseId: string, attachmentId:
 
   await prisma.purchaseAttachment.delete({ where: { id: attachmentId } });
 
-  try {
-    await unlink(fsPathForStorageKey(row.storageKey));
-  } catch {
-    /* ignore */
-  }
+  await deletePurchaseAttachmentFile(row.storageKey);
 
   return { success: true as const };
 }

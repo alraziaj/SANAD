@@ -294,8 +294,14 @@ export async function createInvoice(data: unknown) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  const { items, taxRate: parsedTaxRate, notes: parsedNotes, storeId: incomingStoreId, ...invoiceRest } =
-    parsed.data;
+  const {
+    items,
+    taxRate: parsedTaxRate,
+    notes: parsedNotes,
+    storeId: incomingStoreId,
+    discountVat,
+    ...invoiceRest
+  } = parsed.data;
 
   const storeRes = await resolveInvoiceStoreId(ownerId, incomingStoreId);
   if (!storeRes.ok) {
@@ -329,7 +335,16 @@ export async function createInvoice(data: unknown) {
     toCity: (invoiceRest.toCity ?? "").trim(),
   };
 
-  const subtotal = items.reduce((sum, item) => {
+  const rate = Number.isFinite(parsedTaxRate) && parsedTaxRate >= 0 ? parsedTaxRate : 0;
+  const beforeDiscount = items.reduce(
+    (s, it) => s + (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0),
+    0,
+  );
+  const itemDiscountTotal = items.reduce((s, it) => s + (Number(it.discount ?? 0) || 0), 0);
+  const desiredTotal = Math.max(0, beforeDiscount - itemDiscountTotal);
+
+  let itemsForWrite = items;
+  let subtotal = items.reduce((sum, item) => {
     const discount = Number(item.discount ?? 0) || 0;
     return sum + Math.max(0, item.quantity * item.unitPrice - discount);
   }, 0);
@@ -337,8 +352,40 @@ export async function createInvoice(data: unknown) {
   const taxRateToUse = parsedTaxRate;
   const notesToUse = parsedNotes ?? null;
   // ZATCA note is rendered in the PDF (inline under totals) for SAR international route.
-  const taxAmount = subtotal * (taxRateToUse / 100);
-  const total = subtotal + taxAmount;
+  let taxAmount = subtotal * (rate / 100);
+  let total = subtotal + taxAmount;
+
+  if (discountVat && rate > 0) {
+    const subtotalNew = desiredTotal / (1 + rate / 100);
+    const taxNew = desiredTotal - subtotalNew;
+    const discountTarget = beforeDiscount - subtotalNew;
+    const extraDiscountNeeded = Math.max(0, discountTarget - itemDiscountTotal);
+
+    const baseRemaining = items.reduce((s, it) => {
+      const base = (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0);
+      const d0 = Number(it.discount ?? 0) || 0;
+      return s + Math.max(0, base - d0);
+    }, 0);
+
+    itemsForWrite = items.map((it) => {
+      const base = (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0);
+      const d0 = Number(it.discount ?? 0) || 0;
+      const rem = Math.max(0, base - d0);
+      const share = baseRemaining > 0 ? rem / baseRemaining : 0;
+      const add = extraDiscountNeeded * share;
+      const d1 = Math.min(base, d0 + add);
+      return { ...it, discount: d1 };
+    });
+
+    subtotal = itemsForWrite.reduce((sum, it) => {
+      const base = (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0);
+      const d = Number(it.discount ?? 0) || 0;
+      return sum + Math.max(0, base - d);
+    }, 0);
+
+    taxAmount = taxNew;
+    total = desiredTotal;
+  }
   const totalItemQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const totalWeight = isSar || invoiceRest.isInternational ? Math.max(0, invoiceRest.totalWeight ?? 0) : 0;
 
@@ -365,8 +412,9 @@ export async function createInvoice(data: unknown) {
       subtotal,
       taxAmount,
       total,
+      discountVat,
       items: {
-        create: items.map((item, index) => ({
+        create: itemsForWrite.map((item, index) => ({
           description: item.description,
           hsCode: (item.hsCode ?? "").trim(),
           origin: (item.origin ?? "").trim(),
@@ -412,6 +460,7 @@ export async function updateInvoice(id: string, data: unknown) {
     notes: parsedNotes,
     issueDate: _omitIssue,
     storeId: incomingStoreId,
+    discountVat,
     ...invoiceRest
   } = parsed.data;
 
@@ -446,7 +495,16 @@ export async function updateInvoice(id: string, data: unknown) {
     toCity: (invoiceRest.toCity ?? "").trim(),
   };
 
-  const subtotal = items.reduce((sum, item) => {
+  const rate = Number.isFinite(parsedTaxRate) && parsedTaxRate >= 0 ? parsedTaxRate : 0;
+  const beforeDiscount = items.reduce(
+    (s, it) => s + (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0),
+    0,
+  );
+  const itemDiscountTotal = items.reduce((s, it) => s + (Number(it.discount ?? 0) || 0), 0);
+  const desiredTotal = Math.max(0, beforeDiscount - itemDiscountTotal);
+
+  let itemsForWrite = items;
+  let subtotal = items.reduce((sum, item) => {
     const discount = Number(item.discount ?? 0) || 0;
     return sum + Math.max(0, item.quantity * item.unitPrice - discount);
   }, 0);
@@ -454,8 +512,40 @@ export async function updateInvoice(id: string, data: unknown) {
   const taxRateToUse = parsedTaxRate;
   const notesToUse = parsedNotes ?? null;
   // ZATCA note is rendered in the PDF (inline under totals) for SAR international route.
-  const taxAmount = subtotal * (taxRateToUse / 100);
-  const total = subtotal + taxAmount;
+  let taxAmount = subtotal * (rate / 100);
+  let total = subtotal + taxAmount;
+
+  if (discountVat && rate > 0) {
+    const subtotalNew = desiredTotal / (1 + rate / 100);
+    const taxNew = desiredTotal - subtotalNew;
+    const discountTarget = beforeDiscount - subtotalNew;
+    const extraDiscountNeeded = Math.max(0, discountTarget - itemDiscountTotal);
+
+    const baseRemaining = items.reduce((s, it) => {
+      const base = (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0);
+      const d0 = Number(it.discount ?? 0) || 0;
+      return s + Math.max(0, base - d0);
+    }, 0);
+
+    itemsForWrite = items.map((it) => {
+      const base = (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0);
+      const d0 = Number(it.discount ?? 0) || 0;
+      const rem = Math.max(0, base - d0);
+      const share = baseRemaining > 0 ? rem / baseRemaining : 0;
+      const add = extraDiscountNeeded * share;
+      const d1 = Math.min(base, d0 + add);
+      return { ...it, discount: d1 };
+    });
+
+    subtotal = itemsForWrite.reduce((sum, it) => {
+      const base = (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0);
+      const d = Number(it.discount ?? 0) || 0;
+      return sum + Math.max(0, base - d);
+    }, 0);
+
+    taxAmount = taxNew;
+    total = desiredTotal;
+  }
   const totalItemQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const totalWeight = isSar || invoiceRest.isInternational ? Math.max(0, invoiceRest.totalWeight ?? 0) : 0;
 
@@ -483,8 +573,9 @@ export async function updateInvoice(id: string, data: unknown) {
         subtotal,
         taxAmount,
         total,
+        discountVat,
         items: {
-          create: items.map((item, index) => ({
+          create: itemsForWrite.map((item, index) => ({
             description: item.description,
             hsCode: (item.hsCode ?? "").trim(),
             origin: (item.origin ?? "").trim(),

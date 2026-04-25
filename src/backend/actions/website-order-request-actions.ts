@@ -122,7 +122,9 @@ export async function prepareQuoteDraftFromWebsiteOrder(
   }
 
   const fc = order.fromCountry.trim();
-  const tc = order.toCountry.trim();
+  const reqType = String((order as unknown as { requestType?: string | null }).requestType ?? "SHIPPING").toUpperCase();
+  const isStorage = reqType === "STORAGE";
+  const tc = isStorage ? fc : order.toCountry.trim();
   if (!allowed.has(fc) || !allowed.has(tc)) {
     return {
       success: false,
@@ -146,6 +148,16 @@ export async function prepareQuoteDraftFromWebsiteOrder(
   const tw =
     order.weightKg != null && Number.isFinite(order.weightKg) && order.weightKg >= 0 ? order.weightKg : 0;
 
+  const roleRaw = String((order as unknown as { shippingClientRole?: string | null }).shippingClientRole ?? "")
+    .trim()
+    .toUpperCase();
+  const shippingClientRole = roleRaw === "SENDER" || roleRaw === "RECEIVER" ? (roleRaw as "SENDER" | "RECEIVER") : "RECEIVER";
+  const senderPhone = String((order as unknown as { senderPhone?: string | null }).senderPhone ?? "").trim();
+  const receiverName = String((order as unknown as { receiverName?: string | null }).receiverName ?? "").trim();
+  const receiverPhone = String((order as unknown as { receiverPhone?: string | null }).receiverPhone ?? "").trim();
+  const storageFrom = (order as unknown as { storageFrom?: Date | string | null }).storageFrom ?? null;
+  const storageTo = (order as unknown as { storageTo?: Date | string | null }).storageTo ?? null;
+
   const data: QuotePrefillFromWebsiteOrder = {
     websiteOrderRequestId: order.id,
     clientId: client.id,
@@ -155,8 +167,20 @@ export async function prepareQuoteDraftFromWebsiteOrder(
     fromCountry: fc,
     fromCity: order.fromCity.trim(),
     toCountry: tc,
-    toCity: order.toCity.trim(),
+    toCity: isStorage ? "" : order.toCity.trim(),
     totalWeight: String(tw),
+    docType: isStorage ? "STORAGE" : "SHIPPING",
+    ...(isStorage
+      ? {
+          periodFrom: storageFrom ? new Date(storageFrom as Date).toISOString().slice(0, 10) : undefined,
+          periodTo: storageTo ? new Date(storageTo as Date).toISOString().slice(0, 10) : undefined,
+        }
+      : {
+          shippingClientRole,
+          senderPhone,
+          receiverName,
+          receiverPhone,
+        }),
     lines: [
       {
         description: order.cargoDescription.trim(),

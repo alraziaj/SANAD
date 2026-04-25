@@ -54,6 +54,10 @@ function parseOptionalPickupDate(v: unknown): Date | undefined {
   return Number.isNaN(d.getTime()) ? undefined : d;
 }
 
+function parseOptionalDate(v: unknown): Date | undefined {
+  return parseOptionalPickupDate(v);
+}
+
 function buildCargoDescription(
   category: WebsiteOrderCargoCategoryKey,
   other: string | undefined,
@@ -72,7 +76,14 @@ export const websiteOrderRequestSchema = z
     whatsapp: z.string().trim().min(1, "WhatsApp required").max(80),
     email: z.string().trim().max(200).optional().default(""),
     clientKind: z.nativeEnum(ClientType).default(ClientType.INDIVIDUAL),
+    requestType: z.enum(["SHIPPING", "STORAGE"]).default("SHIPPING"),
     shipmentScope: z.enum(["LOCAL", "INTERNATIONAL"]),
+    shippingClientRole: z.enum(["SENDER", "RECEIVER"]).optional().default("RECEIVER"),
+    senderPhone: z.string().trim().max(80).optional().default(""),
+    receiverName: z.string().trim().max(200).optional().default(""),
+    receiverPhone: z.string().trim().max(80).optional().default(""),
+    storageFrom: z.any().optional(),
+    storageTo: z.any().optional(),
     cargoCategory: z
       .string()
       .min(1)
@@ -104,6 +115,27 @@ export const websiteOrderRequestSchema = z
         message: "Please describe the shipment when selecting Other",
         path: ["cargoOtherDetail"],
       });
+    }
+    if (data.requestType === "STORAGE") {
+      const df = parseOptionalDate(data.storageFrom);
+      const dt = parseOptionalDate(data.storageTo);
+      if (!df) ctx.addIssue({ code: "custom", message: "Storage start date required", path: ["storageFrom"] });
+      if (!dt) ctx.addIssue({ code: "custom", message: "Storage end date required", path: ["storageTo"] });
+      if (df && dt && df > dt) {
+        ctx.addIssue({ code: "custom", message: "Storage end must be after start", path: ["storageTo"] });
+      }
+    }
+    if (data.requestType === "SHIPPING") {
+      const role = data.shippingClientRole;
+      if (role === "SENDER") {
+        if (!data.receiverName.trim()) {
+          ctx.addIssue({ code: "custom", message: "Receiver name required", path: ["receiverName"] });
+        }
+      } else if (role === "RECEIVER") {
+        if (!data.senderPhone.trim()) {
+          ctx.addIssue({ code: "custom", message: "Sender phone required", path: ["senderPhone"] });
+        }
+      }
     }
     if (data.shipmentScope === "INTERNATIONAL") {
       if (!data.toCountry?.trim()) {
@@ -141,16 +173,27 @@ export const websiteOrderRequestSchema = z
     const cat = data.cargoCategory;
     const cargoDescription = buildCargoDescription(cat, data.cargoOtherDetail);
     const toCountry =
-      data.shipmentScope === "LOCAL"
-        ? data.fromCountry.trim()
-        : (data.toCountry ?? "").trim();
-    const toCity = (data.toCity ?? "").trim();
+      data.requestType === "STORAGE"
+        ? ""
+        : data.shipmentScope === "LOCAL"
+          ? data.fromCountry.trim()
+          : (data.toCountry ?? "").trim();
+    const toCity = data.requestType === "STORAGE" ? "" : (data.toCity ?? "").trim();
+    const storageFrom = data.requestType === "STORAGE" ? parseOptionalDate(data.storageFrom) : undefined;
+    const storageTo = data.requestType === "STORAGE" ? parseOptionalDate(data.storageTo) : undefined;
     return {
       fullName: data.fullName,
       whatsapp: data.whatsapp,
       email: data.email.trim() === "" ? undefined : data.email.trim(),
       clientKind: data.clientKind,
+      requestType: data.requestType,
       shipmentScope: data.shipmentScope,
+      shippingClientRole: data.requestType === "SHIPPING" ? data.shippingClientRole : undefined,
+      senderPhone: data.requestType === "SHIPPING" ? (data.senderPhone.trim() || undefined) : undefined,
+      receiverName: data.requestType === "SHIPPING" ? (data.receiverName.trim() || undefined) : undefined,
+      receiverPhone: data.requestType === "SHIPPING" ? (data.receiverPhone.trim() || undefined) : undefined,
+      storageFrom,
+      storageTo,
       cargoCategory: data.cargoCategory,
       cargoOtherDetail: data.cargoOtherDetail.trim() === "" ? undefined : data.cargoOtherDetail.trim(),
       cargoDescription,
@@ -163,11 +206,11 @@ export const websiteOrderRequestSchema = z
       toCountry,
       toCity,
       itemOrigin:
-        data.shipmentScope === "INTERNATIONAL" && data.itemOrigin.trim()
+        data.requestType === "SHIPPING" && data.shipmentScope === "INTERNATIONAL" && data.itemOrigin.trim()
           ? data.itemOrigin.trim()
           : undefined,
       declaredPrice:
-        data.shipmentScope === "INTERNATIONAL" && data.declaredPrice.trim()
+        data.requestType === "SHIPPING" && data.shipmentScope === "INTERNATIONAL" && data.declaredPrice.trim()
           ? data.declaredPrice.trim()
           : undefined,
     };

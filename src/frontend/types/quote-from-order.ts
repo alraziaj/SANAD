@@ -10,6 +10,13 @@ export type QuotePrefillFromWebsiteOrder = {
   toCountry: string;
   toCity: string;
   totalWeight: string;
+  docType: "STANDARD" | "STORAGE" | "SHIPPING";
+  shippingClientRole?: "SENDER" | "RECEIVER";
+  senderPhone?: string;
+  receiverName?: string;
+  receiverPhone?: string;
+  periodFrom?: string;
+  periodTo?: string;
   lines: Array<{
     description: string;
     hsCode: string;

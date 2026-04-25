@@ -363,6 +363,13 @@ export const sharedStyles = StyleSheet.create({
     width: 120,
     alignItems: "flex-end",
   },
+  totalValueStriked: {
+    width: 120,
+    textAlign: "right",
+    fontSize: 10,
+    color: colors.textLight,
+    textDecoration: "line-through",
+  },
   moneyInline: {
     flexDirection: "row",
     alignItems: "center",

@@ -39,6 +39,8 @@ export const invoiceSchema = z.object({
   issueDate: z.string().or(z.date()).transform((val) => new Date(val)).optional(),
   currency: z.string().default("USD"),
   taxRate: z.number().min(0).max(100).default(0),
+  /** If true: treat VAT amount as a discount against the gross total (VAT stays shown but is not paid). */
+  discountVat: z.boolean().default(false),
   notes: z.string().optional().nullable(),
   /** ربط اختياري بمستودع المستخدم */
   storeId: z
@@ -59,6 +61,7 @@ export const invoiceSchema = z.object({
   periodFrom: optionalDateField,
   periodTo: optionalDateField,
   senderPhone: trimmedNullableString,
+  shippingClientRole: z.enum(["SENDER", "RECEIVER"]).optional().nullable().default("RECEIVER"),
   receiverName: trimmedNullableString,
   receiverPhone: trimmedNullableString,
   items: z.array(invoiceItemSchema).min(1, "At least one item is required"),
@@ -81,6 +84,10 @@ export const invoiceSchema = z.object({
   if (data.docType === "SHIPPING") {
     if (!data.receiverName) {
       ctx.addIssue({ code: "custom", path: ["receiverName"], message: "اسم المستلم مطلوب" });
+    }
+    const role = (data.shippingClientRole ?? "RECEIVER") as "SENDER" | "RECEIVER";
+    if (role !== "SENDER" && role !== "RECEIVER") {
+      ctx.addIssue({ code: "custom", path: ["shippingClientRole"], message: "خيار العميل (مرسل/مستلم) غير صالح" });
     }
   }
 

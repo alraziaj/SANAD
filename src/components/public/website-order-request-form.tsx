@@ -16,10 +16,13 @@ const MAX_IMAGES = 6;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 export type OrderRequestStepId =
+  | "request_type"
   | "contact"
   | "email"
   | "scope"
+  | "ship_role"
   | "cargo"
+  | "storage_period"
   | "local_country"
   | "local_places"
   | "intl_from"
@@ -29,10 +32,14 @@ export type OrderRequestStepId =
   | "dims"
   | "photos";
 
-function getStepIds(scope: "LOCAL" | "INTERNATIONAL"): OrderRequestStepId[] {
-  const pre: OrderRequestStepId[] = ["contact", "email", "scope"];
+function getStepIds(input: { requestType: "SHIPPING" | "STORAGE"; scope: "LOCAL" | "INTERNATIONAL" }): OrderRequestStepId[] {
+  const head: OrderRequestStepId[] = ["request_type", "contact", "email"];
   const tail: OrderRequestStepId[] = ["schedule", "dims", "photos"];
-  if (scope === "LOCAL") {
+  if (input.requestType === "STORAGE") {
+    return [...head, "storage_period", ...tail];
+  }
+  const pre: OrderRequestStepId[] = [...head, "scope", "ship_role"];
+  if (input.scope === "LOCAL") {
     return [...pre, "cargo", "local_country", "local_places", ...tail];
   }
   return [...pre, "cargo", "intl_from", "intl_to", "intl_extras", ...tail];
@@ -40,11 +47,18 @@ function getStepIds(scope: "LOCAL" | "INTERNATIONAL"): OrderRequestStepId[] {
 
 function emptyDraft() {
   return {
+    requestType: "SHIPPING" as "SHIPPING" | "STORAGE",
     fullName: "",
     whatsapp: "",
     email: "",
     clientKind: ClientType.INDIVIDUAL as ClientType,
     shipmentScope: "INTERNATIONAL" as "LOCAL" | "INTERNATIONAL",
+    shippingClientRole: "RECEIVER" as "SENDER" | "RECEIVER",
+    senderPhone: "",
+    receiverName: "",
+    receiverPhone: "",
+    storageFrom: "",
+    storageTo: "",
     cargoCategory: "GENERAL_MERCHANDISE" as string,
     cargoOtherDetail: "",
     weightKg: "",
@@ -78,7 +92,10 @@ export function WebsiteOrderRequestForm() {
   const [formError, setFormError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const stepIds = useMemo(() => getStepIds(draft.shipmentScope), [draft.shipmentScope]);
+  const stepIds = useMemo(
+    () => getStepIds({ requestType: draft.requestType, scope: draft.shipmentScope }),
+    [draft.requestType, draft.shipmentScope],
+  );
   const totalSteps = stepIds.length;
   const stepId = stepIds[step] ?? "contact";
 
@@ -102,7 +119,25 @@ export function WebsiteOrderRequestForm() {
 
   const setShipmentScope = (next: "LOCAL" | "INTERNATIONAL") => {
     setDraft((d) => ({ ...d, shipmentScope: next }));
-    setStep((s) => (s > 2 ? 3 : s));
+    // keep the wizard on a sensible step when changing scope
+    setStep((s) => (s > 3 ? 4 : s));
+  };
+
+  const setRequestType = (next: "SHIPPING" | "STORAGE") => {
+    setDraft((d) => ({
+      ...d,
+      requestType: next,
+      // reset shipping-specific inputs when switching away
+      shipmentScope: next === "STORAGE" ? "INTERNATIONAL" : d.shipmentScope,
+      shippingClientRole: "RECEIVER",
+      senderPhone: "",
+      receiverName: "",
+      receiverPhone: "",
+      // reset storage specific fields
+      storageFrom: "",
+      storageTo: "",
+    }));
+    setStep(1);
   };
 
   const progressPct = useMemo(() => {
@@ -120,11 +155,21 @@ export function WebsiteOrderRequestForm() {
 
   function validateCurrentStep(): string | null {
     switch (stepId) {
+      case "request_type":
+        return null;
       case "contact":
         if (!draft.fullName.trim()) return page.errors.validate;
         if (!draft.whatsapp.trim()) return page.errors.validate;
         return null;
       case "email":
+        return null;
+      case "ship_role":
+        if (draft.requestType !== "SHIPPING") return null;
+        if (draft.shippingClientRole === "SENDER") {
+          if (!draft.receiverName.trim()) return page.errors.validate;
+        } else {
+          if (!draft.senderPhone.trim()) return page.errors.validate;
+        }
         return null;
       case "scope":
         return null;
@@ -133,6 +178,14 @@ export function WebsiteOrderRequestForm() {
         if (draft.cargoCategory === "OTHER" && draft.cargoOtherDetail.trim().length < 2) {
           return page.errors.validate;
         }
+        return null;
+      case "storage_period":
+        if (draft.requestType !== "STORAGE") return null;
+        if (!draft.fromCountry.trim()) return page.errors.validate;
+        if (!draft.fromCity.trim()) return page.errors.validate;
+        if (!draft.storageFrom.trim()) return page.errors.validate;
+        if (!draft.storageTo.trim()) return page.errors.validate;
+        if (new Date(draft.storageFrom) > new Date(draft.storageTo)) return page.errors.validate;
         return null;
       case "local_country":
         if (!draft.fromCountry.trim()) return page.errors.validate;
@@ -188,14 +241,25 @@ export function WebsiteOrderRequestForm() {
 
   const buildPayload = () => {
     const toCountry =
-      draft.shipmentScope === "LOCAL" ? draft.fromCountry.trim() : draft.toCountry.trim();
-    const toCity = draft.toCity.trim();
+      draft.requestType === "STORAGE"
+        ? ""
+        : draft.shipmentScope === "LOCAL"
+          ? draft.fromCountry.trim()
+          : draft.toCountry.trim();
+    const toCity = draft.requestType === "STORAGE" ? "" : draft.toCity.trim();
     return {
+      requestType: draft.requestType,
       fullName: draft.fullName.trim(),
       whatsapp: draft.whatsapp.trim(),
       email: draft.email.trim(),
       clientKind: draft.clientKind,
       shipmentScope: draft.shipmentScope,
+      shippingClientRole: draft.shippingClientRole,
+      senderPhone: draft.senderPhone.trim(),
+      receiverName: draft.receiverName.trim(),
+      receiverPhone: draft.receiverPhone.trim(),
+      storageFrom: draft.storageFrom.trim(),
+      storageTo: draft.storageTo.trim(),
       cargoCategory: draft.cargoCategory,
       cargoOtherDetail: draft.cargoOtherDetail.trim(),
       weightKg: draft.weightKg.trim() === "" ? "" : draft.weightKg.trim(),
@@ -394,6 +458,33 @@ export function WebsiteOrderRequestForm() {
         ) : null}
 
         <div className="flex min-h-0 flex-1 flex-col">
+          {stepId === "request_type" ? (
+            <div className="space-y-3">
+              <div className="flex flex-col gap-3">
+                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/15 bg-white/5 px-4 py-3 hover:bg-white/10">
+                  <input
+                    type="radio"
+                    name={`${formId}-rtype`}
+                    checked={draft.requestType === "SHIPPING"}
+                    onChange={() => setRequestType("SHIPPING")}
+                    className="h-4 w-4"
+                  />
+                  <span className="text-sm text-white">طلب عرض سعر لشحن</span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/15 bg-white/5 px-4 py-3 hover:bg-white/10">
+                  <input
+                    type="radio"
+                    name={`${formId}-rtype`}
+                    checked={draft.requestType === "STORAGE"}
+                    onChange={() => setRequestType("STORAGE")}
+                    className="h-4 w-4"
+                  />
+                  <span className="text-sm text-white">طلب عرض سعر لتخزين</span>
+                </label>
+              </div>
+            </div>
+          ) : null}
+
           {stepId === "contact" ? (
             <div className="space-y-4">
               <div>
@@ -488,6 +579,79 @@ export function WebsiteOrderRequestForm() {
             </div>
           ) : null}
 
+          {stepId === "ship_role" ? (
+            <div className="space-y-4">
+              <div className="space-y-3">
+                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/15 bg-white/5 px-4 py-3 hover:bg-white/10">
+                  <input
+                    type="radio"
+                    name={`${formId}-shiprole`}
+                    checked={draft.shippingClientRole === "RECEIVER"}
+                    onChange={() => update("shippingClientRole", "RECEIVER")}
+                    className="h-4 w-4"
+                  />
+                  <span className="text-sm text-white">أنا المستلم (العميل = المستلم)</span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/15 bg-white/5 px-4 py-3 hover:bg-white/10">
+                  <input
+                    type="radio"
+                    name={`${formId}-shiprole`}
+                    checked={draft.shippingClientRole === "SENDER"}
+                    onChange={() => update("shippingClientRole", "SENDER")}
+                    className="h-4 w-4"
+                  />
+                  <span className="text-sm text-white">أنا المرسل (العميل = المرسل)</span>
+                </label>
+              </div>
+
+              {draft.shippingClientRole === "RECEIVER" ? (
+                <div>
+                  <label className={labelClass} htmlFor={`${formId}-senderPhone`}>
+                    رقم تواصل المُرسل
+                  </label>
+                  <input
+                    id={`${formId}-senderPhone`}
+                    value={draft.senderPhone}
+                    onChange={(e) => update("senderPhone", e.target.value)}
+                    className={`${fieldClass} text-left`}
+                    dir="ltr"
+                    inputMode="tel"
+                    placeholder="+966…"
+                  />
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label className={labelClass} htmlFor={`${formId}-rname`}>
+                      اسم المستلم
+                    </label>
+                    <input
+                      id={`${formId}-rname`}
+                      value={draft.receiverName}
+                      onChange={(e) => update("receiverName", e.target.value)}
+                      className={fieldClass}
+                      placeholder="اسم المستلم"
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass} htmlFor={`${formId}-rphone`}>
+                      رقم تواصل المستلم
+                    </label>
+                    <input
+                      id={`${formId}-rphone`}
+                      value={draft.receiverPhone}
+                      onChange={(e) => update("receiverPhone", e.target.value)}
+                      className={`${fieldClass} text-left`}
+                      dir="ltr"
+                      inputMode="tel"
+                      placeholder="+966…"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
+
           {stepId === "cargo" ? (
             <div className="space-y-4">
               <div>
@@ -547,6 +711,82 @@ export function WebsiteOrderRequestForm() {
                   </option>
                 ))}
               </select>
+            </div>
+          ) : null}
+
+          {stepId === "storage_period" ? (
+            <div className="space-y-4">
+              <div>
+                <label className={labelClass} htmlFor={`${formId}-s-country`}>
+                  دولة التخزين
+                </label>
+                <select
+                  id={`${formId}-s-country`}
+                  value={draft.fromCountry}
+                  onChange={(e) => update("fromCountry", e.target.value)}
+                  className={fieldClass}
+                >
+                  <option value="" className="bg-[#1a3468]">
+                    {page.fields.selectPlaceholder}
+                  </option>
+                  {countries.map((c) => (
+                    <option key={c} value={c} className="bg-[#1a3468]">
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass} htmlFor={`${formId}-s-city`}>
+                  مدينة / موقع التخزين
+                </label>
+                <input
+                  id={`${formId}-s-city`}
+                  value={draft.fromCity}
+                  onChange={(e) => update("fromCity", e.target.value)}
+                  className={fieldClass}
+                  placeholder="مثال: الخبر"
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass} htmlFor={`${formId}-s-from`}>
+                    بداية فترة التخزين
+                  </label>
+                  <input
+                    id={`${formId}-s-from`}
+                    type="date"
+                    value={draft.storageFrom}
+                    onChange={(e) => update("storageFrom", e.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass} htmlFor={`${formId}-s-to`}>
+                    نهاية فترة التخزين
+                  </label>
+                  <input
+                    id={`${formId}-s-to`}
+                    type="date"
+                    value={draft.storageTo}
+                    onChange={(e) => update("storageTo", e.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className={labelClass} htmlFor={`${formId}-s-notes`}>
+                  وصف التخزين / ملاحظات
+                </label>
+                <textarea
+                  id={`${formId}-s-notes`}
+                  value={draft.cargoOtherDetail}
+                  onChange={(e) => update("cargoOtherDetail", e.target.value)}
+                  rows={4}
+                  className={`${fieldClass} min-h-[6rem] resize-y`}
+                  placeholder="مثال: نوع البضاعة، مساحة تقديرية، شروط خاصة…"
+                />
+              </div>
             </div>
           ) : null}
 

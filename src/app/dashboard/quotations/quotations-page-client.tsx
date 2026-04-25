@@ -263,8 +263,10 @@ export function QuotationsPageClient({
   const [periodTo, setPeriodTo] = useState("");
   const [senderPhone, setSenderPhone] = useState("");
   const [senderPhoneTouched, setSenderPhoneTouched] = useState(false);
+  const [shippingClientRole, setShippingClientRole] = useState<"SENDER" | "RECEIVER">("RECEIVER");
   const [receiverName, setReceiverName] = useState("");
   const [receiverPhone, setReceiverPhone] = useState("");
+  const [receiverTouched, setReceiverTouched] = useState(false);
   const [pendingWebsiteOrderRequestId, setPendingWebsiteOrderRequestId] = useState<string | null>(null);
   const [editingQuoteId, setEditingQuoteId] = useState<string | null>(null);
   const [editingQuoteNumber, setEditingQuoteNumber] = useState<string | null>(null);
@@ -317,6 +319,19 @@ export function QuotationsPageClient({
     setToCity(quotePrefillFromOrder.toCity);
     setIsInternational(true);
     setRouteEnabled(true);
+    setDocType(quotePrefillFromOrder.docType ?? "SHIPPING");
+    if (quotePrefillFromOrder.docType === "STORAGE") {
+      setPeriodFrom(quotePrefillFromOrder.periodFrom ?? "");
+      setPeriodTo(quotePrefillFromOrder.periodTo ?? "");
+    } else {
+      const role = quotePrefillFromOrder.shippingClientRole === "SENDER" ? "SENDER" : "RECEIVER";
+      setShippingClientRole(role);
+      setSenderPhone(quotePrefillFromOrder.senderPhone ?? "");
+      setSenderPhoneTouched(Boolean(quotePrefillFromOrder.senderPhone));
+      setReceiverName(quotePrefillFromOrder.receiverName ?? "");
+      setReceiverPhone(quotePrefillFromOrder.receiverPhone ?? "");
+      setReceiverTouched(Boolean(quotePrefillFromOrder.receiverName || quotePrefillFromOrder.receiverPhone));
+    }
     setLines(
       quotePrefillFromOrder.lines.map((l) => ({
         ...newLine(),
@@ -517,13 +532,29 @@ export function QuotationsPageClient({
 
   useEffect(() => {
     if (docType !== "SHIPPING") return;
-    if (senderPhoneTouched) return;
-    setSenderPhone(selectedClientPhone);
-  }, [docType, senderPhoneTouched, selectedClientPhone]);
+    if (shippingClientRole === "SENDER") {
+      if (senderPhoneTouched) return;
+      setSenderPhone(selectedClientPhone);
+      return;
+    }
+    if (!senderPhoneTouched) setSenderPhone("");
+    if (receiverTouched) return;
+    const nm = (selectedClient?.name ?? "").trim();
+    setReceiverName(nm);
+    setReceiverPhone(selectedClientPhone);
+  }, [
+    docType,
+    shippingClientRole,
+    senderPhoneTouched,
+    receiverTouched,
+    selectedClientPhone,
+    selectedClient?.name,
+  ]);
 
   /** تغيير العميل = إعادة تعيين «عُدِّل يدوياً» كي يُستنسخ رقم العميل الجديد. */
   useEffect(() => {
     setSenderPhoneTouched(false);
+    setReceiverTouched(false);
   }, [clientId]);
 
   async function handleQuickAddClient() {

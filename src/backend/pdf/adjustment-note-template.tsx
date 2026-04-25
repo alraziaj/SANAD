@@ -3,7 +3,7 @@ import { Document, Image, Page, Text, View, StyleSheet } from "@react-pdf/render
 import type { Client, CreditNote, CreditNoteItem, DebitNote, DebitNoteItem, Invoice } from "@/generated/prisma";
 import { colors, sharedStyles, formatDate } from "./shared-styles";
 import { publicImageDataUri } from "./pdf-assets";
-import { sanitizeForPdfText } from "./pdf-text-sanitize";
+import { sanitizeForPdfTextSafe as sanitizeForPdfText } from "./pdf-text-sanitize";
 import { PdfMoney } from "./pdf-money";
 import { BiInlineLabel, BilingualKvRow } from "./pdf-bilingual";
 

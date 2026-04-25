@@ -4,6 +4,7 @@ import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
 import { Document, renderToBuffer } from "@react-pdf/renderer";
 import { QuotePdfTemplate } from "@/backend/pdf/quote-template";
 import React from "react";
+import { generateIbanQrDataUri } from "@/backend/pdf/iban-qr";
 
 function quoteIdFromRequestUrl(pathname: string): string | null {
   const m = pathname.match(/\/api\/quotes\/([^/]+)\/pdf\/?$/);
@@ -50,9 +51,12 @@ export async function GET(request: NextRequest, context: Params) {
     }
 
     const settings = await prisma.companySettings.findFirst();
+    const cur = (quote.currency ?? "").toUpperCase();
+    const ibanForQr = cur === "SAR" ? "SA1910000005200000544410" : cur === "BHD" ? "BH70BIB00100001297615" : "";
+    const ibanQrDataUri = ibanForQr ? await generateIbanQrDataUri(ibanForQr) : null;
 
     const buffer = await renderToBuffer(
-      React.createElement(QuotePdfTemplate, { quote, settings, draft }) as React.ReactElement<
+      React.createElement(QuotePdfTemplate, { quote, settings, draft, ibanQrDataUri }) as React.ReactElement<
         React.ComponentProps<typeof Document>
       >
     );

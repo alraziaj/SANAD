@@ -22,7 +22,7 @@ export default async function DashboardPurchasesPage() {
   if (!pRes.success || !settingsRes.success) {
     return (
       <div>
-        <h1 className="text-2xl font-bold text-brand-dark">المشتريات</h1>
+        <h1 className="text-2xl font-bold text-brand-dark">المدفوعات</h1>
         <p className="mt-3 text-red-600">تعذر تحميل البيانات. تأكد من تسجيل الدخول وإعداد قاعدة البيانات.</p>
       </div>
     );

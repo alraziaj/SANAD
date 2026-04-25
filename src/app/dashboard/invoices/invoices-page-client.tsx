@@ -304,8 +304,11 @@ export function InvoicesPageClient({
   const [periodTo, setPeriodTo] = useState("");
   const [senderPhone, setSenderPhone] = useState("");
   const [senderPhoneTouched, setSenderPhoneTouched] = useState(false);
+  const [shippingClientRole, setShippingClientRole] = useState<"SENDER" | "RECEIVER">("RECEIVER");
   const [receiverName, setReceiverName] = useState("");
   const [receiverPhone, setReceiverPhone] = useState("");
+  const [receiverTouched, setReceiverTouched] = useState(false);
+  const [discountVatAsDiscount, setDiscountVatAsDiscount] = useState(false);
 
   const [rowBusy, setRowBusy] = useState<{
     id: string;
@@ -551,8 +554,10 @@ export function InvoicesPageClient({
     setPeriodTo("");
     setSenderPhone("");
     setSenderPhoneTouched(false);
+    setShippingClientRole("RECEIVER");
     setReceiverName("");
     setReceiverPhone("");
+    setReceiverTouched(false);
     setAddOpen(true);
   }
 
@@ -608,12 +613,23 @@ export function InvoicesPageClient({
     setPeriodFrom(pf ? new Date(pf).toISOString().slice(0, 10) : "");
     setPeriodTo(pt ? new Date(pt).toISOString().slice(0, 10) : "");
     const invSenderPhone = ((inv as unknown as { senderPhone?: string | null }).senderPhone ?? "") as string;
+    const invShippingRoleRaw = ((inv as unknown as { shippingClientRole?: string | null }).shippingClientRole ?? "") as string;
     const invReceiverName = ((inv as unknown as { receiverName?: string | null }).receiverName ?? "") as string;
     const invReceiverPhone = ((inv as unknown as { receiverPhone?: string | null }).receiverPhone ?? "") as string;
     setSenderPhone(invSenderPhone);
     setSenderPhoneTouched(Boolean(invSenderPhone));
+    const inferredRole =
+      invDocType === "SHIPPING"
+        ? invShippingRoleRaw === "SENDER" || invShippingRoleRaw === "RECEIVER"
+          ? (invShippingRoleRaw as "SENDER" | "RECEIVER")
+          : invSenderPhone.trim()
+            ? "SENDER"
+            : "RECEIVER"
+        : "RECEIVER";
+    setShippingClientRole(inferredRole);
     setReceiverName(invReceiverName);
     setReceiverPhone(invReceiverPhone);
+    setReceiverTouched(Boolean(invReceiverName || invReceiverPhone));
   }
 
   function openInvoiceFullEdit(inv: InvoiceListRow) {
@@ -644,13 +660,30 @@ export function InvoicesPageClient({
    *  ما لم يكن المستخدم قد عدّله يدوياً للعميل الحالي. */
   useEffect(() => {
     if (docType !== "SHIPPING") return;
-    if (senderPhoneTouched) return;
-    setSenderPhone(selectedClientPhone);
-  }, [docType, senderPhoneTouched, selectedClientPhone]);
+    if (shippingClientRole === "SENDER") {
+      if (senderPhoneTouched) return;
+      setSenderPhone(selectedClientPhone);
+      return;
+    }
+    // client is receiver (default)
+    if (!senderPhoneTouched) setSenderPhone("");
+    if (receiverTouched) return;
+    const nm = (selectedClient?.name ?? "").trim();
+    setReceiverName(nm);
+    setReceiverPhone(selectedClientPhone);
+  }, [
+    docType,
+    shippingClientRole,
+    senderPhoneTouched,
+    receiverTouched,
+    selectedClientPhone,
+    selectedClient?.name,
+  ]);
 
   /** تغيير العميل = إعادة تعيين «عُدِّل يدوياً» كي يُستنسخ رقم العميل الجديد. */
   useEffect(() => {
     setSenderPhoneTouched(false);
+    setReceiverTouched(false);
   }, [clientId]);
 
   async function handleQuickAddClient() {
@@ -694,6 +727,7 @@ export function InvoicesPageClient({
           dueDate: string;
           currency: string;
           taxRate: number;
+          discountVat: boolean;
           notes: string | null;
           totalWeight: number;
           fromCountry: string;
@@ -705,6 +739,7 @@ export function InvoicesPageClient({
           periodFrom: string | null;
           periodTo: string | null;
           senderPhone: string | null;
+          shippingClientRole: "SENDER" | "RECEIVER" | null;
           receiverName: string | null;
           receiverPhone: string | null;
           items: {
@@ -814,8 +849,10 @@ export function InvoicesPageClient({
         periodFrom: docType === "STORAGE" && periodFrom ? periodFrom : null,
         periodTo: docType === "STORAGE" && periodTo ? periodTo : null,
         senderPhone: docType === "SHIPPING" ? senderPhone.trim() || null : null,
+        shippingClientRole: docType === "SHIPPING" ? shippingClientRole : null,
         receiverName: docType === "SHIPPING" ? receiverName.trim() || null : null,
         receiverPhone: docType === "SHIPPING" ? receiverPhone.trim() || null : null,
+        discountVat: discountVatAsDiscount,
         items,
       },
     };
@@ -1293,6 +1330,14 @@ export function InvoicesPageClient({
     return Math.max(0, qq * pp - dd);
   });
 
+  const lineBeforeDiscountTotals = lines.map((l) => {
+    const q = parseFloat(l.quantity);
+    const p = parseFloat(l.unitPrice);
+    const qq = Number.isFinite(q) ? q : 0;
+    const pp = Number.isFinite(p) ? p : 0;
+    return Math.max(0, qq * pp);
+  });
+
   const sumQty = lines.reduce((sum, l) => {
     const q = parseFloat(l.quantity);
     return sum + (Number.isFinite(q) ? q : 0);
@@ -1303,9 +1348,27 @@ export function InvoicesPageClient({
     return acc + (Number.isFinite(d) ? Math.max(0, d) : 0);
   }, 0);
   const taxRateNum = parseFloat(taxRate);
-  const addModalTaxAmount =
-    Number.isFinite(taxRateNum) && taxRateNum >= 0 ? grandLineTotal * (taxRateNum / 100) : 0;
-  const addModalGrandTotal = grandLineTotal + addModalTaxAmount;
+  const rate = Number.isFinite(taxRateNum) && taxRateNum >= 0 ? taxRateNum : 0;
+  const beforeDiscount = lineBeforeDiscountTotals.reduce((a, b) => a + b, 0);
+
+  // Normal case: subtotal is sum of lines after discount.
+  let addModalSubtotal = grandLineTotal;
+  let addModalTaxAmount = addModalSubtotal * (rate / 100);
+  let addModalGrandTotal = addModalSubtotal + addModalTaxAmount;
+  let computedTotalDiscount = totalDiscount;
+
+  // VAT discount (balanced): start from desired total, recompute subtotal & VAT backwards, then adjust discount total.
+  if (discountVatAsDiscount && rate > 0) {
+    const desiredTotal = Math.max(0, beforeDiscount - totalDiscount);
+    const subtotalNew = desiredTotal / (1 + rate / 100);
+    const taxNew = desiredTotal - subtotalNew;
+    const discountNew = Math.max(0, beforeDiscount - subtotalNew);
+
+    addModalSubtotal = subtotalNew;
+    addModalTaxAmount = taxNew;
+    addModalGrandTotal = desiredTotal;
+    computedTotalDiscount = discountNew;
+  }
   const isSar = currency.trim().toUpperCase() === "SAR";
 
   return (
@@ -2331,11 +2394,29 @@ export function InvoicesPageClient({
                           <div className="rounded-lg border border-gray-200 bg-indigo-50/40 p-4">
                             <p className="text-sm font-semibold text-brand-dark">بيانات الشحن (المُرسل / المستلم)</p>
                             <p className="mt-1 text-xs text-gray-600">
-                              المُرسل = العميل المختار أعلاه. يمكن تعديل جميع البيانات يدوياً.
+                              اختر ما إذا كان العميل هو المُرسل أو المستلم. افتراضياً العميل = المستلم.
                             </p>
                             <div className="mt-3 grid gap-3 sm:grid-cols-2">
                               <div>
-                                <label className="mb-1 block text-sm font-medium text-gray-700">المُرسل (العميل)</label>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">العميل هو</label>
+                                <select
+                                  value={shippingClientRole}
+                                  onChange={(e) => {
+                                    const v = e.target.value === "SENDER" ? "SENDER" : "RECEIVER";
+                                    setShippingClientRole(v);
+                                    setSenderPhoneTouched(false);
+                                    setReceiverTouched(false);
+                                  }}
+                                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                >
+                                  <option value="RECEIVER">المستلم (افتراضي)</option>
+                                  <option value="SENDER">المُرسل</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">
+                                  {shippingClientRole === "SENDER" ? "المُرسل (العميل)" : "المستلم (العميل)"}
+                                </label>
                                 <input
                                   value={selectedClient?.company ? `${selectedClient.name} (${selectedClient.company})` : (selectedClient?.name ?? "—")}
                                   readOnly
@@ -2343,7 +2424,9 @@ export function InvoicesPageClient({
                                 />
                               </div>
                               <div>
-                                <label className="mb-1 block text-sm font-medium text-gray-700">هاتف المُرسل</label>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">
+                                  {shippingClientRole === "SENDER" ? "هاتف المُرسل" : "هاتف المُرسل (غير العميل)"}
+                                </label>
                                 <input
                                   value={senderPhone}
                                   onChange={(e) => {
@@ -2355,31 +2438,47 @@ export function InvoicesPageClient({
                                   dir="ltr"
                                   lang="en"
                                 />
-                                {!selectedClientPhone ? (
-                                  <p className="mt-1 text-xs text-amber-700">لا يوجد رقم تواصل محفوظ لهذا العميل.</p>
+                                {shippingClientRole === "SENDER" ? (
+                                  !selectedClientPhone ? (
+                                    <p className="mt-1 text-xs text-amber-700">لا يوجد رقم تواصل محفوظ لهذا العميل.</p>
+                                  ) : (
+                                    <p className="mt-1 text-xs text-gray-500">تم استنساخ الرقم من ملف العميل — يمكنك تعديله.</p>
+                                  )
                                 ) : (
-                                  <p className="mt-1 text-xs text-gray-500">تم استنساخ الرقم من ملف العميل — يمكنك تعديله.</p>
+                                  <p className="mt-1 text-xs text-gray-500">أدخل رقم المُرسل يدوياً (العميل هنا هو المستلم).</p>
                                 )}
                               </div>
                               <div>
-                                <label className="mb-1 block text-sm font-medium text-gray-700">اسم المستلم</label>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">
+                                  اسم المستلم{shippingClientRole === "RECEIVER" ? " (العميل)" : ""}
+                                </label>
                                 <input
                                   value={receiverName}
-                                  onChange={(e) => setReceiverName(e.target.value)}
+                                  onChange={(e) => {
+                                    setReceiverTouched(true);
+                                    setReceiverName(e.target.value);
+                                  }}
                                   placeholder="اسم المستلم"
                                   className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                                   required
+                                  readOnly={shippingClientRole === "RECEIVER"}
                                 />
                               </div>
                               <div>
-                                <label className="mb-1 block text-sm font-medium text-gray-700">رقم تواصل المستلم</label>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">
+                                  رقم تواصل المستلم{shippingClientRole === "RECEIVER" ? " (العميل)" : ""}
+                                </label>
                                 <input
                                   value={receiverPhone}
-                                  onChange={(e) => setReceiverPhone(e.target.value)}
+                                  onChange={(e) => {
+                                    setReceiverTouched(true);
+                                    setReceiverPhone(e.target.value);
+                                  }}
                                   placeholder="+966…"
                                   className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                                   dir="ltr"
                                   lang="en"
+                                  readOnly={shippingClientRole === "RECEIVER" && Boolean(selectedClientPhone)}
                                 />
                               </div>
                             </div>
@@ -2578,12 +2677,12 @@ export function InvoicesPageClient({
                             <span className="font-semibold tabular-nums">
                               {formatDecimal(grandLineTotal, 2)} {currency}
                             </span>
-                            {totalDiscount > 0 ? (
+                            {computedTotalDiscount > 0 ? (
                               <>
                                 {" — "}
                                 إجمالي الخصم:{" "}
                                 <span className="font-semibold tabular-nums">
-                                  {formatDecimal(totalDiscount, 2)} {currency}
+                                  {formatDecimal(computedTotalDiscount, 2)} {currency}
                                 </span>
                               </>
                             ) : null}
@@ -3028,7 +3127,17 @@ export function InvoicesPageClient({
 
                       </div>
 
-                      <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-gray-200 bg-white px-5 py-4">
+                      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-white px-5 py-4">
+                        <label className="inline-flex items-center gap-2 text-sm font-medium text-gray-700">
+                          <input
+                            type="checkbox"
+                            checked={discountVatAsDiscount}
+                            onChange={(e) => setDiscountVatAsDiscount(e.target.checked)}
+                            className="size-4 rounded border-gray-300 text-brand-light focus:ring-brand-light/30"
+                          />
+                          خصم قيمة الضريبة من الإجمالي
+                        </label>
+                        <div className="flex flex-wrap justify-end gap-3">
                         <button
                           type="button"
                           onClick={() => {
@@ -3048,6 +3157,7 @@ export function InvoicesPageClient({
                         >
                           {addSaving ? "جاري الحفظ…" : editingInvoiceId ? "حفظ التعديلات" : "حفظ"}
                         </button>
+                        </div>
                       </div>
                     </form>
                     {addSaveConfirmOpen ? (
@@ -3419,6 +3529,14 @@ export function InvoicesPageClient({
                   <span className="self-center text-xs text-gray-500">
                     {attachmentRows.length} / {INVOICE_ATTACHMENT_MAX_PER_INVOICE}
                   </span>
+                  {attachmentsInvoice && attachmentRows.length > 0 ? (
+                    <a
+                      href={`/api/invoices/${attachmentsInvoice.id}/attachments/download-all`}
+                      className="inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                    >
+                      تنزيل الكل
+                    </a>
+                  ) : null}
                 </div>
                 <div className="mt-5">
                   {attachmentsLoading ? (

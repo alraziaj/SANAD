@@ -7,6 +7,18 @@ import { generateNumber } from "./numbering";
 import { unlink } from "fs/promises";
 import { fsPathForStorageKey } from "@/backend/purchase-attachments/paths";
 
+function computeInclusiveTax(totalAmount: number, taxRate: number): { subtotal: number; taxAmount: number; total: number } {
+  const total = Math.max(0, Number(totalAmount) || 0);
+  const rate = Math.max(0, Number(taxRate) || 0);
+  if (!Number.isFinite(total) || !Number.isFinite(rate) || total <= 0 || rate <= 0) {
+    return { subtotal: total, taxAmount: 0, total };
+  }
+  const divisor = 1 + rate / 100;
+  const subtotal = total / divisor;
+  const taxAmount = total - subtotal;
+  return { subtotal, taxAmount, total };
+}
+
 export async function getPurchases(params?: { page?: number; limit?: number }) {
   const ownerId = await getOwnerUserId();
   const page = params?.page || 1;
@@ -44,10 +56,8 @@ export async function createPurchase(data: unknown) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  const { items, notes, ...rest } = parsed.data;
-  const subtotal = items.reduce((s, it) => s + it.quantity * it.unitPrice, 0);
-  const taxAmount = subtotal * (rest.taxRate / 100);
-  const total = subtotal + taxAmount;
+  const { notes, totalAmount, ...rest } = parsed.data;
+  const calc = computeInclusiveTax(totalAmount, rest.taxRate);
 
   const purchaseNumber = await generateNumber("purchase", { currency: rest.currency });
 
@@ -58,20 +68,14 @@ export async function createPurchase(data: unknown) {
       supplierName: rest.supplierName.trim(),
       issueDate: rest.issueDate,
       currency: rest.currency,
+      paymentType: rest.paymentType,
+      entryType: rest.entryType,
       taxRate: rest.taxRate,
       notes: notes?.trim() || null,
-      subtotal,
-      taxAmount,
-      total,
-      items: {
-        create: items.map((it, idx) => ({
-          description: it.description.trim(),
-          quantity: it.quantity,
-          unitPrice: it.unitPrice,
-          total: it.quantity * it.unitPrice,
-          sortOrder: it.sortOrder ?? idx,
-        })),
-      },
+      subtotal: calc.subtotal,
+      taxAmount: calc.taxAmount,
+      total: calc.total,
+      items: { create: [] },
     },
     include: { items: true, attachments: true },
   });
@@ -89,10 +93,8 @@ export async function updatePurchase(id: string, data: unknown) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  const { items, notes, ...rest } = parsed.data;
-  const subtotal = items.reduce((s, it) => s + it.quantity * it.unitPrice, 0);
-  const taxAmount = subtotal * (rest.taxRate / 100);
-  const total = subtotal + taxAmount;
+  const { notes, totalAmount, ...rest } = parsed.data;
+  const calc = computeInclusiveTax(totalAmount, rest.taxRate);
 
   const row = await prisma.$transaction(async (tx) => {
     await tx.purchaseItem.deleteMany({ where: { purchaseId: id } });
@@ -102,20 +104,14 @@ export async function updatePurchase(id: string, data: unknown) {
         supplierName: rest.supplierName.trim(),
         issueDate: rest.issueDate,
         currency: rest.currency,
+        paymentType: rest.paymentType,
+        entryType: rest.entryType,
         taxRate: rest.taxRate,
         notes: notes?.trim() || null,
-        subtotal,
-        taxAmount,
-        total,
-        items: {
-          create: items.map((it, idx) => ({
-            description: it.description.trim(),
-            quantity: it.quantity,
-            unitPrice: it.unitPrice,
-            total: it.quantity * it.unitPrice,
-            sortOrder: it.sortOrder ?? idx,
-          })),
-        },
+        subtotal: calc.subtotal,
+        taxAmount: calc.taxAmount,
+        total: calc.total,
+        items: { create: [] },
       },
       include: { items: true, attachments: true },
     });

@@ -3,6 +3,7 @@ import { prisma } from "@/backend/prisma";
 import { Document, renderToBuffer } from "@react-pdf/renderer";
 import { InvoicePdfTemplate } from "@/backend/pdf/invoice-template";
 import { generateZatcaInvoiceQrDataUri } from "@/backend/pdf/zatca-qr";
+import { generateIbanQrDataUri } from "@/backend/pdf/iban-qr";
 import React from "react";
 
 function invoiceIdFromRequestUrl(pathname: string): string | null {
@@ -57,16 +58,17 @@ export async function GET(request: NextRequest, context: Params) {
 
     const settings = await prisma.companySettings.findFirst();
 
-    const zatcaQrDataUri =
-      (invoice.currency ?? "").toUpperCase() === "SAR"
-        ? await generateZatcaInvoiceQrDataUri(invoice)
-        : null;
+    const cur = (invoice.currency ?? "").toUpperCase();
+    const zatcaQrDataUri = cur === "SAR" ? await generateZatcaInvoiceQrDataUri(invoice) : null;
+    const ibanForQr = cur === "SAR" ? "SA1910000005200000544410" : cur === "BHD" ? "BH70BIB00100001297615" : "";
+    const ibanQrDataUri = ibanForQr ? await generateIbanQrDataUri(ibanForQr) : null;
 
     const buffer = await renderToBuffer(
       React.createElement(InvoicePdfTemplate, {
         invoice,
         settings,
         zatcaQrDataUri,
+        ibanQrDataUri,
       }) as React.ReactElement<React.ComponentProps<typeof Document>>,
     );
 

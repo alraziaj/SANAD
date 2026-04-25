@@ -216,6 +216,8 @@ model Invoice {
   taxRate       Float         @default(0)
   taxAmount     Float         @default(0)
   total         Float         @default(0)
+  /** If true: VAT amount is applied as discount (VAT stays visible but is not paid). */
+  discountVat   Boolean       @default(false)
   amountPaid    Float         @default(0)
   currency      String        @default("USD")
   fromCountry   String        @default("")
@@ -237,6 +239,12 @@ model Invoice {
   periodTo          DateTime?
   /** فاتورة شحن: هاتف المُرسل (يُستنسخ من العميل عند الاختيار ويبقى قابلاً للتعديل) */
   senderPhone       String?
+  /**
+   * فاتورة شحن: هل العميل المُختار هو المرسل أم المستلم؟
+   * - SENDER: العميل = المرسل
+   * - RECEIVER: العميل = المستلم (الافتراضي في الواجهة)
+   */
+  shippingClientRole String?
   /** فاتورة شحن: اسم المستلم وهاتفه (إدخال يدوي) */
   receiverName      String?
   receiverPhone     String?
@@ -271,6 +279,10 @@ model Purchase {
   supplierName   String
   issueDate      DateTime @default(now())
   currency       String   @default("USD")
+  /** Payment type: PURCHASE_INVOICE | CUSTOMS | SALARIES | OTHER */
+  paymentType    String   @default("PURCHASE_INVOICE")
+  /** Entry side: DEBIT (default) or CREDIT */
+  entryType      String   @default("DEBIT")
   taxRate        Float    @default(0)
   subtotal       Float    @default(0)
   taxAmount      Float    @default(0)
@@ -455,6 +467,12 @@ model Quote {
   periodTo             DateTime?
   /** شحن: هاتف المُرسل (يُستنسخ من العميل عند الاختيار، قابل للتعديل) */
   senderPhone          String?
+  /**
+   * شحن: هل العميل المُختار هو المرسل أم المستلم؟
+   * - SENDER: العميل = المرسل
+   * - RECEIVER: العميل = المستلم
+   */
+  shippingClientRole   String?
   /** شحن: اسم المستلم وهاتفه (إدخال يدوي) */
   receiverName         String?
   receiverPhone        String?
@@ -620,6 +638,22 @@ model WebsiteOrderRequest {
 
   /** LOCAL = محلي (same country, place-to-place); INTERNATIONAL = دولي */
   shipmentScope String @default("INTERNATIONAL")
+
+  /** نوع الطلب: SHIPPING (عرض سعر شحن) | STORAGE (عرض سعر تخزين) */
+  requestType String @default("SHIPPING")
+
+  /** شحن: هل العميل هو المرسل أم المستلم؟ */
+  shippingClientRole String?
+  /** شحن: هاتف المُرسل (عندما العميل = مستلم) أو هاتف العميل (عندما العميل = مرسل) */
+  senderPhone String?
+  /** شحن: اسم المستلم (عندما العميل = مرسل) أو اسم العميل (عندما العميل = مستلم) */
+  receiverName String?
+  /** شحن: هاتف المستلم */
+  receiverPhone String?
+
+  /** تخزين: بداية ونهاية الفترة */
+  storageFrom DateTime?
+  storageTo   DateTime?
 
   /** Shipment category key from website form dropdown (e.g. ELECTRONICS, OTHER). */
   cargoCategory String @default("OTHER")

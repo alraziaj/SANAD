@@ -1,6 +1,6 @@
 import React from "react";
 import { Document, Image, Page, Text, View } from "@react-pdf/renderer";
-import { colors, sharedStyles, formatDate, formatPdfNumber } from "./shared-styles";
+import { colors, sharedStyles, formatDate, formatPdfNumber, formatCurrencyNumber } from "./shared-styles";
 import type { Invoice, InvoiceItem, Client, CompanySettings, QuoteItem } from "@/generated/prisma";
 import {
   isSarDomesticFreightRoute,
@@ -19,8 +19,9 @@ import {
   BilingualKvRow,
   BilingualRoutePoint,
 } from "./pdf-bilingual";
-import { sanitizeForPdfText } from "./pdf-text-sanitize";
+import { sanitizeForPdfTextSafe as sanitizeForPdfText } from "./pdf-text-sanitize";
 import { PdfMoney } from "./pdf-money";
+import { formatIbanGroups } from "./iban-qr";
 
 type InvoiceWithRelations = Invoice & {
   client: Client;
@@ -33,6 +34,8 @@ type Props = {
   settings: CompanySettings | null;
   /** بيانات TLV ضمن QR — يُولَّد في مسار PDF للفواتير SAR فقط */
   zatcaQrDataUri?: string | null;
+  /** QR للآيبان لتسهيل النسخ (بديل عملي داخل PDF) */
+  ibanQrDataUri?: string | null;
   draft?: boolean;
 };
 
@@ -60,7 +63,13 @@ function stripZatcaIntlNote(raw: string | null | undefined): string {
     .trim();
 }
 
-export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, draft = false }: Props) {
+export function InvoicePdfTemplate({
+  invoice,
+  settings,
+  zatcaQrDataUri = null,
+  ibanQrDataUri = null,
+  draft = false,
+}: Props) {
   const isSaudi = (invoice.currency ?? "").toUpperCase() === "SAR";
   const isBahrain = (invoice.currency ?? "").toUpperCase() === "BHD";
   const isInternational = Boolean((invoice as unknown as { isInternational?: boolean }).isInternational);
@@ -95,15 +104,18 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
   const sarCrossBorder = isSaudi && isSarInternationalFreightRoute(invoice.fromCountry, invoice.toCountry);
   const sarDomestic = isSaudi && isSarDomesticFreightRoute(invoice.fromCountry, invoice.toCountry);
   const items = Array.isArray(invoice.items) ? invoice.items.filter(Boolean) : [];
-  const discountTotal = items.reduce(
+  const itemDiscountTotal = items.reduce(
     (s, it) => s + (Number((it as unknown as { discount?: number | null }).discount ?? 0) || 0),
     0,
   );
+  const discountTotal = itemDiscountTotal;
+  const totalBeforeDiscount = items.reduce((s, it) => s + (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0), 0);
   const hasAnyDiscountColumn = items.some(
     (it) =>
       (it as unknown as { discount?: number | null }).discount !== null &&
       (it as unknown as { discount?: number | null }).discount !== undefined,
   );
+  const hasDiscountEffect = discountTotal > 0;
   const cleanedNotes = sanitizeForPdfText(stripZatcaIntlNote(invoice.notes));
   const ksaLogoSrc = publicImageDataUri("Logo_formal_KSA.png") ?? "";
   const bhLogoSrc = publicImageDataUri("logo_formal_Bahrain.png") ?? "";
@@ -142,8 +154,19 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
         <Text style={sharedStyles.notesText}>IBAN</Text>
         <Text style={sharedStyles.notesText}> | </Text>
         <Text style={sharedStyles.notesText}>رقم الآيبان:</Text>
-        <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> SA1910000005200000544410</Text>
+        <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> {formatIbanGroups("SA1910000005200000544410")}</Text>
       </View>
+      {ibanQrDataUri ? (
+        <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 2 }}>
+          {/* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf/renderer Image has no alt */}
+          <Image src={ibanQrDataUri} style={{ width: 52, height: 52 }} />
+          <View style={{ width: 6 }} />
+          <View style={{ justifyContent: "center" }}>
+            <Text style={[sharedStyles.notesText, { fontSize: 7 }]}>Scan to copy IBAN</Text>
+            <Text style={[sharedStyles.notesText, { fontSize: 7 }]}>امسح لنسخ الآيبان</Text>
+          </View>
+        </View>
+      ) : null}
       <View style={{ flexDirection: "row", flexWrap: "nowrap" }}>
         <Text style={sharedStyles.notesText}>مؤسسة التميز لاين</Text>
         <Text style={sharedStyles.notesText}> | </Text>
@@ -158,17 +181,35 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
         <Text style={sharedStyles.notesText}> | </Text>
         <Text style={[sharedStyles.notesText, { fontSize: 8 }]}>Bahrain Islamic Bank</Text>
       </View>
-      <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
-        <Text style={sharedStyles.notesText}>Account name</Text>
-        <Text style={sharedStyles.notesText}> | </Text>
-        <Text style={sharedStyles.notesText}>اسم الحساب:</Text>
-        <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> Excellence for General Rrade and logisti</Text>
+      <View style={{ flexDirection: "column", marginBottom: 3 }}>
+        <View style={{ flexDirection: "row", flexWrap: "nowrap" }}>
+          <Text style={sharedStyles.notesText}>Account name</Text>
+          <Text style={sharedStyles.notesText}> | </Text>
+          <Text style={sharedStyles.notesText}>اسم الحساب:</Text>
+        </View>
+        <Text style={[sharedStyles.notesText, { fontSize: 8, marginTop: 1 }]}>
+          {" "}
+          {sanitizeForPdfText("EXCELLENCE FOR GENRAL TRADE AND LOGISTICS SERVICE")}
+        </Text>
       </View>
-      <View style={{ flexDirection: "row", flexWrap: "nowrap" }}>
-        <Text style={sharedStyles.notesText}>IBAN</Text>
-        <Text style={sharedStyles.notesText}> | </Text>
-        <Text style={sharedStyles.notesText}>رقم الآيبان:</Text>
-        <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> BH70BIB00100001297615</Text>
+      <View style={{ flexDirection: "column" }}>
+        <View style={{ flexDirection: "row", flexWrap: "nowrap" }}>
+          <Text style={sharedStyles.notesText}>IBAN</Text>
+          <Text style={sharedStyles.notesText}> | </Text>
+          <Text style={sharedStyles.notesText}>رقم الآيبان:</Text>
+          <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> {formatIbanGroups("BH70BIB00100001297615")}</Text>
+        </View>
+        {ibanQrDataUri ? (
+          <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 2 }}>
+            {/* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf/renderer Image has no alt */}
+            <Image src={ibanQrDataUri} style={{ width: 52, height: 52 }} />
+            <View style={{ width: 6 }} />
+            <View style={{ justifyContent: "center" }}>
+              <Text style={[sharedStyles.notesText, { fontSize: 7 }]}>Scan to copy IBAN</Text>
+              <Text style={[sharedStyles.notesText, { fontSize: 7 }]}>امسح لنسخ الآيبان</Text>
+            </View>
+          </View>
+        ) : null}
       </View>
     </View>
   ) : settings?.bankDetails ? (
@@ -183,41 +224,7 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
       <Page size="A4" style={sharedStyles.page}>
         {draft ? (
           <>
-            {/* Micro pattern (engraving-like) - visible mainly on zoom */}
-            <View
-              fixed
-              style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                zIndex: 0,
-                transform: "rotate(45deg)",
-              }}
-            >
-              {Array.from({ length: 34 }).flatMap((_, row) =>
-                Array.from({ length: 16 }).map((__, col) => (
-                  <Text
-                    key={`pat-${row}-${col}`}
-                    style={{
-                      position: "absolute",
-                      top: -240 + row * 50,
-                      left: -260 + col * 120 + (row % 2) * 40,
-                      fontSize: 6,
-                      fontWeight: 700,
-                      color: "#ef4444",
-                      opacity: 0.03,
-                      letterSpacing: 1.1,
-                    }}
-                  >
-                    DRAFT  مسودة
-                  </Text>
-                )),
-              )}
-            </View>
-
-            {/* Main watermark */}
+            {/* Draft watermark (keep minimal to avoid textkit bidi/layout edge cases). */}
             <Text
               fixed
               style={{
@@ -235,7 +242,7 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
                 lineHeight: 0.9,
               }}
             >
-              {"DRAFT\nمسودة"}
+              DRAFT
             </Text>
           </>
         ) : null}
@@ -506,25 +513,43 @@ export function InvoicePdfTemplate({ invoice, settings, zatcaQrDataUri = null, d
         <View style={sharedStyles.totalsWithPaymentRow}>
           {paymentInfoBlock ? paymentInfoBlock : <View style={{ flexGrow: 1, flexBasis: 0 }} />}
           <View style={sharedStyles.totalsSection}>
-            <View style={sharedStyles.totalRow}>
-              <BiInlineTotalColumn en="Subtotal:" ar="المجموع الفرعي:" />
-              <View style={sharedStyles.totalValueBox}>
-                <PdfMoney amount={invoice.subtotal} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
+            {hasDiscountEffect ? (
+              <>
+                <View style={sharedStyles.totalRow}>
+                  <BiInlineTotalColumn en="Before discount:" ar="قبل الخصم:" />
+                  <View style={sharedStyles.totalValueBox}>
+                    <Text style={sharedStyles.totalValueStriked as never}>
+                      {formatCurrencyNumber(totalBeforeDiscount, invoice.currency)}
+                    </Text>
+                  </View>
+                </View>
+                <View style={sharedStyles.totalRow}>
+                  <BiInlineTotalColumn en="Discount:" ar="إجمالي الخصم:" />
+                  <View style={sharedStyles.totalValueBox}>
+                    <PdfMoney amount={discountTotal} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
+                  </View>
+                </View>
+                <View style={sharedStyles.totalRow}>
+                  <BiInlineTotalColumn en="Subtotal:" ar="المجموع الفرعي:" />
+                  <View style={sharedStyles.totalValueBox}>
+                    <PdfMoney amount={invoice.subtotal} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
+                  </View>
+                </View>
+              </>
+            ) : (
+              <View style={sharedStyles.totalRow}>
+                <BiInlineTotalColumn en="Subtotal:" ar="المجموع الفرعي:" />
+                <View style={sharedStyles.totalValueBox}>
+                  <PdfMoney amount={invoice.subtotal} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
+                </View>
               </View>
-            </View>
+            )}
+
             {invoice.taxRate > 0 ? (
               <View style={sharedStyles.totalRow}>
                 <BiInlineVatLabels rate={invoice.taxRate} />
                 <View style={sharedStyles.totalValueBox}>
                   <PdfMoney amount={invoice.taxAmount} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
-                </View>
-              </View>
-            ) : null}
-            {hasAnyDiscountColumn && discountTotal > 0 ? (
-              <View style={sharedStyles.totalRow}>
-                <BiInlineTotalColumn en="Discount:" ar="إجمالي الخصم:" />
-                <View style={sharedStyles.totalValueBox}>
-                  <PdfMoney amount={discountTotal} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
                 </View>
               </View>
             ) : null}

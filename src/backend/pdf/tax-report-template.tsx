@@ -2,7 +2,8 @@ import React from "react";
 import { Document, Image, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 import { colors, sharedStyles, formatCurrencyNumber } from "./shared-styles";
 import { publicImageDataUri } from "./pdf-assets";
-import { sanitizeForPdfText } from "./pdf-text-sanitize";
+import { sanitizeForPdfTextSafe as sanitizeForPdfText } from "./pdf-text-sanitize";
+import { RiyalIcon } from "./riyal-icon";
 
 export type TaxReportRow = {
   dateIso: string;
@@ -25,7 +26,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 15, fontWeight: "bold", color: colors.primary, textAlign: "right" },
   titleEn: { fontSize: 10, fontWeight: "bold", color: colors.primary, textAlign: "right", marginTop: 3 },
   periodLine: { fontSize: 9, color: colors.textLight, textAlign: "right", marginTop: 4 },
-  table: { marginTop: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 6, overflow: "hidden" },
+  table: { marginTop: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 6, overflow: "hidden" },
   th: { backgroundColor: colors.headerBg, borderBottomWidth: 1, borderBottomColor: colors.border, padding: 6 },
   thText: { fontSize: 9, fontWeight: "bold", color: colors.text },
   /** Avoid `gap` here — Yoga + Next/Turbopack bundles have triggered layout/reconciler bugs. */
@@ -48,6 +49,8 @@ const styles = StyleSheet.create({
   summaryLabelText: { fontSize: 9, fontWeight: "bold", color: colors.text, textAlign: "right" },
   summaryValueText: { fontSize: 9, fontWeight: "bold", color: colors.text, textAlign: "right" },
   thCurrencySuffix: { fontSize: 9, fontWeight: "bold", color: colors.text, marginLeft: 4 },
+  currencyIcon: { width: 10, height: 10, objectFit: "contain", marginLeft: 4 },
+  moneyInline: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end" },
 });
 
 function formatIsoDate(iso: string): string {
@@ -64,9 +67,26 @@ function fmtNumberOnly(amount: number, currency: string): string {
   return formatCurrencyNumber(Number(amount ?? 0) || 0, currency);
 }
 
+function CurrencyMark({ currency }: { currency: string }) {
+  const cur = (currency ?? "").toUpperCase();
+  if (cur === "SAR") {
+    // Rendering SVGs as <Image> is unreliable in React-PDF; use inline icon paths instead.
+    return <RiyalIcon size={10} color={colors.text} />;
+  }
+  return <Text style={styles.thCurrencySuffix}>{cur}</Text>;
+}
+
+function MoneyWithCurrency({ amount, currency }: { amount: number; currency: string }) {
+  return (
+    <View style={styles.moneyInline}>
+      <CurrencyMark currency={currency} />
+      <Text style={styles.summaryValueText}>{fmtNumberOnly(amount, currency)}</Text>
+    </View>
+  );
+}
+
 export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals }: Props) {
   const cur = (currency ?? "").toUpperCase();
-  const isSaudi = cur === "SAR";
   const isBahrain = cur === "BHD";
   const ksaLogoSrc = publicImageDataUri("Logo_formal_KSA.png") ?? "";
   const bhLogoSrc = publicImageDataUri("logo_formal_Bahrain.png") ?? "";
@@ -82,9 +102,13 @@ export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals }:
   const companyCr = isBahrain ? "رقم السجل التجاري: 82568-1" : "رقم السجل التجاري: 2050180876";
   const companyVat = isBahrain ? "الرقم الضريبي: 220015783200002" : "الرقم الضريبي: 312001104400003";
 
+  // `sharedStyles.page.paddingTop` is tuned for invoices; tax report header can be taller
+  // (company name + period line), so we reserve extra space to prevent overlap.
+  const pageStyle = { ...sharedStyles.page, paddingTop: 220 };
+
   return (
     <Document>
-      <Page size="A4" style={sharedStyles.page}>
+      <Page size="A4" style={pageStyle}>
         <View style={sharedStyles.header} fixed>
           <View style={sharedStyles.headerLogoCorner}>
             {logoSrc ? <Image src={logoSrc} style={sharedStyles.logoCompact} /> : null}
@@ -117,15 +141,15 @@ export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals }:
             <Text style={[styles.colDetails, styles.thText]}>التفاصيل</Text>
             <View style={[styles.colDebit, styles.thInline]}>
               <Text style={styles.thText}>مدين</Text>
-              <Text style={styles.thCurrencySuffix}>{isSaudi ? "ر.س" : cur}</Text>
+              <CurrencyMark currency={cur} />
             </View>
             <View style={[styles.colCredit, styles.thInline]}>
               <Text style={styles.thText}>دائن</Text>
-              <Text style={styles.thCurrencySuffix}>{isSaudi ? "ر.س" : cur}</Text>
+              <CurrencyMark currency={cur} />
             </View>
             <View style={[styles.colBalance, styles.thInline]}>
               <Text style={styles.thText}>الرصيد</Text>
-              <Text style={styles.thCurrencySuffix}>{isSaudi ? "ر.س" : cur}</Text>
+              <CurrencyMark currency={cur} />
             </View>
           </View>
           {rows.length === 0 ? (
@@ -155,7 +179,7 @@ export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals }:
                 <Text style={styles.summaryLabelText}>إجمالي العمليات (مدين)</Text>
               </View>
               <View style={styles.summaryValueCell}>
-                <Text style={styles.summaryValueText}>{fmtNumberOnly(totals.debit, cur)}</Text>
+                <MoneyWithCurrency amount={totals.debit} currency={cur} />
               </View>
             </View>
             <View style={styles.summaryRow}>
@@ -163,7 +187,7 @@ export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals }:
                 <Text style={styles.summaryLabelText}>إجمالي العمليات (دائن)</Text>
               </View>
               <View style={styles.summaryValueCell}>
-                <Text style={styles.summaryValueText}>{fmtNumberOnly(totals.credit, cur)}</Text>
+                <MoneyWithCurrency amount={totals.credit} currency={cur} />
               </View>
             </View>
             <View style={styles.summaryRow}>
@@ -171,7 +195,7 @@ export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals }:
                 <Text style={styles.summaryLabelText}>الرصيد النهائي (مدين - دائن)</Text>
               </View>
               <View style={styles.summaryValueCell}>
-                <Text style={styles.summaryValueText}>{fmtNumberOnly(totals.balance, cur)}</Text>
+                <MoneyWithCurrency amount={totals.balance} currency={cur} />
               </View>
             </View>
             <View style={styles.summaryRow}>
@@ -179,7 +203,7 @@ export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals }:
                 <Text style={styles.summaryLabelText}>الضريبة المستحقة للدفع</Text>
               </View>
               <View style={styles.summaryValueCell}>
-                <Text style={styles.summaryValueText}>{fmtNumberOnly(totals.payable, cur)}</Text>
+                <MoneyWithCurrency amount={totals.payable} currency={cur} />
               </View>
             </View>
             <View style={[styles.summaryRow, styles.summaryRowLast]}>
@@ -187,7 +211,7 @@ export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals }:
                 <Text style={styles.summaryLabelText}>الضريبة المستحقة للاسترداد</Text>
               </View>
               <View style={styles.summaryValueCell}>
-                <Text style={styles.summaryValueText}>{fmtNumberOnly(totals.refundable, cur)}</Text>
+                <MoneyWithCurrency amount={totals.refundable} currency={cur} />
               </View>
             </View>
           </View>

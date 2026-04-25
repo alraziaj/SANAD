@@ -1,23 +1,16 @@
 import { z } from "zod";
 
-export const purchaseItemSchema = z.object({
-  id: z.string().optional(),
-  description: z.string().min(1, "الصنف مطلوب"),
-  quantity: z.number().positive("الكمية يجب أن تكون أكبر من صفر"),
-  unitPrice: z.number().min(0, "السعر يجب أن يكون صفراً أو أكثر"),
-  total: z.number().min(0),
-  sortOrder: z.number().int().default(0),
-});
-
 export const purchaseSchema = z.object({
-  supplierName: z.string().min(1, "اسم المورد مطلوب"),
+  supplierName: z.string().min(1, "اسم الجهة مطلوب"),
   issueDate: z.string().or(z.date()).transform((val) => new Date(val)),
   currency: z.string().min(1),
+  paymentType: z.enum(["PURCHASE_INVOICE", "CUSTOMS", "SALARIES", "OTHER"]).default("PURCHASE_INVOICE"),
+  entryType: z.enum(["DEBIT", "CREDIT"]).default("DEBIT"),
   taxRate: z.number().min(0).max(100).default(0),
+  /** Amount is final and already includes VAT (if any). */
+  totalAmount: z.number().min(0, "المبلغ غير صالح").default(0),
   notes: z.string().optional().nullable(),
-  items: z.array(purchaseItemSchema).min(1, "سطر واحد على الأقل"),
 });
 
 export type PurchaseFormData = z.infer<typeof purchaseSchema>;
-export type PurchaseItemFormData = z.infer<typeof purchaseItemSchema>;
 

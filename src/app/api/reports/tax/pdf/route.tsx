@@ -18,7 +18,28 @@ function parseDateParam(v: string | null): Date | null {
 
 /** Avoid NaN from Prisma Decimal / bad data — @react-pdf text layout can crash if Intl emits "nan" glyphs. */
 function safeMoney(n: unknown): number {
-  const x = typeof n === "number" ? n : Number(n);
+  if (typeof n === "number") return Number.isFinite(n) ? n : 0;
+  if (typeof n === "string") {
+    const x = Number(n);
+    return Number.isFinite(x) ? x : 0;
+  }
+  if (n && typeof n === "object") {
+    const any = n as { toNumber?: () => number; toString?: () => string; valueOf?: () => unknown };
+    if (typeof any.toNumber === "function") {
+      const x = any.toNumber();
+      return Number.isFinite(x) ? x : 0;
+    }
+    if (typeof any.valueOf === "function") {
+      const v = any.valueOf();
+      const x = typeof v === "number" ? v : Number(v);
+      if (Number.isFinite(x)) return x;
+    }
+    if (typeof any.toString === "function") {
+      const x = Number(any.toString());
+      return Number.isFinite(x) ? x : 0;
+    }
+  }
+  const x = Number(n);
   return Number.isFinite(x) ? x : 0;
 }
 
@@ -63,7 +84,14 @@ export async function GET(request: NextRequest) {
       }),
       prisma.purchase.findMany({
         where: { userId: ownerId, currency, issueDate: { gte: start, lte: end } },
-        select: { issueDate: true, purchaseNumber: true, taxAmount: true, supplierName: true },
+        select: {
+          issueDate: true,
+          purchaseNumber: true,
+          taxAmount: true,
+          supplierName: true,
+          entryType: true,
+          paymentType: true,
+        },
         orderBy: { issueDate: "asc" },
       }),
       prisma.creditNote.findMany({
@@ -101,12 +129,22 @@ export async function GET(request: NextRequest) {
     }
     for (const p of purchases) {
       const tax = safeMoney(p.taxAmount);
+      const entryType = String((p as unknown as { entryType?: string | null }).entryType ?? "DEBIT").toUpperCase();
+      const paymentType = String((p as unknown as { paymentType?: string | null }).paymentType ?? "").trim();
+      const typeAr =
+        paymentType === "CUSTOMS"
+          ? "جمارك"
+          : paymentType === "SALARIES"
+            ? "رواتب"
+            : paymentType === "OTHER"
+              ? "أخرى"
+              : "فاتورة شراء";
       entries.push({
         date: p.issueDate,
         ref: String(p.purchaseNumber ?? ""),
-        details: `فاتورة مشتريات من ${p.supplierName ?? "مورد"}`,
-        debit: Math.max(0, tax),
-        credit: 0,
+        details: `${typeAr} — ${p.supplierName ?? "—"}`,
+        debit: entryType === "CREDIT" ? 0 : Math.max(0, tax),
+        credit: entryType === "CREDIT" ? Math.max(0, tax) : 0,
       });
     }
     for (const cn of creditNotes) {

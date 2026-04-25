@@ -1,6 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { mkdir, writeFile } from "fs/promises";
-import path from "path";
 import { randomUUID } from "crypto";
 import { prisma } from "@/backend/prisma";
 import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
@@ -10,7 +8,7 @@ import {
   PURCHASE_ATTACHMENT_MAX_PER_PURCHASE,
   isAllowedPurchaseAttachmentMime,
 } from "@/backend/purchase-attachments/config";
-import { fsPathForStorageKey } from "@/backend/purchase-attachments/paths";
+import { savePurchaseAttachment } from "@/backend/purchase-attachments/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,9 +67,7 @@ export async function POST(request: NextRequest, context: Params) {
     const attachmentId = randomUUID();
     const storageKey = `${ownerId}/${purchase.id}/${attachmentId}${ext}`;
     const buf = Buffer.from(await file.arrayBuffer());
-    const fullPath = fsPathForStorageKey(storageKey);
-    await mkdir(path.dirname(fullPath), { recursive: true });
-    await writeFile(fullPath, buf);
+    await savePurchaseAttachment(storageKey, buf, mimeType);
 
     const originalName = file.name.trim().slice(0, 240) || `file${ext}`;
 
@@ -90,12 +86,6 @@ export async function POST(request: NextRequest, context: Params) {
       });
       return NextResponse.json({ success: true, attachment: created });
     } catch (e) {
-      try {
-        const { unlink } = await import("fs/promises");
-        await unlink(fullPath);
-      } catch {
-        /* ignore */
-      }
       throw e;
     }
   } catch (e) {
