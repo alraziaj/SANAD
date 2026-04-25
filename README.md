@@ -17,6 +17,7 @@
 | Forms | React Hook Form + Zod | Latest |
 ## Getting Started
 ```bash
+
 # 1. Init project
 npx create-next-app@latest . --typescript --tailwind --eslint --app --src-dir --turbopack
 
