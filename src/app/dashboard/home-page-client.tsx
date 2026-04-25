@@ -1,10 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { FileSpreadsheet, FileText, FolderDown, Loader2, X } from "lucide-react";
+import { FileDown, FileSpreadsheet, FileText, FolderDown, Loader2, Send, X } from "lucide-react";
 import { toast } from "sonner";
+import { useRouter } from "next/navigation";
 import type { DashboardStatsPayload } from "@/backend/actions/stats-actions";
 import { StatsExcelExportDialog } from "@/components/dashboard/stats-excel-export-dialog";
+import { AccountStatementDialog } from "@/components/dashboard/account-statement-dialog";
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -18,6 +20,7 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 export function HomePageClient({ initialStats }: { initialStats: DashboardStatsPayload }) {
+  const router = useRouter();
   const [excelOpen, setExcelOpen] = useState(false);
   const [taxOpen, setTaxOpen] = useState(false);
   const [taxFrom, setTaxFrom] = useState(() => initialStats.range.startIso.slice(0, 10));
@@ -32,6 +35,8 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
   const [paymentsDocsFrom, setPaymentsDocsFrom] = useState(() => initialStats.range.startIso.slice(0, 10));
   const [paymentsDocsTo, setPaymentsDocsTo] = useState(() => initialStats.range.endIso.slice(0, 10));
   const [paymentsDocsBusy, setPaymentsDocsBusy] = useState(false);
+
+  const [acctStmtOpen, setAcctStmtOpen] = useState(false);
 
   const availableCurrencies = useMemo(() => {
     const s = new Set<string>(initialStats.availableCurrencies || []);
@@ -146,6 +151,33 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
         >
           <FileSpreadsheet className="h-5 w-5 text-brand-light" aria-hidden />
           إصدار تقرير اكسل
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAcctStmtOpen(true)}
+          className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm hover:bg-gray-50"
+        >
+          <FileDown className="h-5 w-5 text-brand-light" aria-hidden />
+          كشف حساب
+        </button>
+
+        <button
+          type="button"
+          onClick={() => router.push("/dashboard/invoices?bulk=1")}
+          className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 shadow-sm hover:bg-emerald-100"
+        >
+          <Send className="h-5 w-5 text-emerald-600" aria-hidden />
+          إرسال مجمع - فواتير
+        </button>
+
+        <button
+          type="button"
+          onClick={() => router.push("/dashboard/quotations?bulk=1")}
+          className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 shadow-sm hover:bg-emerald-100"
+        >
+          <Send className="h-5 w-5 text-emerald-600" aria-hidden />
+          إرسال مجمع - عروض أسعار
         </button>
       </div>
 
@@ -338,6 +370,11 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
           </div>
         </div>
       ) : null}
+
+      <AccountStatementDialog
+        open={acctStmtOpen}
+        onClose={() => setAcctStmtOpen(false)}
+      />
     </div>
   );
 }

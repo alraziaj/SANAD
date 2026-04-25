@@ -15,6 +15,7 @@ import { QuoteStatus } from "@/generated/prisma/enums";
 import { ConfirmLockActionDialog } from "@/components/dashboard/confirm-lock-action-dialog";
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { QuoteBulkDialog } from "@/components/dashboard/quote-bulk-dialog";
+import { AccountStatementDialog } from "@/components/dashboard/account-statement-dialog";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { startDashboardRouteTransition } from "@/components/dashboard/dashboard-route-transition";
 import { QUOTE_CURRENCY_OPTIONS, normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
@@ -32,13 +33,14 @@ import {
   Plus,
   Receipt,
   RefreshCw,
+  Search,
   Send,
   Trash2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { QuotePrefillFromWebsiteOrder } from "@/frontend/types/quote-from-order";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -218,12 +220,16 @@ export function QuotationsPageClient({
   employeeCurrencies,
 }: Props) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [quotes, setQuotes] = useState(initialQuotes);
-  const [currencyFilter, setCurrencyFilter] = useState<string>("");
+  const [filterMode, setFilterMode] = useState<"" | "currency" | "search" | "customer">("");
+  const [filterValue, setFilterValue] = useState("");
   const [clients, setClients] = useState(() => [...initialClients]);
   const [modalOpen, setModalOpen] = useState(false);
+  // ── Account statement ────────────────────────────────────────
+  const [acctStmtOpen, setAcctStmtOpen] = useState(false);
   // ── Bulk state ──────────────────────────────────────────────
   const [bulkMode, setBulkMode] = useState(false);
   const [bulkClientId, setBulkClientId] = useState("");
@@ -292,6 +298,13 @@ export function QuotationsPageClient({
     setPortalTarget(document.getElementById("dashboard-modal-root") ?? document.body);
   }, []);
 
+  useEffect(() => {
+    if (searchParams.get("bulk") === "1") {
+      setBulkMode(true);
+      router.replace("/dashboard/quotations");
+    }
+  }, [searchParams, router]);
+
   /** Employee-restricted quotes (pre-filter by allowed currencies). */
   const employeeQuotes = useMemo(() => {
     if (!employeeCurrencies || employeeCurrencies.length === 0) return quotes;
@@ -308,11 +321,35 @@ export function QuotationsPageClient({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [employeeQuotes]);
 
+  const allUniqueClients = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const q of employeeQuotes) {
+      if (!map.has(q.client.id)) map.set(q.client.id, q.client.name);
+    }
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [employeeQuotes]);
+
   const filteredQuotes = useMemo(() => {
-    const c = currencyFilter.trim().toUpperCase();
-    if (!c) return employeeQuotes;
-    return employeeQuotes.filter((q) => String(q.currency ?? "").trim().toUpperCase() === c);
-  }, [currencyFilter, employeeQuotes]);
+    let result = employeeQuotes;
+    if (filterMode === "currency" && filterValue) {
+      result = result.filter(
+        (q) => String(q.currency ?? "").trim().toUpperCase() === filterValue.trim().toUpperCase(),
+      );
+    } else if (filterMode === "customer" && filterValue) {
+      result = result.filter((q) => q.client.id === filterValue);
+    } else if (filterMode === "search" && filterValue.trim()) {
+      const sq = filterValue.trim().toLowerCase();
+      result = result.filter(
+        (q) =>
+          q.quoteNumber.toLowerCase().includes(sq) ||
+          q.client.name.toLowerCase().includes(sq) ||
+          (q.notes ?? "").toLowerCase().includes(sq),
+      );
+    }
+    return result;
+  }, [filterMode, filterValue, employeeQuotes]);
 
   const bulkFilteredQuotes = useMemo(() => {
     if (!bulkClientId) return [];
@@ -1002,15 +1039,11 @@ export function QuotationsPageClient({
           <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => { setBulkMode((v) => !v); setBulkClientId(""); setBulkDateFrom(""); setBulkDateTo(""); setBulkStatusFilter("all"); }}
-            className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/35 focus-visible:ring-offset-2 ${
-              bulkMode
-                ? "border-emerald-400 bg-emerald-600 text-white"
-                : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-300 hover:bg-emerald-100"
-            }`}
+            onClick={() => setAcctStmtOpen(true)}
+            className="inline-flex items-center gap-2 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
           >
-            <span className={`inline-flex size-9 items-center justify-center rounded-xl shadow-sm ${bulkMode ? "bg-white/20" : "bg-emerald-600 text-white"}`} aria-hidden>
-              <Send className="h-4 w-4" strokeWidth={2.25} />
+            <span className="inline-flex size-9 items-center justify-center rounded-xl bg-brand-light text-white shadow-sm" aria-hidden>
+              <FileDown className="h-4 w-4" strokeWidth={2.25} />
             </span>
             <span className="whitespace-nowrap">كشف حساب</span>
           </button>
@@ -1045,19 +1078,72 @@ export function QuotationsPageClient({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-        <label className="text-sm font-medium text-gray-700">العملة</label>
-        <select
-          value={currencyFilter}
-          onChange={(e) => setCurrencyFilter(e.target.value)}
-          className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-        >
-          <option value="">الكل</option>
-          {availableCurrencies.map((cur) => (
-            <option key={cur} value={cur}>
-              {cur}
-            </option>
-          ))}
-        </select>
+          {/* Filter-type selector */}
+          <select
+            value={filterMode}
+            onChange={(e) => {
+              setFilterMode(e.target.value as typeof filterMode);
+              setFilterValue("");
+            }}
+            className="h-9 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+          >
+            <option value="">— تصفية —</option>
+            <option value="currency">العملة</option>
+            <option value="customer">العملاء</option>
+            <option value="search">البحث</option>
+          </select>
+
+          {/* Currency value */}
+          {filterMode === "currency" && (
+            <select
+              value={filterValue}
+              onChange={(e) => setFilterValue(e.target.value)}
+              className="h-9 rounded-xl border border-brand-light bg-white px-3 text-sm text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+            >
+              <option value="">الكل</option>
+              {availableCurrencies.map((cur) => (
+                <option key={cur} value={cur}>{cur}</option>
+              ))}
+            </select>
+          )}
+
+          {/* Customer value */}
+          {filterMode === "customer" && (
+            <select
+              value={filterValue}
+              onChange={(e) => setFilterValue(e.target.value)}
+              className="h-9 rounded-xl border border-brand-light bg-white px-3 text-sm text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+            >
+              <option value="">— كل العملاء —</option>
+              {allUniqueClients.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          )}
+
+          {/* Search value */}
+          {filterMode === "search" && (
+            <div className="relative flex-1 min-w-[180px]">
+              <Search className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+              <input
+                type="text"
+                value={filterValue}
+                onChange={(e) => setFilterValue(e.target.value)}
+                placeholder="ابحث برقم العرض أو اسم العميل أو الملاحظات…"
+                autoFocus
+                className="h-9 w-full rounded-xl border border-brand-light bg-white pe-9 ps-3 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+              />
+              {filterValue && (
+                <button
+                  type="button"
+                  onClick={() => setFilterValue("")}
+                  className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -2570,6 +2656,12 @@ export function QuotationsPageClient({
           onClose={() => setBulkSendMode(null)}
         />
       )}
+
+      <AccountStatementDialog
+        open={acctStmtOpen}
+        onClose={() => setAcctStmtOpen(false)}
+        clients={clients}
+      />
     </div>
   );
 }

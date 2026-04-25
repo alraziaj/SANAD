@@ -18,6 +18,7 @@ import { ConfirmLockActionDialog } from "@/components/dashboard/confirm-lock-act
 import { InvoiceEmailPreviewDialog } from "@/components/dashboard/invoice-email-preview-dialog";
 import { InvoiceWhatsAppPreviewDialog } from "@/components/dashboard/invoice-whatsapp-preview-dialog";
 import { InvoiceBulkDialog } from "@/components/dashboard/invoice-bulk-dialog";
+import { AccountStatementDialog } from "@/components/dashboard/account-statement-dialog";
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES } from "@/frontend/constants/quote-currencies";
@@ -39,6 +40,7 @@ import {
   Plus,
   Receipt,
   RefreshCw,
+  Search,
   Send,
   TrendingDown,
   TrendingUp,
@@ -47,7 +49,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
 
 export type InvoiceListRow = Invoice & {
@@ -255,11 +257,13 @@ export function InvoicesPageClient({
   employeeCurrencies,
 }: Props) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [invoices, setInvoices] = useState(initialInvoices);
   const [listScope, setListScope] = useState<ListScope>(initialListScope);
-  const [currencyFilter, setCurrencyFilter] = useState<string>("");
+  const [filterMode, setFilterMode] = useState<"" | "currency" | "search" | "customer">("");
+  const [filterValue, setFilterValue] = useState("");
   const [clients, setClients] = useState(() => [...initialClients]);
   const scopeEffectSkip = useRef(true);
   const scopeFetchGen = useRef(0);
@@ -274,6 +278,8 @@ export function InvoicesPageClient({
     null | { kind: "send" | "pdf"; inv: InvoiceListRow; after: "send" | "whatsapp" | "pdf" }
   >(null);
   const [emailPreview, setEmailPreview] = useState<null | { inv: InvoiceListRow }>(null);
+  // ── Account statement ────────────────────────────────────────
+  const [acctStmtOpen, setAcctStmtOpen] = useState(false);
   // ── Bulk state ──────────────────────────────────────────────
   const [bulkMode, setBulkMode] = useState(false);
   const [bulkClientId, setBulkClientId] = useState("");
@@ -368,6 +374,13 @@ export function InvoicesPageClient({
   useEffect(() => {
     setPortalTarget(document.getElementById("dashboard-modal-root") ?? document.body);
   }, []);
+
+  useEffect(() => {
+    if (searchParams.get("bulk") === "1") {
+      setBulkMode(true);
+      router.replace("/dashboard/invoices");
+    }
+  }, [searchParams, router]);
 
   const anyModalOpen = addOpen || editTarget !== null || attachmentsInvoice !== null || adjustmentModal !== null;
 
@@ -513,11 +526,35 @@ export function InvoicesPageClient({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [employeeInvoices]);
 
+  const allUniqueClients = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const inv of employeeInvoices) {
+      if (!map.has(inv.client.id)) map.set(inv.client.id, inv.client.name);
+    }
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [employeeInvoices]);
+
   const filteredInvoices = useMemo(() => {
-    const c = currencyFilter.trim().toUpperCase();
-    if (!c) return employeeInvoices;
-    return employeeInvoices.filter((inv) => String(inv.currency ?? "").trim().toUpperCase() === c);
-  }, [currencyFilter, employeeInvoices]);
+    let result = employeeInvoices;
+    if (filterMode === "currency" && filterValue) {
+      result = result.filter(
+        (inv) => String(inv.currency ?? "").trim().toUpperCase() === filterValue.trim().toUpperCase(),
+      );
+    } else if (filterMode === "customer" && filterValue) {
+      result = result.filter((inv) => inv.client.id === filterValue);
+    } else if (filterMode === "search" && filterValue.trim()) {
+      const q = filterValue.trim().toLowerCase();
+      result = result.filter(
+        (inv) =>
+          inv.invoiceNumber.toLowerCase().includes(q) ||
+          inv.client.name.toLowerCase().includes(q) ||
+          (inv.notes ?? "").toLowerCase().includes(q),
+      );
+    }
+    return result;
+  }, [filterMode, filterValue, employeeInvoices]);
 
   const bulkFilteredInvoices = useMemo(() => {
     if (!bulkClientId) return [];
@@ -1443,15 +1480,11 @@ export function InvoicesPageClient({
           <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => { setBulkMode((v) => !v); setBulkClientId(""); setBulkDateFrom(""); setBulkDateTo(""); setBulkStatusFilter("all"); }}
-            className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/35 focus-visible:ring-offset-2 ${
-              bulkMode
-                ? "border-emerald-400 bg-emerald-600 text-white"
-                : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-300 hover:bg-emerald-100"
-            }`}
+            onClick={() => setAcctStmtOpen(true)}
+            className="inline-flex items-center gap-2 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
           >
-            <span className={`inline-flex size-9 items-center justify-center rounded-xl shadow-sm ${bulkMode ? "bg-white/20" : "bg-emerald-600 text-white"}`} aria-hidden>
-              <Send className="h-4 w-4" strokeWidth={2.25} />
+            <span className="inline-flex size-9 items-center justify-center rounded-xl bg-brand-light text-white shadow-sm" aria-hidden>
+              <FileDown className="h-4 w-4" strokeWidth={2.25} />
             </span>
             <span className="whitespace-nowrap">كشف حساب</span>
           </button>
@@ -1485,47 +1518,86 @@ export function InvoicesPageClient({
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap gap-2">
-        {(
-          [
-            { id: "from_quote" as const, label: "من عرض محوّل" },
-            { id: "manual" as const, label: "يدوي" },
-            { id: "all" as const, label: "الكل" },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setListScope(t.id)}
-            disabled={scopeListLoading}
-            className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors disabled:cursor-wait disabled:opacity-70 ${
-              listScope === t.id
-                ? "bg-brand-light text-white shadow-sm"
-                : "bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50"
-            }`}
-          >
-            {scopeListLoading && listScope === t.id ? (
-              <Loader2 className="h-4 w-4 shrink-0 animate-spin" strokeWidth={2.5} aria-hidden />
-            ) : null}
-            {t.label}
-          </button>
-        ))}
-        </div>
-
         <div className="mt-3 flex flex-wrap items-center gap-2">
-        <label className="text-sm font-medium text-gray-700">العملة</label>
-        <select
-          value={currencyFilter}
-          onChange={(e) => setCurrencyFilter(e.target.value)}
-          className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-        >
-          <option value="">الكل</option>
-          {availableCurrencies.map((cur) => (
-            <option key={cur} value={cur}>
-              {cur}
-            </option>
-          ))}
-        </select>
+          {/* Scope (triggers server fetch — kept separate) */}
+          <select
+            value={listScope}
+            onChange={(e) => setListScope(e.target.value as ListScope)}
+            disabled={scopeListLoading}
+            className="h-9 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:cursor-wait disabled:opacity-70"
+          >
+            <option value="all">النوع: الكل</option>
+            <option value="from_quote">من عرض محوّل</option>
+            <option value="manual">يدوي</option>
+          </select>
+          {scopeListLoading && <Loader2 className="h-4 w-4 animate-spin text-gray-400" strokeWidth={2.5} aria-hidden />}
+
+          {/* Filter-type selector */}
+          <select
+            value={filterMode}
+            onChange={(e) => {
+              setFilterMode(e.target.value as typeof filterMode);
+              setFilterValue("");
+            }}
+            className="h-9 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+          >
+            <option value="">— تصفية —</option>
+            <option value="currency">العملة</option>
+            <option value="customer">العملاء</option>
+            <option value="search">البحث</option>
+          </select>
+
+          {/* Currency value */}
+          {filterMode === "currency" && (
+            <select
+              value={filterValue}
+              onChange={(e) => setFilterValue(e.target.value)}
+              className="h-9 rounded-xl border border-brand-light bg-white px-3 text-sm text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+            >
+              <option value="">الكل</option>
+              {availableCurrencies.map((cur) => (
+                <option key={cur} value={cur}>{cur}</option>
+              ))}
+            </select>
+          )}
+
+          {/* Customer value */}
+          {filterMode === "customer" && (
+            <select
+              value={filterValue}
+              onChange={(e) => setFilterValue(e.target.value)}
+              className="h-9 rounded-xl border border-brand-light bg-white px-3 text-sm text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+            >
+              <option value="">— كل العملاء —</option>
+              {allUniqueClients.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          )}
+
+          {/* Search value */}
+          {filterMode === "search" && (
+            <div className="relative flex-1 min-w-[180px]">
+              <Search className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+              <input
+                type="text"
+                value={filterValue}
+                onChange={(e) => setFilterValue(e.target.value)}
+                placeholder="ابحث برقم الفاتورة أو اسم العميل أو الملاحظات…"
+                autoFocus
+                className="h-9 w-full rounded-xl border border-brand-light bg-white pe-9 ps-3 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+              />
+              {filterValue && (
+                <button
+                  type="button"
+                  onClick={() => setFilterValue("")}
+                  className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -3835,6 +3907,12 @@ export function InvoicesPageClient({
           onClose={() => setBulkSendMode(null)}
         />
       )}
+
+      <AccountStatementDialog
+        open={acctStmtOpen}
+        onClose={() => setAcctStmtOpen(false)}
+        clients={clients}
+      />
     </div>
   );
 }
