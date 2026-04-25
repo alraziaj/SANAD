@@ -1,8 +1,9 @@
 import React from "react";
 import { Document, Image, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
-import { colors, sharedStyles, formatCurrencyNumber } from "./shared-styles";
+import { colors, sharedStyles, formatCurrencyNumber, formatDate } from "./shared-styles";
 import { publicImageDataUri } from "./pdf-assets";
 import { sanitizeForPdfTextSafe as sanitizeForPdfText } from "./pdf-text-sanitize";
+import { BiInlineLabel, BilingualKvRow } from "./pdf-bilingual";
 import { RiyalIcon } from "./riyal-icon";
 
 export type AccountStatementRow = {
@@ -12,7 +13,6 @@ export type AccountStatementRow = {
   total: number;
   paid: number;
   outstanding: number;
-  /** "PAID" | "PARTIAL" | "UNPAID" — drives the status cell */
   status: "PAID" | "PARTIAL" | "UNPAID";
 };
 
@@ -23,22 +23,29 @@ export type AccountStatementCurrencyTotal = {
   outstanding: number;
 };
 
+export type AccountStatementClient = {
+  name: string;
+  company?: string | null;
+  address?: string | null;
+  city?: string | null;
+  country?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  taxId?: string | null;
+};
+
 type Props = {
   fromIso: string;
   toIso: string;
-  clientName: string | null;
-  /** "all" | "paid" — included so the filter is visible on the statement */
+  client: AccountStatementClient | null;
   statusFilter: "all" | "paid";
   rows: AccountStatementRow[];
   totalsByCurrency: AccountStatementCurrencyTotal[];
 };
 
 const styles = StyleSheet.create({
-  title: { fontSize: 16, fontWeight: "bold", color: colors.primary, textAlign: "right" },
-  titleEn: { fontSize: 10, fontWeight: "bold", color: colors.primary, textAlign: "right", marginTop: 3 },
-  metaLine: { fontSize: 9, color: colors.textLight, textAlign: "right", marginTop: 4 },
-  table: { marginTop: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 6, overflow: "hidden" },
-  th: { backgroundColor: colors.primary, borderBottomWidth: 1, borderBottomColor: colors.border, padding: 6 },
+  table: { marginTop: 6, borderWidth: 1, borderColor: colors.border, borderRadius: 6, overflow: "hidden" },
+  th: { backgroundColor: colors.primary, padding: 6 },
   thText: { fontSize: 9, fontWeight: "bold", color: colors.accent },
   tr: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.border },
   td: { padding: 6, fontSize: 9, color: colors.text },
@@ -54,7 +61,7 @@ const styles = StyleSheet.create({
   statusPartial: { color: colors.accent, fontWeight: "bold" },
   statusUnpaid: { color: colors.danger, fontWeight: "bold" },
   summaryWrap: { marginTop: 14, alignItems: "flex-end" },
-  summaryTable: { width: 320, borderWidth: 1, borderColor: colors.border, borderRadius: 6, overflow: "hidden" },
+  summaryTable: { width: 340, borderWidth: 1, borderColor: colors.border, borderRadius: 6, overflow: "hidden" },
   summaryHead: { flexDirection: "row", backgroundColor: colors.primary, padding: 6 },
   summaryHeadText: { fontSize: 9, fontWeight: "bold", color: colors.accent },
   summaryRow: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.border, padding: 6 },
@@ -109,7 +116,7 @@ function statusLabel(s: AccountStatementRow["status"]): { ar: string; style: obj
 export function AccountStatementPdfTemplate({
   fromIso,
   toIso,
-  clientName,
+  client,
   statusFilter,
   rows,
   totalsByCurrency,
@@ -124,16 +131,9 @@ export function AccountStatementPdfTemplate({
   const companyCr = "رقم السجل التجاري: 2050180876";
   const companyVat = "الرقم الضريبي: 312001104400003";
 
-  const pageStyle = { ...sharedStyles.page, paddingTop: 220 };
-
-  const clientLabel = clientName?.trim()
-    ? `العميل: ${clientName.trim()}`
-    : "العميل: كل العملاء";
-  const statusLabelText = statusFilter === "paid" ? "الحالة: المدفوعة فقط" : "الحالة: الكل";
-
   return (
     <Document>
-      <Page size="A4" style={pageStyle}>
+      <Page size="A4" style={sharedStyles.page}>
         <View style={sharedStyles.header} fixed>
           <View style={sharedStyles.headerLogoCorner}>
             {ksaLogoSrc ? <Image src={ksaLogoSrc} style={sharedStyles.logoCompact} /> : null}
@@ -147,20 +147,78 @@ export function AccountStatementPdfTemplate({
               <Text style={sharedStyles.companyDetail}>{companyEmail}</Text>
               <Text style={sharedStyles.companyDetail}>{companyCr}</Text>
               <Text style={sharedStyles.companyDetail}>{companyVat}</Text>
-              <Text style={[sharedStyles.companyDetail, { marginTop: 6, fontWeight: "bold" }]}>
-                {sanitizeForPdfText(`من ${formatIsoDate(fromIso)} إلى ${formatIsoDate(toIso)}`)}
-              </Text>
-              <Text style={sharedStyles.companyDetail}>{sanitizeForPdfText(clientLabel)}</Text>
-              <Text style={sharedStyles.companyDetail}>{sanitizeForPdfText(statusLabelText)}</Text>
             </View>
             <View style={sharedStyles.headerTaxTitleCol}>
-              <Text style={styles.title}>كشف حساب</Text>
-              <Text style={styles.titleEn}>Account Statement</Text>
+              <Text style={sharedStyles.taxInvoiceTitleAr}>كشف حساب</Text>
+              <Text style={sharedStyles.taxInvoiceTitleEn}>Account Statement</Text>
               <View style={sharedStyles.titleAccentRule} />
             </View>
           </View>
         </View>
 
+        {/* Statement Info — mirrors invoice's infoRow block */}
+        <View style={sharedStyles.infoRow}>
+          <View style={sharedStyles.infoBlock}>
+            <BiInlineLabel en="Client Info" ar="معلومات العميل" />
+            {client ? (
+              <>
+                <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(client.name)}</Text>
+                {client.company ? (
+                  <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(client.company)}</Text>
+                ) : null}
+                {client.address ? (
+                  <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(client.address)}</Text>
+                ) : null}
+                {client.city ? (
+                  <Text style={sharedStyles.infoValue}>
+                    {sanitizeForPdfText(client.city)}
+                    {client.country ? `, ${sanitizeForPdfText(client.country)}` : ""}
+                  </Text>
+                ) : null}
+                {client.email ? (
+                  <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(client.email)}</Text>
+                ) : null}
+                {client.phone ? (
+                  <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(client.phone)}</Text>
+                ) : null}
+                {client.taxId ? (
+                  <BilingualKvRow
+                    labelEn="Tax ID"
+                    labelAr="الرقم الضريبي"
+                    value={sanitizeForPdfText(client.taxId)}
+                  />
+                ) : null}
+              </>
+            ) : (
+              <Text style={sharedStyles.infoValue}>كل العملاء — All clients</Text>
+            )}
+          </View>
+          <View style={sharedStyles.infoBlock}>
+            <BiInlineLabel en="Statement Details" ar="تفاصيل كشف الحساب" />
+            <BilingualKvRow
+              labelEn="From"
+              labelAr="من"
+              value={formatDate(fromIso)}
+            />
+            <BilingualKvRow
+              labelEn="To"
+              labelAr="إلى"
+              value={formatDate(toIso)}
+            />
+            <BilingualKvRow
+              labelEn="Status filter"
+              labelAr="الحالة"
+              value={statusFilter === "paid" ? "Paid only — المدفوعة فقط" : "All — الكل"}
+            />
+            <BilingualKvRow
+              labelEn="Issued on"
+              labelAr="تاريخ الإصدار"
+              value={formatDate(new Date())}
+            />
+          </View>
+        </View>
+
+        {/* Invoices table */}
         <View style={styles.table}>
           <View style={[styles.tr, styles.th]}>
             <Text style={[styles.colDate, styles.thText]}>التاريخ</Text>
@@ -195,6 +253,7 @@ export function AccountStatementPdfTemplate({
           )}
         </View>
 
+        {/* Per-currency totals */}
         {totalsByCurrency.length > 0 ? (
           <View style={styles.summaryWrap} wrap={false}>
             <View style={styles.summaryTable}>

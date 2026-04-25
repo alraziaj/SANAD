@@ -6,6 +6,7 @@ import {
   AccountStatementPdfTemplate,
   type AccountStatementRow,
   type AccountStatementCurrencyTotal,
+  type AccountStatementClient,
 } from "@/backend/pdf/account-statement-template";
 import { InvoiceStatus } from "@/generated/prisma/enums";
 import React from "react";
@@ -75,23 +76,39 @@ export async function GET(request: NextRequest) {
         ? { status: InvoiceStatus.PAID }
         : { status: { not: InvoiceStatus.CANCELLED } };
 
-    const invoices = await prisma.invoice.findMany({
-      where: {
-        userId: ownerId,
-        issueDate: { gte: start, lte: end },
-        ...(clientId ? { clientId } : {}),
-        ...statusWhere,
-      },
-      select: {
-        issueDate: true,
-        invoiceNumber: true,
-        currency: true,
-        total: true,
-        amountPaid: true,
-        client: { select: { name: true } },
-      },
-      orderBy: { issueDate: "asc" },
-    });
+    const [invoices, pickedClient] = await Promise.all([
+      prisma.invoice.findMany({
+        where: {
+          userId: ownerId,
+          issueDate: { gte: start, lte: end },
+          ...(clientId ? { clientId } : {}),
+          ...statusWhere,
+        },
+        select: {
+          issueDate: true,
+          invoiceNumber: true,
+          currency: true,
+          total: true,
+          amountPaid: true,
+        },
+        orderBy: { issueDate: "asc" },
+      }),
+      clientId
+        ? prisma.client.findFirst({
+            where: { id: clientId, userId: ownerId },
+            select: {
+              name: true,
+              company: true,
+              address: true,
+              city: true,
+              country: true,
+              email: true,
+              phone: true,
+              taxId: true,
+            },
+          })
+        : Promise.resolve(null),
+    ]);
 
     const rows: AccountStatementRow[] = invoices.map((inv) => {
       const total = safeMoney(inv.total);
@@ -121,20 +138,31 @@ export async function GET(request: NextRequest) {
       a.currency.localeCompare(b.currency),
     );
 
-    const clientName = clientId ? invoices[0]?.client?.name ?? null : null;
+    const client: AccountStatementClient | null = pickedClient
+      ? {
+          name: pickedClient.name,
+          company: pickedClient.company,
+          address: pickedClient.address,
+          city: pickedClient.city,
+          country: pickedClient.country,
+          email: pickedClient.email,
+          phone: pickedClient.phone,
+          taxId: pickedClient.taxId,
+        }
+      : null;
 
     const buffer = await renderToBuffer(
       React.createElement(AccountStatementPdfTemplate, {
         fromIso: start.toISOString(),
         toIso: end.toISOString(),
-        clientName,
+        client,
         statusFilter,
         rows,
         totalsByCurrency,
       }),
     );
 
-    const safeName = (clientName ?? "كشف-حساب").replace(/[^\w؀-ۿ\s-]/g, "").trim().slice(0, 40) || "كشف-حساب";
+    const safeName = (client?.name ?? "كشف-حساب").replace(/[^\w؀-ۿ\s-]/g, "").trim().slice(0, 40) || "كشف-حساب";
     const encodedFilename = encodeURIComponent(`${safeName}_كشف-حساب.pdf`);
 
     return new NextResponse(new Uint8Array(buffer), {
