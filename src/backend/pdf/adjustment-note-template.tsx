@@ -94,6 +94,11 @@ export function AdjustmentNotePdfTemplate({ variant, note, zatcaQrDataUri }: Pro
               </View>
               <View style={sharedStyles.headerKsaQrWrap}>
                 {zatcaQrDataUri ? <Image src={zatcaQrDataUri} style={sharedStyles.headerKsaQr} /> : null}
+                {zatcaQrDataUri ? (
+                  <Text style={{ fontSize: 7, fontWeight: "bold", color: colors.primary, textAlign: "center", marginTop: 3 }}>
+                    {docTitleAr}
+                  </Text>
+                ) : null}
               </View>
             </View>
           </View>

@@ -14,6 +14,7 @@ import type { Client, Quote, QuoteItem } from "@/generated/prisma/browser";
 import { QuoteStatus } from "@/generated/prisma/enums";
 import { ConfirmLockActionDialog } from "@/components/dashboard/confirm-lock-action-dialog";
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
+import { QuoteBulkDialog } from "@/components/dashboard/quote-bulk-dialog";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { startDashboardRouteTransition } from "@/components/dashboard/dashboard-route-transition";
 import { QUOTE_CURRENCY_OPTIONS, normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
@@ -26,10 +27,12 @@ import {
   FileText,
   Loader2,
   Mail,
+  MessageCircle,
   Pencil,
   Plus,
   Receipt,
   RefreshCw,
+  Send,
   Trash2,
   X,
 } from "lucide-react";
@@ -137,8 +140,10 @@ async function downloadQuotePdf(quoteId: string, quoteNumber: string): Promise<v
   URL.revokeObjectURL(url);
 }
 
-function previewQuoteDraftPdf(quoteId: string) {
-  const url = `/api/quotes/${quoteId}/pdf?draft=1`;
+function previewQuotePdf(quoteId: string, isConfirmed: boolean) {
+  const url = isConfirmed
+    ? `/api/quotes/${quoteId}/pdf`
+    : `/api/quotes/${quoteId}/pdf?draft=1`;
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
@@ -219,6 +224,14 @@ export function QuotationsPageClient({
   const [currencyFilter, setCurrencyFilter] = useState<string>("");
   const [clients, setClients] = useState(() => [...initialClients]);
   const [modalOpen, setModalOpen] = useState(false);
+  // ── Bulk state ──────────────────────────────────────────────
+  const [bulkMode, setBulkMode] = useState(false);
+  const [bulkClientId, setBulkClientId] = useState("");
+  const [bulkDateFrom, setBulkDateFrom] = useState("");
+  const [bulkDateTo, setBulkDateTo] = useState("");
+  const [bulkStatusFilter, setBulkStatusFilter] = useState<"all" | "confirmed">("all");
+  const [bulkSendMode, setBulkSendMode] = useState<"email" | "whatsapp" | null>(null);
+  const [bulkDownloading, setBulkDownloading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [statusEdit, setStatusEdit] = useState<QuoteWithRelations | null>(null);
   const [nextQuoteStatus, setNextQuoteStatus] = useState<QuoteStatus>(QuoteStatus.DRAFT);
@@ -300,6 +313,29 @@ export function QuotationsPageClient({
     if (!c) return employeeQuotes;
     return employeeQuotes.filter((q) => String(q.currency ?? "").trim().toUpperCase() === c);
   }, [currencyFilter, employeeQuotes]);
+
+  const bulkFilteredQuotes = useMemo(() => {
+    if (!bulkClientId) return [];
+    return filteredQuotes.filter((q) => {
+      if (q.client.id !== bulkClientId) return false;
+      if (q.status === QuoteStatus.REJECTED || q.status === QuoteStatus.EXPIRED) return false;
+      if (bulkStatusFilter === "confirmed" && q.status !== QuoteStatus.ACCEPTED && q.status !== QuoteStatus.CONVERTED) return false;
+      if (bulkDateFrom && new Date(q.issueDate) < new Date(bulkDateFrom)) return false;
+      if (bulkDateTo) {
+        const end = new Date(bulkDateTo); end.setHours(23, 59, 59, 999);
+        if (new Date(q.issueDate) > end) return false;
+      }
+      return true;
+    });
+  }, [filteredQuotes, bulkClientId, bulkStatusFilter, bulkDateFrom, bulkDateTo]);
+
+  const bulkUniqueClients = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const q of filteredQuotes) {
+      if (!map.has(q.client.id)) map.set(q.client.id, q.client.name);
+    }
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [filteredQuotes]);
 
   useEffect(() => {
     if (!quotePrefillFromOrder) return;
@@ -934,6 +970,28 @@ export function QuotationsPageClient({
   }
 
   /** Icons inherit button text color — tinted circle backgrounds keep glyphs visible even if solid fills fail. */
+  async function handleBulkDownloadPdf() {
+    if (!bulkFilteredQuotes.length) return;
+    setBulkDownloading(true);
+    try {
+      const res = await fetch("/api/quotes/bulk-pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ quoteIds: bulkFilteredQuotes.map((q) => q.id) }),
+      });
+      if (!res.ok) { toast.error("تعذر توليد PDF"); return; }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${bulkFilteredQuotes[0]?.client?.name ?? "quotes"}_bulk.pdf`;
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    } catch { toast.error("تعذر توليد PDF"); }
+    finally { setBulkDownloading(false); }
+  }
+
   const quoteActionIcon = "h-5 w-5 shrink-0";
 
   return (
@@ -941,6 +999,21 @@ export function QuotationsPageClient({
       <div className="sticky top-16 z-20 -mx-3 bg-gray-50/95 px-3 pb-3 pt-1 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0 md:pb-0 md:pt-0 md:backdrop-blur-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold text-brand-dark">عروض الأسعار</h1>
+          <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => { setBulkMode((v) => !v); setBulkClientId(""); setBulkDateFrom(""); setBulkDateTo(""); setBulkStatusFilter("all"); }}
+            className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/35 focus-visible:ring-offset-2 ${
+              bulkMode
+                ? "border-emerald-400 bg-emerald-600 text-white"
+                : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-300 hover:bg-emerald-100"
+            }`}
+          >
+            <span className={`inline-flex size-9 items-center justify-center rounded-xl shadow-sm ${bulkMode ? "bg-white/20" : "bg-emerald-600 text-white"}`} aria-hidden>
+              <Send className="h-4 w-4" strokeWidth={2.25} />
+            </span>
+            <span className="whitespace-nowrap">كشف حساب</span>
+          </button>
           <button
             type="button"
             onClick={openModal}
@@ -968,6 +1041,7 @@ export function QuotationsPageClient({
             إضافة عرض سعر
           </span>
           </button>
+          </div>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -986,6 +1060,89 @@ export function QuotationsPageClient({
         </select>
         </div>
       </div>
+
+      {/* ── Inline bulk filter strip ── */}
+      {bulkMode && (
+        <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-[160px] flex-1">
+              <label className="block text-xs font-medium text-emerald-900 mb-1">العميل</label>
+              <select value={bulkClientId} onChange={(e) => setBulkClientId(e.target.value)}
+                className="h-10 w-full rounded-xl border border-emerald-200 bg-white px-3 text-sm text-gray-900 focus:border-emerald-500 focus:outline-none">
+                <option value="">— اختر عميلاً —</option>
+                {bulkUniqueClients.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="min-w-[130px]">
+              <label className="block text-xs font-medium text-emerald-900 mb-1">من تاريخ</label>
+              <input type="date" value={bulkDateFrom} onChange={(e) => setBulkDateFrom(e.target.value)}
+                className="h-10 w-full rounded-xl border border-emerald-200 bg-white px-3 text-sm focus:border-emerald-500 focus:outline-none" dir="ltr" />
+            </div>
+            <div className="min-w-[130px]">
+              <label className="block text-xs font-medium text-emerald-900 mb-1">إلى تاريخ</label>
+              <input type="date" value={bulkDateTo} onChange={(e) => setBulkDateTo(e.target.value)}
+                className="h-10 w-full rounded-xl border border-emerald-200 bg-white px-3 text-sm focus:border-emerald-500 focus:outline-none" dir="ltr" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-emerald-900 mb-1">الحالة</label>
+              <div className="flex gap-1.5">
+                {(["all", "confirmed"] as const).map((opt) => (
+                  <button key={opt} type="button" onClick={() => setBulkStatusFilter(opt)}
+                    className={`h-10 rounded-xl px-3 text-sm font-medium transition-colors ${
+                      bulkStatusFilter === opt ? "bg-emerald-600 text-white" : "bg-white text-gray-700 ring-1 ring-emerald-200 hover:bg-emerald-50"
+                    }`}>
+                    {opt === "all" ? "الكل" : "المؤكد فقط"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button type="button" onClick={() => setBulkMode(false)}
+              className="h-10 rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-500 hover:bg-gray-50">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          {bulkClientId && (
+            <p className="mt-3 text-xs text-emerald-800">
+              {bulkFilteredQuotes.length === 0
+                ? "لا توجد عروض تطابق هذه التصفية"
+                : `${bulkFilteredQuotes.length} عرض — إجمالي: ${bulkFilteredQuotes.reduce((s, q) => s + q.total, 0).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${[...new Set(bulkFilteredQuotes.map((q) => q.currency ?? ""))].join(" / ")}`}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* ── Bulk action bar ── */}
+      {bulkMode && bulkFilteredQuotes.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-600 px-5 py-3 shadow-md">
+          <span className="text-sm font-semibold text-white">
+            {bulkFilteredQuotes.length} عرض محدد
+            {bulkFilteredQuotes.some((q) => q.status !== QuoteStatus.ACCEPTED && q.status !== QuoteStatus.CONVERTED) && (
+              <span className="mr-2 rounded-full bg-white/20 px-2 py-0.5 text-xs font-medium text-white">
+                غير المؤكدة ستظهر كمسودة
+              </span>
+            )}
+          </span>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={bulkDownloading} onClick={handleBulkDownloadPdf}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/25 disabled:opacity-60">
+              {bulkDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+              تحميل PDF
+            </button>
+            <button type="button" onClick={() => setBulkSendMode("whatsapp")}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/25">
+              <MessageCircle className="h-4 w-4" />
+              واتساب
+            </button>
+            <button type="button" onClick={() => setBulkSendMode("email")}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-50">
+              <Mail className="h-4 w-4" />
+              بريد إلكتروني
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Mobile: cards (each quote = 1 card). Desktop: table. */}
       <div className="mt-6 md:hidden">
@@ -1051,7 +1208,7 @@ export function QuotationsPageClient({
                             id: "preview",
                             label: "معاينة",
                             icon: <Eye className={quoteActionIcon} strokeWidth={2.25} aria-hidden />,
-                            onClick: () => previewQuoteDraftPdf(q.id),
+                            onClick: () => previewQuotePdf(q.id, q.status === QuoteStatus.ACCEPTED || q.status === QuoteStatus.CONVERTED),
                             disabled: rowActionsDisabled,
                           },
                           {
@@ -1193,7 +1350,7 @@ export function QuotationsPageClient({
                               id: "preview",
                               label: "معاينة",
                               icon: <Eye className={quoteActionIcon} strokeWidth={2.25} aria-hidden />,
-                              onClick: () => previewQuoteDraftPdf(q.id),
+                              onClick: () => previewQuotePdf(q.id, q.status === QuoteStatus.ACCEPTED || q.status === QuoteStatus.CONVERTED),
                               disabled: rowActionsDisabled,
                             },
                             {
@@ -2404,6 +2561,15 @@ export function QuotationsPageClient({
           }}
         />
       ) : null}
+
+      {bulkSendMode && (
+        <QuoteBulkDialog
+          open
+          mode={bulkSendMode}
+          quotes={bulkFilteredQuotes}
+          onClose={() => setBulkSendMode(null)}
+        />
+      )}
     </div>
   );
 }

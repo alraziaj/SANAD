@@ -17,6 +17,7 @@ import { InvoiceStatus } from "@/generated/prisma/enums";
 import { ConfirmLockActionDialog } from "@/components/dashboard/confirm-lock-action-dialog";
 import { InvoiceEmailPreviewDialog } from "@/components/dashboard/invoice-email-preview-dialog";
 import { InvoiceWhatsAppPreviewDialog } from "@/components/dashboard/invoice-whatsapp-preview-dialog";
+import { InvoiceBulkDialog } from "@/components/dashboard/invoice-bulk-dialog";
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES } from "@/frontend/constants/quote-currencies";
@@ -38,6 +39,7 @@ import {
   Plus,
   Receipt,
   RefreshCw,
+  Send,
   TrendingDown,
   TrendingUp,
   Trash2,
@@ -144,8 +146,10 @@ async function downloadInvoicePdf(invoiceId: string, invoiceNumber: string): Pro
   URL.revokeObjectURL(url);
 }
 
-function previewInvoiceDraftPdf(invoiceId: string) {
-  const url = `/api/invoices/${invoiceId}/pdf?draft=1`;
+function previewInvoicePdf(invoiceId: string, isPaid: boolean) {
+  const url = isPaid
+    ? `/api/invoices/${invoiceId}/pdf`
+    : `/api/invoices/${invoiceId}/pdf?draft=1`;
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
@@ -270,6 +274,14 @@ export function InvoicesPageClient({
     null | { kind: "send" | "pdf"; inv: InvoiceListRow; after: "send" | "whatsapp" | "pdf" }
   >(null);
   const [emailPreview, setEmailPreview] = useState<null | { inv: InvoiceListRow }>(null);
+  // ── Bulk state ──────────────────────────────────────────────
+  const [bulkMode, setBulkMode] = useState(false);
+  const [bulkClientId, setBulkClientId] = useState("");
+  const [bulkDateFrom, setBulkDateFrom] = useState("");
+  const [bulkDateTo, setBulkDateTo] = useState("");
+  const [bulkStatusFilter, setBulkStatusFilter] = useState<"all" | "paid">("all");
+  const [bulkSendMode, setBulkSendMode] = useState<"email" | "whatsapp" | null>(null);
+  const [bulkDownloading, setBulkDownloading] = useState(false);
   const [emailSending, setEmailSending] = useState(false);
   const [whatsappPreview, setWhatsappPreview] = useState<null | { inv: InvoiceListRow }>(null);
   const [clientId, setClientId] = useState(() => generalClientId || "");
@@ -506,6 +518,56 @@ export function InvoicesPageClient({
     if (!c) return employeeInvoices;
     return employeeInvoices.filter((inv) => String(inv.currency ?? "").trim().toUpperCase() === c);
   }, [currencyFilter, employeeInvoices]);
+
+  const bulkFilteredInvoices = useMemo(() => {
+    if (!bulkClientId) return [];
+    return filteredInvoices.filter((inv) => {
+      if (inv.client.id !== bulkClientId) return false;
+      if (inv.status === InvoiceStatus.CANCELLED) return false;
+      if (bulkStatusFilter === "paid" && inv.status !== InvoiceStatus.PAID) return false;
+      if (bulkDateFrom && new Date(inv.issueDate) < new Date(bulkDateFrom)) return false;
+      if (bulkDateTo) {
+        const end = new Date(bulkDateTo);
+        end.setHours(23, 59, 59, 999);
+        if (new Date(inv.issueDate) > end) return false;
+      }
+      return true;
+    });
+  }, [filteredInvoices, bulkClientId, bulkStatusFilter, bulkDateFrom, bulkDateTo]);
+
+  const bulkUniqueClients = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const inv of filteredInvoices) {
+      if (!map.has(inv.client.id)) map.set(inv.client.id, inv.client.name);
+    }
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [filteredInvoices]);
+
+  async function handleBulkDownloadPdf() {
+    if (!bulkFilteredInvoices.length) return;
+    setBulkDownloading(true);
+    try {
+      const res = await fetch("/api/invoices/bulk-pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ invoiceIds: bulkFilteredInvoices.map((inv) => inv.id) }),
+      });
+      if (!res.ok) { toast.error("تعذر توليد PDF"); return; }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${bulkFilteredInvoices[0]?.client?.name ?? "invoices"}_bulk.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch { toast.error("تعذر توليد PDF"); }
+    finally { setBulkDownloading(false); }
+  }
 
   useEffect(() => {
     if (scopeEffectSkip.current) {
@@ -1378,6 +1440,21 @@ export function InvoicesPageClient({
           <div>
             <h1 className="text-2xl font-bold text-brand-dark">الفواتير</h1>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => { setBulkMode((v) => !v); setBulkClientId(""); setBulkDateFrom(""); setBulkDateTo(""); setBulkStatusFilter("all"); }}
+            className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/35 focus-visible:ring-offset-2 ${
+              bulkMode
+                ? "border-emerald-400 bg-emerald-600 text-white"
+                : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-300 hover:bg-emerald-100"
+            }`}
+          >
+            <span className={`inline-flex size-9 items-center justify-center rounded-xl shadow-sm ${bulkMode ? "bg-white/20" : "bg-emerald-600 text-white"}`} aria-hidden>
+              <Send className="h-4 w-4" strokeWidth={2.25} />
+            </span>
+            <span className="whitespace-nowrap">كشف حساب</span>
+          </button>
           <button
             type="button"
             onClick={openAddModal}
@@ -1405,6 +1482,7 @@ export function InvoicesPageClient({
             إضافة فاتورة
           </span>
           </button>
+          </div>
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2">
@@ -1451,6 +1529,101 @@ export function InvoicesPageClient({
         </div>
       </div>
 
+      {/* ── Inline bulk filter strip ── */}
+      {bulkMode && (
+        <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
+          <div className="flex flex-wrap items-end gap-3">
+            {/* Customer */}
+            <div className="min-w-[160px] flex-1">
+              <label className="block text-xs font-medium text-emerald-900 mb-1">العميل</label>
+              <select
+                value={bulkClientId}
+                onChange={(e) => setBulkClientId(e.target.value)}
+                className="h-10 w-full rounded-xl border border-emerald-200 bg-white px-3 text-sm text-gray-900 focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="">— اختر عميلاً —</option>
+                {bulkUniqueClients.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+            {/* Date from */}
+            <div className="min-w-[130px]">
+              <label className="block text-xs font-medium text-emerald-900 mb-1">من تاريخ</label>
+              <input type="date" value={bulkDateFrom} onChange={(e) => setBulkDateFrom(e.target.value)}
+                className="h-10 w-full rounded-xl border border-emerald-200 bg-white px-3 text-sm focus:border-emerald-500 focus:outline-none" dir="ltr" />
+            </div>
+            {/* Date to */}
+            <div className="min-w-[130px]">
+              <label className="block text-xs font-medium text-emerald-900 mb-1">إلى تاريخ</label>
+              <input type="date" value={bulkDateTo} onChange={(e) => setBulkDateTo(e.target.value)}
+                className="h-10 w-full rounded-xl border border-emerald-200 bg-white px-3 text-sm focus:border-emerald-500 focus:outline-none" dir="ltr" />
+            </div>
+            {/* Status filter pills */}
+            <div>
+              <label className="block text-xs font-medium text-emerald-900 mb-1">الحالة</label>
+              <div className="flex gap-1.5">
+                {(["all", "paid"] as const).map((opt) => (
+                  <button key={opt} type="button" onClick={() => setBulkStatusFilter(opt)}
+                    className={`h-10 rounded-xl px-3 text-sm font-medium transition-colors ${
+                      bulkStatusFilter === opt
+                        ? "bg-emerald-600 text-white"
+                        : "bg-white text-gray-700 ring-1 ring-emerald-200 hover:bg-emerald-50"
+                    }`}>
+                    {opt === "all" ? "الكل" : "المدفوع فقط"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {/* Close */}
+            <button type="button" onClick={() => setBulkMode(false)}
+              className="h-10 rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-500 hover:bg-gray-50">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Result count hint */}
+          {bulkClientId && (
+            <p className="mt-3 text-xs text-emerald-800">
+              {bulkFilteredInvoices.length === 0
+                ? "لا توجد فواتير تطابق هذه التصفية"
+                : `${bulkFilteredInvoices.length} فاتورة — إجمالي: ${bulkFilteredInvoices.reduce((s, i) => s + i.total, 0).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${[...new Set(bulkFilteredInvoices.map((i) => i.currency ?? ""))].join(" / ")}`}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* ── Bulk action bar (appears above the list when results exist) ── */}
+      {bulkMode && bulkFilteredInvoices.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-600 px-5 py-3 shadow-md">
+          <span className="text-sm font-semibold text-white">
+            {bulkFilteredInvoices.length} فاتورة محددة
+            {bulkFilteredInvoices.some((inv) => inv.status !== InvoiceStatus.PAID) && (
+              <span className="mr-2 rounded-full bg-white/20 px-2 py-0.5 text-xs font-medium text-white">
+                غير المدفوعة ستظهر كمسودة
+              </span>
+            )}
+          </span>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={bulkDownloading} onClick={handleBulkDownloadPdf}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/25 disabled:opacity-60">
+              {bulkDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+              تحميل PDF
+            </button>
+            <button type="button" onClick={() => setBulkSendMode("whatsapp")}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/25">
+              <MessageCircle className="h-4 w-4" />
+              واتساب
+            </button>
+            <button type="button" onClick={() => setBulkSendMode("email")}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-50">
+              <Mail className="h-4 w-4" />
+              بريد إلكتروني
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Mobile: cards (each invoice = 1 card). Desktop: table. */}
       <div className="mt-6 md:hidden" aria-busy={scopeListLoading}>
         {filteredInvoices.length === 0 ? (
@@ -1466,7 +1639,6 @@ export function InvoicesPageClient({
                 const rowDisabled = busySend || busyDl || busyArch;
                 const archived = inv.status === InvoiceStatus.CANCELLED;
                 const paid = inv.status === InvoiceStatus.PAID;
-                const noteActionsDisabled = rowDisabled || !canCreateAdjustmentNote(inv);
                 return (
                   <article
                     key={inv.id}
@@ -1549,7 +1721,7 @@ export function InvoicesPageClient({
                             id: "preview",
                             label: "معاينة",
                             icon: <Eye className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
-                            onClick: () => previewInvoiceDraftPdf(inv.id),
+                            onClick: () => previewInvoicePdf(inv.id, inv.status === InvoiceStatus.PAID),
                             disabled: rowDisabled,
                           },
                           {
@@ -1608,32 +1780,34 @@ export function InvoicesPageClient({
                             onClick: () => void requestDownloadPdf(inv),
                             disabled: rowDisabled,
                           },
-                          {
-                            id: "credit-note",
-                            label: "إشعار دائن (خصم)",
-                            icon: (
-                              <TrendingDown
-                                className={`${invoiceActionIcon} text-emerald-700`}
-                                strokeWidth={2.25}
-                                aria-hidden
-                              />
-                            ),
-                            onClick: () => openAdjustmentModal("credit", inv),
-                            disabled: noteActionsDisabled,
-                          },
-                          {
-                            id: "debit-note",
-                            label: "إشعار مدين (رفع)",
-                            icon: (
-                              <TrendingUp
-                                className={`${invoiceActionIcon} text-amber-700`}
-                                strokeWidth={2.25}
-                                aria-hidden
-                              />
-                            ),
-                            onClick: () => openAdjustmentModal("debit", inv),
-                            disabled: noteActionsDisabled,
-                          },
+                          ...(canCreateAdjustmentNote(inv) ? [
+                            {
+                              id: "credit-note",
+                              label: "إشعار دائن (خصم)",
+                              icon: (
+                                <TrendingDown
+                                  className={`${invoiceActionIcon} text-emerald-700`}
+                                  strokeWidth={2.25}
+                                  aria-hidden
+                                />
+                              ),
+                              onClick: () => openAdjustmentModal("credit", inv),
+                              disabled: rowDisabled,
+                            },
+                            {
+                              id: "debit-note",
+                              label: "إشعار مدين (رفع)",
+                              icon: (
+                                <TrendingUp
+                                  className={`${invoiceActionIcon} text-amber-700`}
+                                  strokeWidth={2.25}
+                                  aria-hidden
+                                />
+                              ),
+                              onClick: () => openAdjustmentModal("debit", inv),
+                              disabled: rowDisabled,
+                            },
+                          ] : []),
                           {
                             id: "archive",
                             label: archived ? "استعادة من الأرشيف" : "أرشفة",
@@ -1689,7 +1863,6 @@ export function InvoicesPageClient({
                 const rowDisabled = busySend || busyDl || busyArch;
                 const archived = inv.status === InvoiceStatus.CANCELLED;
                 const paid = inv.status === InvoiceStatus.PAID;
-                const noteActionsDisabled = rowDisabled || !canCreateAdjustmentNote(inv);
                 return (
                   <tr key={inv.id} className="hover:bg-gray-50/80">
                     <td className="px-4 py-3 font-medium text-brand-dark">
@@ -1742,7 +1915,7 @@ export function InvoicesPageClient({
                               id: "preview",
                               label: "معاينة",
                               icon: <Eye className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
-                              onClick: () => previewInvoiceDraftPdf(inv.id),
+                              onClick: () => previewInvoicePdf(inv.id, inv.status === InvoiceStatus.PAID),
                               disabled: rowDisabled,
                             },
                             {
@@ -1801,32 +1974,34 @@ export function InvoicesPageClient({
                               onClick: () => void requestDownloadPdf(inv),
                               disabled: rowDisabled,
                             },
-                            {
-                              id: "credit-note",
-                              label: "إشعار دائن (خصم)",
-                              icon: (
-                                <TrendingDown
-                                  className={`${invoiceActionIcon} text-emerald-700`}
-                                  strokeWidth={2.25}
-                                  aria-hidden
-                                />
-                              ),
-                              onClick: () => openAdjustmentModal("credit", inv),
-                              disabled: noteActionsDisabled,
-                            },
-                            {
-                              id: "debit-note",
-                              label: "إشعار مدين (رفع)",
-                              icon: (
-                                <TrendingUp
-                                  className={`${invoiceActionIcon} text-amber-700`}
-                                  strokeWidth={2.25}
-                                  aria-hidden
-                                />
-                              ),
-                              onClick: () => openAdjustmentModal("debit", inv),
-                              disabled: noteActionsDisabled,
-                            },
+                            ...(canCreateAdjustmentNote(inv) ? [
+                              {
+                                id: "credit-note",
+                                label: "إشعار دائن (خصم)",
+                                icon: (
+                                  <TrendingDown
+                                    className={`${invoiceActionIcon} text-emerald-700`}
+                                    strokeWidth={2.25}
+                                    aria-hidden
+                                  />
+                                ),
+                                onClick: () => openAdjustmentModal("credit", inv),
+                                disabled: rowDisabled,
+                              },
+                              {
+                                id: "debit-note",
+                                label: "إشعار مدين (رفع)",
+                                icon: (
+                                  <TrendingUp
+                                    className={`${invoiceActionIcon} text-amber-700`}
+                                    strokeWidth={2.25}
+                                    aria-hidden
+                                  />
+                                ),
+                                onClick: () => openAdjustmentModal("debit", inv),
+                                disabled: rowDisabled,
+                              },
+                            ] : []),
                             {
                               id: "archive",
                               label: archived ? "استعادة من الأرشيف" : "أرشفة",
@@ -3651,6 +3826,15 @@ export function InvoicesPageClient({
           />
         );
       })() : null}
+
+      {bulkSendMode && (
+        <InvoiceBulkDialog
+          open
+          mode={bulkSendMode}
+          invoices={bulkFilteredInvoices}
+          onClose={() => setBulkSendMode(null)}
+        />
+      )}
     </div>
   );
 }

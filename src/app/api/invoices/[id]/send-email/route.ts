@@ -3,6 +3,7 @@ import { Resend } from "resend";
 import { z } from "zod";
 import { prisma } from "@/backend/prisma";
 import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
+import { buildEmailHtml, escapeHtml } from "@/backend/email/email-template";
 
 const payloadSchema = z.object({
   to: z.string().email(),
@@ -16,32 +17,6 @@ type Params = { params: Promise<{ id: string }> };
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-/**
- * Render a plain-text message as HTML paragraphs, each with `dir="auto"` so
- * mail clients (Gmail, etc.) apply the bidi algorithm per paragraph — Arabic
- * paragraphs become RTL/right-aligned, English ones LTR/left-aligned.
- */
-function renderBidiParagraphs(message: string): string {
-  return message
-    .split(/\n{2,}/)
-    .map((para) => {
-      const lines = para
-        .split(/\n/)
-        .map((line) => escapeHtml(line))
-        .join("<br />");
-      return `<p dir="auto" style="margin:0 0 12px;font-size:14px;line-height:1.65;unicode-bidi:plaintext">${lines}</p>`;
-    })
-    .join("");
-}
 
 export async function POST(request: NextRequest, context: Params) {
   try {
@@ -87,29 +62,11 @@ export async function POST(request: NextRequest, context: Params) {
 
     const from = "AL Tamayoz <info@tamayozline.com>";
 
-    const html = `<!DOCTYPE html>
-<html>
-  <body style="margin:0;padding:24px;background:#f5f7fb;font-family:Arial,Helvetica,sans-serif;color:#1a202c">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:10px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.06)">
-      <tr>
-        <td style="background:#0f3a5f;padding:18px 24px;color:#ffffff">
-          <h1 style="margin:0;font-size:16px;font-weight:bold">Invoice ${escapeHtml(invoice.invoiceNumber)}</h1>
-          <p style="margin:4px 0 0;font-size:12px;opacity:0.85">tamayozline.com</p>
-        </td>
-      </tr>
-      <tr>
-        <td style="padding:24px">
-          ${renderBidiParagraphs(message)}
-        </td>
-      </tr>
-      <tr>
-        <td style="padding:14px 24px;background:#f9fafb;color:#9ca3af;font-size:12px;text-align:center">
-          Sent automatically from tamayozline.com
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`;
+    const html = buildEmailHtml(
+      `فاتورة ${escapeHtml(invoice.invoiceNumber)}`,
+      `Invoice ${escapeHtml(invoice.invoiceNumber)}`,
+      message,
+    );
 
     const resend = new Resend(apiKey);
 

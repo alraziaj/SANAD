@@ -1,6 +1,6 @@
 import React from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { InvoicePdfTemplate } from "@/backend/pdf/invoice-template";
+import { InvoicePdfTemplate, NoteQrEntry } from "@/backend/pdf/invoice-template";
 
 export async function renderInvoicePdfBuffer(input: {
   invoice: unknown;
@@ -8,6 +8,7 @@ export async function renderInvoicePdfBuffer(input: {
   zatcaQrDataUri: string | null;
   ibanQrDataUri: string | null;
   draft: boolean;
+  noteQrs?: NoteQrEntry[];
 }): Promise<Uint8Array> {
   const buffer = await renderToBuffer(
     <InvoicePdfTemplate
@@ -16,6 +17,7 @@ export async function renderInvoicePdfBuffer(input: {
       zatcaQrDataUri={input.zatcaQrDataUri}
       ibanQrDataUri={input.ibanQrDataUri}
       draft={input.draft}
+      noteQrs={input.noteQrs}
     />,
   );
   return new Uint8Array(buffer as unknown as Uint8Array);

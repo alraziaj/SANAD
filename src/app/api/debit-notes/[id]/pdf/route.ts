@@ -4,7 +4,7 @@ import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
 import { Document, renderToBuffer } from "@react-pdf/renderer";
 import React from "react";
 import { AdjustmentNotePdfTemplate } from "@/backend/pdf/adjustment-note-template";
-import { generateZatcaQrDataUri } from "@/backend/pdf/zatca-qr";
+import { generateZatcaInvoiceQrDataUri } from "@/backend/pdf/zatca-qr";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ export async function GET(request: NextRequest, context: Params) {
       where: { id, userId: ownerId },
       include: {
         items: { orderBy: { sortOrder: "asc" } },
-        invoice: { include: { client: true } },
+        invoice: { include: { client: true, items: { orderBy: { sortOrder: "asc" } } } },
       },
     });
 
@@ -49,15 +49,8 @@ export async function GET(request: NextRequest, context: Params) {
     }
 
     const isSar = (note.currency ?? "").toUpperCase() === "SAR";
-    const zatcaQrDataUri = isSar
-      ? await generateZatcaQrDataUri({
-          currency: note.currency ?? "SAR",
-          issueDate: note.issueDate,
-          total: Number(note.total),
-          taxAmount: Number(note.taxAmount),
-          documentNumber: note.debitNoteNumber,
-        })
-      : null;
+    // QR encodes the original (paid) invoice so the note is traceable back to it
+    const zatcaQrDataUri = isSar ? await generateZatcaInvoiceQrDataUri(note.invoice) : null;
 
     const buffer = await renderToBuffer(
       React.createElement(AdjustmentNotePdfTemplate, {

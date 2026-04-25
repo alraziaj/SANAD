@@ -1,7 +1,7 @@
 "use server";
 
 import { requireSession } from "@/backend/auth-utils";
-import { createWebsiteOrderRequestFromPayload } from "@/backend/website-order-request-core";
+import { createWebsiteOrderRequestFromPayload, sendNewRequestNotification } from "@/backend/website-order-request-core";
 import { prisma } from "@/backend/prisma";
 import { revalidatePath } from "next/cache";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
@@ -16,6 +16,7 @@ const STALE_CLIENT_MSG =
 export async function submitWebsiteOrderRequest(data: unknown) {
   const r = await createWebsiteOrderRequestFromPayload(data);
   if (r.success) {
+    void sendNewRequestNotification({ ...r.meta, imageStorageKeys: [] });
     revalidatePath("/dashboard/orders");
   }
   return r;

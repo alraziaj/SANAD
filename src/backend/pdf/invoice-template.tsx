@@ -29,14 +29,18 @@ type InvoiceWithRelations = Invoice & {
   convertedFromQuote?: { items: QuoteItem[] } | null;
 };
 
+export type NoteQrEntry = { label: string; number: string; qrDataUri: string };
+
 type Props = {
   invoice: InvoiceWithRelations;
   settings: CompanySettings | null;
-  /** بيانات TLV ضمن QR — يُولَّد في مسار PDF للفواتير SAR فقط */
+  /** بيانات TLV ضمن QR — يُولَّد في مسار PDF للفواتير SAR فقط */
   zatcaQrDataUri?: string | null;
   /** QR للآيبان لتسهيل النسخ (بديل عملي داخل PDF) */
   ibanQrDataUri?: string | null;
   draft?: boolean;
+  /** إشعارات دائن/مدين مرتبطة — كل إشعار يُعرض كـ QR قابل للمسح يفتح PDF الإشعار */
+  noteQrs?: NoteQrEntry[];
 };
 
 function stripZatcaIntlNote(raw: string | null | undefined): string {
@@ -69,6 +73,7 @@ export function InvoicePdfTemplate({
   zatcaQrDataUri = null,
   ibanQrDataUri = null,
   draft = false,
+  noteQrs,
 }: Props) {
   const isSaudi = (invoice.currency ?? "").toUpperCase() === "SAR";
   const isBahrain = (invoice.currency ?? "").toUpperCase() === "BHD";
@@ -156,22 +161,21 @@ export function InvoicePdfTemplate({
         <Text style={sharedStyles.notesText}>رقم الآيبان:</Text>
         <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> {formatIbanGroups("SA1910000005200000544410")}</Text>
       </View>
-      {ibanQrDataUri ? (
-        <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 2 }}>
-          {/* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf/renderer Image has no alt */}
-          <Image src={ibanQrDataUri} style={{ width: 52, height: 52 }} />
-          <View style={{ width: 6 }} />
-          <View style={{ justifyContent: "center" }}>
-            <Text style={[sharedStyles.notesText, { fontSize: 7 }]}>Scan to copy IBAN</Text>
-            <Text style={[sharedStyles.notesText, { fontSize: 7 }]}>امسح لنسخ الآيبان</Text>
-          </View>
-        </View>
-      ) : null}
       <View style={{ flexDirection: "row", flexWrap: "nowrap" }}>
         <Text style={sharedStyles.notesText}>مؤسسة التميز لاين</Text>
         <Text style={sharedStyles.notesText}> | </Text>
         <Text style={[sharedStyles.notesText, { fontSize: 8 }]}>Al Tamayoz Line Est.</Text>
       </View>
+      {ibanQrDataUri ? (
+        <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 6 }}>
+          <View style={{ alignItems: "center" }}>
+            {/* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf/renderer Image has no alt */}
+            <Image src={ibanQrDataUri} style={{ width: 40, height: 40 }} />
+            <Text style={[sharedStyles.notesText, { fontSize: 6, marginTop: 1, textAlign: "center" }]}>Scan to copy IBAN</Text>
+            <Text style={[sharedStyles.notesText, { fontSize: 6, textAlign: "center" }]}>امسح لنسخ الآيبان</Text>
+          </View>
+        </View>
+      ) : null}
     </View>
   ) : isBahrain ? (
     <View style={[sharedStyles.notes, sharedStyles.paymentCardInline]} wrap={false}>
@@ -200,13 +204,12 @@ export function InvoicePdfTemplate({
           <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> {formatIbanGroups("BH70BIB00100001297615")}</Text>
         </View>
         {ibanQrDataUri ? (
-          <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 2 }}>
-            {/* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf/renderer Image has no alt */}
-            <Image src={ibanQrDataUri} style={{ width: 52, height: 52 }} />
-            <View style={{ width: 6 }} />
-            <View style={{ justifyContent: "center" }}>
-              <Text style={[sharedStyles.notesText, { fontSize: 7 }]}>Scan to copy IBAN</Text>
-              <Text style={[sharedStyles.notesText, { fontSize: 7 }]}>امسح لنسخ الآيبان</Text>
+          <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 6 }}>
+            <View style={{ alignItems: "center" }}>
+              {/* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf/renderer Image has no alt */}
+              <Image src={ibanQrDataUri} style={{ width: 40, height: 40 }} />
+              <Text style={[sharedStyles.notesText, { fontSize: 6, marginTop: 1, textAlign: "center" }]}>Scan to copy IBAN</Text>
+              <Text style={[sharedStyles.notesText, { fontSize: 6, textAlign: "center" }]}>امسح لنسخ الآيبان</Text>
             </View>
           </View>
         ) : null}
@@ -593,6 +596,32 @@ export function InvoicePdfTemplate({
           <View style={sharedStyles.notes}>
             <BiInlineNotesTitle en="Notes" ar="ملاحظات" />
             <Text style={sharedStyles.notesText}>{cleanedNotes}</Text>
+          </View>
+        ) : null}
+
+        {/* Linked credit/debit note QR codes */}
+        {noteQrs && noteQrs.length > 0 ? (
+          <View style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }} wrap={false}>
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 6 }}>
+              <View style={{ width: 3, height: 12, backgroundColor: colors.accent, borderRadius: 1 }} />
+              <Text style={{ fontSize: 9, fontWeight: "bold", color: colors.primary }}>
+                {"الإشعارات المرتبطة | Linked Notes"}
+              </Text>
+            </View>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
+              {noteQrs.map((entry) => (
+                <View key={entry.number} style={{ alignItems: "center", gap: 4 }}>
+                  {/* eslint-disable-next-line jsx-a11y/alt-text */}
+                  <Image src={entry.qrDataUri} style={{ width: 80, height: 80 }} />
+                  <Text style={{ fontSize: 7, fontWeight: "bold", color: colors.primary, textAlign: "center" }}>
+                    {entry.label}
+                  </Text>
+                  <Text style={{ fontSize: 7, color: colors.textLight, textAlign: "center" }}>
+                    {entry.number}
+                  </Text>
+                </View>
+              ))}
+            </View>
           </View>
         ) : null}
 

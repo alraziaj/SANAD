@@ -190,20 +190,43 @@ prisma/
 
 ## Running Locally
 
+> **IMPORTANT — Run this before launching the app for the first time, or after pulling new changes.**
+> Skipping migrations will cause runtime errors like "table does not exist".
+
 ```bash
 # 1. Install PostgreSQL locally and create the database
 createdb business_app
 
-# 2. Run migrations
-npx prisma migrate dev
+# 2. Install dependencies
+npm install
 
-# 3. Seed sample data
+# 3. Run ALL pending migrations (REQUIRED before every launch on a fresh DB or after pulling new code)
+npx prisma migrate deploy
+
+# 4. Generate Prisma client (REQUIRED after any schema change)
+npx prisma generate
+
+# 5. Seed sample data (optional — only needed once)
 npx prisma db seed
 
-# 4. Start dev server
+# 6. Start dev server
 npm run dev
-# App runs at http://localhost:3000
+# App runs at http://localhost:2000
 ```
+
+### Checklist for AI assistants (Cursor, Copilot, Claude, etc.)
+
+Before running `npm run dev`, always execute these two commands in order:
+
+```bash
+npx prisma migrate deploy   # applies any new DB migrations
+npx prisma generate         # syncs the Prisma client with the schema
+```
+
+If you see errors like:
+- `"جدول الطلبات غير موجود"` / `"table does not exist"` → run `npx prisma migrate deploy`
+- `Unknown field '...' for select statement` → run `npx prisma generate`
+- `ECONNREFUSED` → check `DATABASE_URL` in `.env` (host, port, user, password)
 
 ### Production Build
 
