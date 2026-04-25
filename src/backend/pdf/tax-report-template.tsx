@@ -172,7 +172,7 @@ export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals }:
           )}
         </View>
 
-        <View style={styles.summaryWrap}>
+        <View style={styles.summaryWrap} wrap={false}>
           <View style={styles.summaryTable}>
             <View style={styles.summaryRow}>
               <View style={styles.summaryLabelCell}>
