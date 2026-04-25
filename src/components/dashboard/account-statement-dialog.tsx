@@ -119,9 +119,18 @@ export function AccountStatementDialog({
     setLoadingClients(true);
     fetch("/api/clients?limit=500", { credentials: "include" })
       .then((r) => r.json())
-      .then((data: unknown) => {
-        const d = data as { clients?: ClientOption[] };
-        if (Array.isArray(d?.clients)) setClients(d.clients);
+      .then((raw: unknown) => {
+        // API returns { success, data: { data: Client[], total, pages, page } }.
+        // Some callers may also use a flat { clients: [...] } shape — accept either.
+        const r = raw as
+          | { clients?: ClientOption[] }
+          | { data?: { data?: ClientOption[] } | ClientOption[] };
+        const flat = (r as { clients?: ClientOption[] }).clients;
+        const nested =
+          (r as { data?: { data?: ClientOption[] } }).data?.data ??
+          ((r as { data?: ClientOption[] }).data as ClientOption[] | undefined);
+        const list = Array.isArray(flat) ? flat : Array.isArray(nested) ? nested : [];
+        setClients(list.map((c) => ({ id: c.id, name: c.name })));
       })
       .catch(() => {})
       .finally(() => setLoadingClients(false));

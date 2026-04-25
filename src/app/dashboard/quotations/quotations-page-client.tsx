@@ -20,6 +20,7 @@ import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal
 import { startDashboardRouteTransition } from "@/components/dashboard/dashboard-route-transition";
 import { QUOTE_CURRENCY_OPTIONS, normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { formatDate, formatDecimal, formatNumber } from "@/frontend/format";
+import { normalizeArabic } from "@/frontend/arabic-search";
 import { onLineItemEnterKeyNavigate } from "@/frontend/line-item-enter-navigation";
 import {
   ClipboardList,
@@ -340,12 +341,12 @@ export function QuotationsPageClient({
     } else if (filterMode === "customer" && filterValue) {
       result = result.filter((q) => q.client.id === filterValue);
     } else if (filterMode === "search" && filterValue.trim()) {
-      const sq = filterValue.trim().toLowerCase();
+      const sq = normalizeArabic(filterValue.trim());
       result = result.filter(
         (q) =>
-          q.quoteNumber.toLowerCase().includes(sq) ||
-          q.client.name.toLowerCase().includes(sq) ||
-          (q.notes ?? "").toLowerCase().includes(sq),
+          normalizeArabic(q.quoteNumber).includes(sq) ||
+          normalizeArabic(q.client.name).includes(sq) ||
+          normalizeArabic(q.notes ?? "").includes(sq),
       );
     }
     return result;
@@ -593,11 +594,9 @@ export function QuotationsPageClient({
   }
 
   const filteredClients = clients.filter((c) => {
-    const q = clientSearch.trim().toLowerCase();
+    const q = normalizeArabic(clientSearch.trim());
     if (!q) return true;
-    const name = (c.name ?? "").toLowerCase();
-    const company = (c.company ?? "").toLowerCase();
-    return name.includes(q) || company.includes(q);
+    return normalizeArabic(c.name ?? "").includes(q) || normalizeArabic(c.company ?? "").includes(q);
   });
 
   const selectedClient = clients.find((c) => c.id === clientId);

@@ -23,6 +23,7 @@ import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-m
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES } from "@/frontend/constants/quote-currencies";
 import { formatDate, formatDecimal, formatNumber } from "@/frontend/format";
+import { normalizeArabic } from "@/frontend/arabic-search";
 import { onLineItemEnterKeyNavigate } from "@/frontend/line-item-enter-navigation";
 import {
   INVOICE_ATTACHMENT_MAX_BYTES,
@@ -545,12 +546,12 @@ export function InvoicesPageClient({
     } else if (filterMode === "customer" && filterValue) {
       result = result.filter((inv) => inv.client.id === filterValue);
     } else if (filterMode === "search" && filterValue.trim()) {
-      const q = filterValue.trim().toLowerCase();
+      const q = normalizeArabic(filterValue.trim());
       result = result.filter(
         (inv) =>
-          inv.invoiceNumber.toLowerCase().includes(q) ||
-          inv.client.name.toLowerCase().includes(q) ||
-          (inv.notes ?? "").toLowerCase().includes(q),
+          normalizeArabic(inv.invoiceNumber).includes(q) ||
+          normalizeArabic(inv.client.name).includes(q) ||
+          normalizeArabic(inv.notes ?? "").includes(q),
       );
     }
     return result;
@@ -745,11 +746,9 @@ export function InvoicesPageClient({
   }
 
   const filteredClients = clients.filter((c) => {
-    const q = clientSearch.trim().toLowerCase();
+    const q = normalizeArabic(clientSearch.trim());
     if (!q) return true;
-    const name = (c.name ?? "").toLowerCase();
-    const company = (c.company ?? "").toLowerCase();
-    return name.includes(q) || company.includes(q);
+    return normalizeArabic(c.name ?? "").includes(q) || normalizeArabic(c.company ?? "").includes(q);
   });
 
   const selectedClient = clients.find((c) => c.id === clientId);
