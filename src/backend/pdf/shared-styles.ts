@@ -66,6 +66,8 @@ export const colors = {
   white: "#ffffff",
   text: "#111827",
   textLight: "#4b5563",
+  success: "#16a34a",
+  danger: "#dc2626",
   border: "#e0e0e0",
   headerBg: "#f3f4f6",
   rowAlt: "#f9fafb",

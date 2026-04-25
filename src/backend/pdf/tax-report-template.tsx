@@ -27,8 +27,8 @@ const styles = StyleSheet.create({
   titleEn: { fontSize: 10, fontWeight: "bold", color: colors.primary, textAlign: "right", marginTop: 3 },
   periodLine: { fontSize: 9, color: colors.textLight, textAlign: "right", marginTop: 4 },
   table: { marginTop: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 6, overflow: "hidden" },
-  th: { backgroundColor: colors.headerBg, borderBottomWidth: 1, borderBottomColor: colors.border, padding: 6 },
-  thText: { fontSize: 9, fontWeight: "bold", color: colors.text },
+  th: { backgroundColor: colors.primary, borderBottomWidth: 1, borderBottomColor: colors.border, padding: 6 },
+  thText: { fontSize: 9, fontWeight: "bold", color: colors.accent },
   /** Avoid `gap` here — Yoga + Next/Turbopack bundles have triggered layout/reconciler bugs. */
   thInline: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end" },
   tr: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.border },
@@ -44,11 +44,11 @@ const styles = StyleSheet.create({
   summaryTable: { width: 260, borderWidth: 1, borderColor: colors.border, borderRadius: 6, overflow: "hidden" },
   summaryRow: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.border },
   summaryRowLast: { borderBottomWidth: 0 },
-  summaryLabelCell: { width: "66%", padding: 7, backgroundColor: colors.headerBg },
+  summaryLabelCell: { width: "66%", padding: 7, backgroundColor: colors.primary },
   summaryValueCell: { width: "34%", padding: 7, backgroundColor: colors.white, alignItems: "flex-end" },
-  summaryLabelText: { fontSize: 9, fontWeight: "bold", color: colors.text, textAlign: "right" },
+  summaryLabelText: { fontSize: 9, fontWeight: "bold", color: colors.accent, textAlign: "right" },
   summaryValueText: { fontSize: 9, fontWeight: "bold", color: colors.text, textAlign: "right" },
-  thCurrencySuffix: { fontSize: 9, fontWeight: "bold", color: colors.text, marginLeft: 4 },
+  thCurrencySuffix: { fontSize: 9, fontWeight: "bold", color: colors.accent, marginLeft: 4 },
   currencyIcon: { width: 10, height: 10, objectFit: "contain", marginLeft: 4 },
   moneyInline: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end" },
 });
@@ -67,20 +67,22 @@ function fmtNumberOnly(amount: number, currency: string): string {
   return formatCurrencyNumber(Number(amount ?? 0) || 0, currency);
 }
 
-function CurrencyMark({ currency }: { currency: string }) {
+function CurrencyMark({ currency, color }: { currency: string; color?: string }) {
   const cur = (currency ?? "").toUpperCase();
+  const c = color ?? colors.text;
   if (cur === "SAR") {
     // Rendering SVGs as <Image> is unreliable in React-PDF; use inline icon paths instead.
-    return <RiyalIcon size={10} color={colors.text} />;
+    return <RiyalIcon size={10} color={c} />;
   }
-  return <Text style={styles.thCurrencySuffix}>{cur}</Text>;
+  return <Text style={[styles.thCurrencySuffix, { color: c }]}>{cur}</Text>;
 }
 
-function MoneyWithCurrency({ amount, currency }: { amount: number; currency: string }) {
+function MoneyWithCurrency({ amount, currency, color }: { amount: number; currency: string; color?: string }) {
+  const c = color ?? colors.text;
   return (
     <View style={styles.moneyInline}>
-      <CurrencyMark currency={currency} />
-      <Text style={styles.summaryValueText}>{fmtNumberOnly(amount, currency)}</Text>
+      <CurrencyMark currency={currency} color={c} />
+      <Text style={[styles.summaryValueText, { color: c }]}>{fmtNumberOnly(amount, currency)}</Text>
     </View>
   );
 }
@@ -141,15 +143,15 @@ export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals }:
             <Text style={[styles.colDetails, styles.thText]}>التفاصيل</Text>
             <View style={[styles.colDebit, styles.thInline]}>
               <Text style={styles.thText}>مدين</Text>
-              <CurrencyMark currency={cur} />
+              <CurrencyMark currency={cur} color={colors.accent} />
             </View>
             <View style={[styles.colCredit, styles.thInline]}>
               <Text style={styles.thText}>دائن</Text>
-              <CurrencyMark currency={cur} />
+              <CurrencyMark currency={cur} color={colors.accent} />
             </View>
             <View style={[styles.colBalance, styles.thInline]}>
               <Text style={styles.thText}>الرصيد</Text>
-              <CurrencyMark currency={cur} />
+              <CurrencyMark currency={cur} color={colors.accent} />
             </View>
           </View>
           {rows.length === 0 ? (
@@ -203,7 +205,7 @@ export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals }:
                 <Text style={styles.summaryLabelText}>الضريبة المستحقة للدفع</Text>
               </View>
               <View style={styles.summaryValueCell}>
-                <MoneyWithCurrency amount={totals.payable} currency={cur} />
+                <MoneyWithCurrency amount={totals.payable} currency={cur} color={colors.danger} />
               </View>
             </View>
             <View style={[styles.summaryRow, styles.summaryRowLast]}>
@@ -211,7 +213,7 @@ export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals }:
                 <Text style={styles.summaryLabelText}>الضريبة المستحقة للاسترداد</Text>
               </View>
               <View style={styles.summaryValueCell}>
-                <MoneyWithCurrency amount={totals.refundable} currency={cur} />
+                <MoneyWithCurrency amount={totals.refundable} currency={cur} color={colors.success} />
               </View>
             </View>
           </View>
