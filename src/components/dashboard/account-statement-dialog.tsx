@@ -83,6 +83,10 @@ export function AccountStatementDialog({
   const [busy, setBusy] = useState(false);
   const [searchResult, setSearchResult] = useState<SearchResult | null>(null);
 
+  // Live invoice count — used to disable action buttons when there are no results
+  const [invoiceCount, setInvoiceCount] = useState<number | null>(null);
+  const [countLoading, setCountLoading] = useState(false);
+
   // Email form state
   const [emailTo, setEmailTo] = useState("");
   const [emailName, setEmailName] = useState("");
@@ -108,6 +112,7 @@ export function AccountStatementDialog({
       setStatusFilter("all");
       setStep("filter");
       setSearchResult(null);
+      setInvoiceCount(null);
       setEmailTouched(false);
       setWaPhoneTouched(false);
     }
@@ -139,6 +144,27 @@ export function AccountStatementDialog({
   useEffect(() => {
     if (clientsProp) setClients(clientsProp);
   }, [clientsProp]);
+
+  // Re-check invoice count whenever filters change so action buttons can be blocked
+  useEffect(() => {
+    if (!open || step !== "filter") return;
+    if (!from || !to || new Date(from) > new Date(to)) {
+      setInvoiceCount(null);
+      return;
+    }
+    setCountLoading(true);
+    const qs = new URLSearchParams({ from, to, status: statusFilter });
+    if (clientId) qs.set("clientId", clientId);
+    let cancelled = false;
+    fetch(`/api/reports/account-statement/search?${qs.toString()}`, { credentials: "include" })
+      .then((r) => r.json())
+      .then((data: SearchResult & { error?: string }) => {
+        if (!cancelled) setInvoiceCount(data.error ? null : (data.count ?? 0));
+      })
+      .catch(() => { if (!cancelled) setInvoiceCount(null); })
+      .finally(() => { if (!cancelled) setCountLoading(false); });
+    return () => { cancelled = true; };
+  }, [open, step, from, to, clientId, statusFilter]);
 
   // ─── Actions ─────────────────────────────────────────────────────────────
 
@@ -242,6 +268,9 @@ export function AccountStatementDialog({
   const emailError = !emailTrimmed ? "البريد الإلكتروني مطلوب" : !EMAIL_RE.test(emailTrimmed) ? "بريد غير صحيح" : null;
   const waDigits = normalizePhoneDigits(waPhone);
   const waError = !waDigits.length ? "الرقم مطلوب" : waDigits.length < 7 ? "رقم غير صحيح" : null;
+
+  // Block all action buttons when there are no invoices in the selected period
+  const actionsDisabled = busy || countLoading || invoiceCount === 0 || invoiceCount === null;
 
   return (
     <div
@@ -360,6 +389,24 @@ export function AccountStatementDialog({
                   ))}
                 </div>
               </div>
+
+              {/* Invoice count indicator */}
+              <div className="rounded-lg border border-gray-100 bg-gray-50 px-4 py-2.5 text-sm">
+                {countLoading ? (
+                  <span className="flex items-center gap-2 text-gray-400">
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                    جاري البحث…
+                  </span>
+                ) : invoiceCount === null ? (
+                  <span className="text-gray-400">اختر الفترة لمعاينة الفواتير</span>
+                ) : invoiceCount === 0 ? (
+                  <span className="font-medium text-red-600">لا توجد فواتير في هذه الفترة — لا يمكن إصدار كشف الحساب</span>
+                ) : (
+                  <span className="font-medium text-green-700">
+                    {invoiceCount} {invoiceCount === 1 ? "فاتورة" : "فاتورة"} — جاهز للإصدار
+                  </span>
+                )}
+              </div>
             </div>
           )}
 
@@ -472,27 +519,27 @@ export function AccountStatementDialog({
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={actionsDisabled}
                 onClick={() => void fetchAndGoTo("whatsapp")}
-                className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <MessageCircle className="size-4" aria-hidden />}
                 واتساب
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={actionsDisabled}
                 onClick={() => void fetchAndGoTo("email")}
-                className="inline-flex items-center gap-2 rounded-lg border border-brand-light bg-white px-4 py-2 text-sm font-semibold text-brand-light hover:bg-blue-50 disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-lg border border-brand-light bg-white px-4 py-2 text-sm font-semibold text-brand-light hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Mail className="size-4" aria-hidden />}
                 بريد إلكتروني
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={actionsDisabled}
                 onClick={() => void handleDownloadPdf()}
-                className="inline-flex items-center gap-2 rounded-lg bg-brand-light px-4 py-2 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-lg bg-brand-light px-4 py-2 text-sm font-semibold text-white hover:bg-brand-accent disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <FileDown className="size-4" aria-hidden />}
                 تنزيل PDF
