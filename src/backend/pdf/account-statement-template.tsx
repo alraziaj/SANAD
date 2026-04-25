@@ -134,13 +134,10 @@ export function AccountStatementPdfTemplate({
   return (
     <Document>
       <Page size="A4" style={sharedStyles.page}>
-        <View style={sharedStyles.header} fixed>
-          <View style={sharedStyles.headerLogoCorner}>
-            {ksaLogoSrc ? <Image src={ksaLogoSrc} style={sharedStyles.logoCompact} /> : null}
-          </View>
-          <View style={sharedStyles.headerBody}>
-            <View style={sharedStyles.headerLeftCol}>
-              <Text style={sharedStyles.companyName}>{companyNameAr}</Text>
+        <View style={sharedStyles.headerKsa} fixed>
+          <View style={sharedStyles.headerKsaRow}>
+            <View style={sharedStyles.headerKsaCompany}>
+              <Text style={sharedStyles.companyNameKsaHeader}>{companyNameAr}</Text>
               <Text style={sharedStyles.companyDetail}>{companyNameEn}</Text>
               <Text style={sharedStyles.companyDetail}>{companyAddress}</Text>
               <Text style={sharedStyles.companyDetail}>{companyPhone}</Text>
@@ -148,11 +145,13 @@ export function AccountStatementPdfTemplate({
               <Text style={sharedStyles.companyDetail}>{companyCr}</Text>
               <Text style={sharedStyles.companyDetail}>{companyVat}</Text>
             </View>
-            <View style={sharedStyles.headerTaxTitleCol}>
-              <Text style={sharedStyles.taxInvoiceTitleAr}>كشف حساب</Text>
-              <Text style={sharedStyles.taxInvoiceTitleEn}>Account Statement</Text>
-              <View style={sharedStyles.titleAccentRule} />
+            <View style={sharedStyles.headerKsaCenter}>
+              {ksaLogoSrc ? <Image src={ksaLogoSrc} style={sharedStyles.logoKsaCenter} /> : null}
+              <Text style={sharedStyles.taxInvoiceTitleKsaAr}>كشف حساب</Text>
+              <Text style={sharedStyles.taxInvoiceTitleKsaEn}>Account Statement</Text>
+              <View style={sharedStyles.titleAccentRuleKsa} />
             </View>
+            <View style={sharedStyles.headerKsaQrWrap} />
           </View>
         </View>
 
