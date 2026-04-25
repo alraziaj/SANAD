@@ -68,8 +68,8 @@ export async function GET(request: NextRequest) {
       invoiceNumbers: invoices.map((inv) => inv.invoiceNumber),
       clientName: client?.name ?? "",
       clientEmail: client?.email ?? "",
-      clientPhone: (client as { whatsapp?: string | null } & typeof client)?.whatsapp?.trim() || client?.phone ?? "",
-      clientWhatsapp: (client as { whatsapp?: string | null } & typeof client)?.whatsapp?.trim() || client?.phone ?? "",
+      clientPhone: ((client as { whatsapp?: string | null } & typeof client)?.whatsapp?.trim() || client?.phone) ?? "",
+      clientWhatsapp: ((client as { whatsapp?: string | null } & typeof client)?.whatsapp?.trim() || client?.phone) ?? "",
       total,
       currencies,
     });
