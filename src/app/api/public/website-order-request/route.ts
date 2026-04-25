@@ -1,4 +1,4 @@
-import { createWebsiteOrderRequestFromPayload } from "@/backend/website-order-request-core";
+import { createWebsiteOrderRequestFromPayload, sendNewRequestNotification } from "@/backend/website-order-request-core";
 import {
   saveWebsiteOrderImage,
   websiteOrderImagesMustUseS3,
@@ -92,12 +92,13 @@ export async function POST(req: Request) {
     }
 
     const orderId = r.id;
+    let savedKeys: string[] = [];
     try {
-      const keys = await saveOrderImages(orderId, files);
-      if (keys.length > 0) {
+      savedKeys = await saveOrderImages(orderId, files);
+      if (savedKeys.length > 0) {
         await prisma.websiteOrderRequest.update({
           where: { id: orderId },
-          data: { imageStorageKeys: keys },
+          data: { imageStorageKeys: savedKeys },
         });
       }
     } catch (e) {
@@ -110,6 +111,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: "تعذر حفظ الصور." }, { status: 500 });
     }
 
+    void sendNewRequestNotification({ ...r.meta, imageStorageKeys: savedKeys });
     revalidatePath("/dashboard/orders");
     return NextResponse.json({ success: true, id: orderId });
   }
@@ -125,6 +127,7 @@ export async function POST(req: Request) {
   if (!r.success) {
     return NextResponse.json({ success: false, error: r.error }, { status: 400 });
   }
+  void sendNewRequestNotification({ ...r.meta, imageStorageKeys: [] });
   revalidatePath("/dashboard/orders");
   return NextResponse.json({ success: true, id: r.id });
 }
