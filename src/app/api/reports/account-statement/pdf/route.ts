@@ -9,6 +9,7 @@ import {
   type AccountStatementClient,
 } from "@/backend/pdf/account-statement-template";
 import { InvoiceStatus } from "@/generated/prisma/enums";
+import { generateIbanQrDataUri } from "@/backend/pdf/iban-qr";
 import React from "react";
 
 export const runtime = "nodejs";
@@ -165,6 +166,8 @@ export async function GET(request: NextRequest) {
       a.currency.localeCompare(b.currency),
     );
 
+    const ibanQrDataUri = await generateIbanQrDataUri("SA1910000005200000544410");
+
     const buffer = await renderToBuffer(
       React.createElement(AccountStatementPdfTemplate, {
         fromIso: start.toISOString(),
@@ -173,6 +176,7 @@ export async function GET(request: NextRequest) {
         statusFilter,
         rows,
         totalsByCurrency,
+        ibanQrDataUri,
       }),
     );
 

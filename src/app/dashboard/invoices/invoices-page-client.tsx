@@ -1491,6 +1491,18 @@ export function InvoicesPageClient({
           <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => setFiltersVisible((v) => !v)}
+            className="inline-flex items-center justify-center rounded-2xl border border-gray-300 bg-white p-3 text-gray-600 shadow-sm hover:bg-gray-50 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+            aria-expanded={filtersVisible}
+            aria-label={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
+            title={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
+          >
+            <span className="inline-flex size-9 items-center justify-center" aria-hidden>
+              <Search className="h-6 w-6" />
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => setAcctStmtOpen(true)}
             className="inline-flex items-center gap-2 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
           >
@@ -1530,17 +1542,6 @@ export function InvoicesPageClient({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setFiltersVisible((v) => !v)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-gray-300 bg-white text-gray-600 shadow-sm hover:bg-gray-50 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-            aria-expanded={filtersVisible}
-            aria-label={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
-            title={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
-          >
-            <Search className="h-4 w-4" aria-hidden />
-          </button>
-
           {filtersVisible && (
             <>
           {/* النوع (server-fetched scope) */}

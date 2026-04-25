@@ -80,6 +80,8 @@ export function AccountStatementDialog({
   const [statusFilter, setStatusFilter] = useState<"all" | "paid">("all");
   const [step, setStep] = useState<Step>("filter");
 
+  const [clientTouched, setClientTouched] = useState(false);
+
   const [busy, setBusy] = useState(false);
   const [searchResult, setSearchResult] = useState<SearchResult | null>(null);
 
@@ -113,6 +115,7 @@ export function AccountStatementDialog({
       setStep("filter");
       setSearchResult(null);
       setInvoiceCount(null);
+      setClientTouched(false);
       setEmailTouched(false);
       setWaPhoneTouched(false);
     }
@@ -148,7 +151,7 @@ export function AccountStatementDialog({
   // Re-check invoice count whenever filters change so action buttons can be blocked
   useEffect(() => {
     if (!open || step !== "filter") return;
-    if (!from || !to || new Date(from) > new Date(to)) {
+    if (!clientId || !from || !to || new Date(from) > new Date(to)) {
       setInvoiceCount(null);
       return;
     }
@@ -169,6 +172,8 @@ export function AccountStatementDialog({
   // ─── Actions ─────────────────────────────────────────────────────────────
 
   async function handleDownloadPdf() {
+    setClientTouched(true);
+    if (!clientId) { return; }
     if (!from || !to) { toast.error("اختر الفترة (من / إلى)."); return; }
     if (new Date(from) > new Date(to)) { toast.error("تاريخ (إلى) يجب أن يكون بعد (من)."); return; }
     setBusy(true);
@@ -196,9 +201,10 @@ export function AccountStatementDialog({
   }
 
   async function fetchAndGoTo(target: "email" | "whatsapp") {
+    setClientTouched(true);
+    if (!clientId) { return; }
     if (!from || !to) { toast.error("اختر الفترة (من / إلى)."); return; }
     if (new Date(from) > new Date(to)) { toast.error("تاريخ (إلى) يجب أن يكون بعد (من)."); return; }
-    if (!clientId) { toast.error("اختر العميل لإرسال الكشف."); return; }
     setBusy(true);
     try {
       const qs = new URLSearchParams({ from, to, status: statusFilter, clientId });
@@ -269,8 +275,9 @@ export function AccountStatementDialog({
   const waDigits = normalizePhoneDigits(waPhone);
   const waError = !waDigits.length ? "الرقم مطلوب" : waDigits.length < 7 ? "رقم غير صحيح" : null;
 
-  // Block all action buttons when there are no invoices in the selected period
-  const actionsDisabled = busy || countLoading || invoiceCount === 0 || invoiceCount === null;
+  // Block action buttons only when busy, or when a client IS chosen but has no invoices / still loading
+  // (no-client case is handled inside each handler so the user sees the validation warning on click)
+  const actionsDisabled = busy || (clientId !== "" && (countLoading || invoiceCount === 0 || invoiceCount === null));
 
   return (
     <div
@@ -328,20 +335,27 @@ export function AccountStatementDialog({
             <div className="space-y-4">
               <p className="text-sm text-gray-500">اختر العميل والفترة لإصدار كشف الحساب.</p>
 
-              {/* Client */}
+              {/* Client — required */}
               <div>
-                <label className="mb-1.5 block text-sm font-medium text-gray-800">العميل</label>
+                <label className="mb-1.5 block text-sm font-medium text-gray-800">
+                  العميل <span className="text-red-600">*</span>
+                </label>
                 <select
                   value={clientId}
                   onChange={(e) => setClientId(e.target.value)}
                   disabled={busy || loadingClients}
-                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:opacity-60"
+                  className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:opacity-60 ${
+                    clientTouched && !clientId ? "border-red-300 focus:border-red-400" : "border-gray-300 focus:border-brand-light"
+                  }`}
                 >
-                  <option value="">— كل العملاء —</option>
+                  <option value="" disabled>— اختر العميل —</option>
                   {clients.map((c) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </select>
+                {clientTouched && !clientId && (
+                  <p className="mt-1 text-xs text-red-600">يجب اختيار العميل</p>
+                )}
               </div>
 
               {/* Date range */}
@@ -398,7 +412,9 @@ export function AccountStatementDialog({
                     جاري البحث…
                   </span>
                 ) : invoiceCount === null ? (
-                  <span className="text-gray-400">اختر الفترة لمعاينة الفواتير</span>
+                  <span className="text-gray-400">
+                    {!clientId ? "اختر العميل أولاً لمعاينة الفواتير" : "اختر الفترة لمعاينة الفواتير"}
+                  </span>
                 ) : invoiceCount === 0 ? (
                   <span className="font-medium text-red-600">لا توجد فواتير في هذه الفترة — لا يمكن إصدار كشف الحساب</span>
                 ) : (
