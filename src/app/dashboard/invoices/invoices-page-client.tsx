@@ -263,7 +263,7 @@ export function InvoicesPageClient({
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [invoices, setInvoices] = useState(initialInvoices);
   const [listScope, setListScope] = useState<ListScope>(initialListScope);
-  const [filterMode, setFilterMode] = useState<"" | "currency" | "search" | "customer">("");
+  const [filterMode, setFilterMode] = useState<"" | "currency" | "search" | "customer" | "type">("");
   const [filterValue, setFilterValue] = useState("");
   const [clients, setClients] = useState(() => [...initialClients]);
   const scopeEffectSkip = useRef(true);
@@ -1518,20 +1518,7 @@ export function InvoicesPageClient({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          {/* Scope (triggers server fetch — kept separate) */}
-          <select
-            value={listScope}
-            onChange={(e) => setListScope(e.target.value as ListScope)}
-            disabled={scopeListLoading}
-            className="h-9 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:cursor-wait disabled:opacity-70"
-          >
-            <option value="all">النوع: الكل</option>
-            <option value="from_quote">من عرض محوّل</option>
-            <option value="manual">يدوي</option>
-          </select>
-          {scopeListLoading && <Loader2 className="h-4 w-4 animate-spin text-gray-400" strokeWidth={2.5} aria-hidden />}
-
-          {/* Filter-type selector */}
+          {/* Unified filter selector (النوع/العملة/العملاء/البحث) */}
           <select
             value={filterMode}
             onChange={(e) => {
@@ -1541,10 +1528,26 @@ export function InvoicesPageClient({
             className="h-9 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
           >
             <option value="">— تصفية —</option>
+            <option value="type">النوع</option>
             <option value="currency">العملة</option>
             <option value="customer">العملاء</option>
             <option value="search">البحث</option>
           </select>
+          {scopeListLoading && <Loader2 className="h-4 w-4 animate-spin text-gray-400" strokeWidth={2.5} aria-hidden />}
+
+          {/* Type value (drives server-fetched scope) */}
+          {filterMode === "type" && (
+            <select
+              value={listScope}
+              onChange={(e) => setListScope(e.target.value as ListScope)}
+              disabled={scopeListLoading}
+              className="h-9 rounded-xl border border-brand-light bg-white px-3 text-sm text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:cursor-wait disabled:opacity-70"
+            >
+              <option value="all">الكل</option>
+              <option value="from_quote">من عرض محوّل</option>
+              <option value="manual">يدوي</option>
+            </select>
+          )}
 
           {/* Currency value */}
           {filterMode === "currency" && (

@@ -100,7 +100,7 @@ export async function GET(request: NextRequest) {
     return new NextResponse(Buffer.from(mergedBytes), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${safeName}_كشف-حساب.pdf"`,
+        "Content-Disposition": `attachment; filename="account-statement.pdf"; filename*=UTF-8''${encodeURIComponent(`${safeName}_كشف-حساب.pdf`)}`,
       },
     });
   } catch (e) {
