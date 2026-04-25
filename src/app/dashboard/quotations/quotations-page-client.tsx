@@ -36,6 +36,7 @@ import {
   RefreshCw,
   Search,
   Send,
+  SlidersHorizontal,
   Trash2,
   X,
 } from "lucide-react";
@@ -228,6 +229,7 @@ export function QuotationsPageClient({
   const [filterCurrency, setFilterCurrency] = useState("");
   const [filterClientId, setFilterClientId] = useState("");
   const [filterSearch, setFilterSearch] = useState("");
+  const [filtersVisible, setFiltersVisible] = useState(true);
   const [clients, setClients] = useState(() => [...initialClients]);
   const [modalOpen, setModalOpen] = useState(false);
   // ── Account statement ────────────────────────────────────────
@@ -1081,6 +1083,18 @@ export function QuotationsPageClient({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setFiltersVisible((v) => !v)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+            aria-expanded={filtersVisible}
+          >
+            <SlidersHorizontal className="h-4 w-4 text-gray-500" aria-hidden />
+            {filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
+          </button>
+
+          {filtersVisible && (
+            <>
           {/* العملة */}
           <select
             value={filterCurrency}
@@ -1126,6 +1140,8 @@ export function QuotationsPageClient({
               </button>
             )}
           </div>
+            </>
+          )}
         </div>
       </div>
 
