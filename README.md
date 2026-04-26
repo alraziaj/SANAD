@@ -19,10 +19,7 @@
 ```bash
 # 1. Init project
 npx create-next-app@latest . --typescript --tailwind --eslint --app --src-dir --turbopack
-##
 
-
-##
 
 # 2. Install dependencies
 npm install prisma @prisma/client better-auth @react-pdf/renderer
@@ -51,7 +48,7 @@ npm run dev
 ### Environment Variables
 
 Create a `.env` file:
-
+##
 ```
 DATABASE_URL=postgresql://user:password@localhost:5432/business_app
 # At least 32 characters (openssl rand -base64 32). Vercel: set BETTER_AUTH_SECRET on the project.

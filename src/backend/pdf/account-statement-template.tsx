@@ -1,10 +1,11 @@
 import React from "react";
-import { Document, Image, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
+import { Document, Image, Page, Text, View } from "@react-pdf/renderer";
 import { colors, sharedStyles, formatCurrencyNumber, formatDate } from "./shared-styles";
 import { publicImageDataUri } from "./pdf-assets";
 import { sanitizeForPdfTextSafe as sanitizeForPdfText } from "./pdf-text-sanitize";
-import { BiInlineLabel, BilingualKvRow } from "./pdf-bilingual";
+import { BiInlineLabel, BiInlineNotesTitle, BilingualKvRow } from "./pdf-bilingual";
 import { RiyalIcon } from "./riyal-icon";
+import { formatIbanGroups } from "./iban-qr";
 
 export type AccountStatementRow = {
   dateIso: string;
@@ -41,40 +42,15 @@ type Props = {
   statusFilter: "all" | "paid";
   rows: AccountStatementRow[];
   totalsByCurrency: AccountStatementCurrencyTotal[];
+  ibanQrDataUri?: string | null;
 };
 
-const styles = StyleSheet.create({
-  table: { marginTop: 6, borderWidth: 1, borderColor: colors.border, borderRadius: 6, overflow: "hidden" },
-  th: { backgroundColor: colors.primary, padding: 6 },
-  thText: { fontSize: 9, fontWeight: "bold", color: colors.accent },
-  tr: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.border },
-  td: { padding: 6, fontSize: 9, color: colors.text },
-  tdAlt: { backgroundColor: colors.rowAlt },
-  colDate: { width: "12%" },
-  colInv: { width: "20%" },
-  colCur: { width: "8%", textAlign: "center" },
-  colTotal: { width: "16%", textAlign: "right" },
-  colPaid: { width: "16%", textAlign: "right" },
-  colOut: { width: "16%", textAlign: "right" },
-  colStatus: { width: "12%", textAlign: "center" },
-  statusPaid: { color: colors.success, fontWeight: "bold" },
-  statusPartial: { color: colors.accent, fontWeight: "bold" },
-  statusUnpaid: { color: colors.danger, fontWeight: "bold" },
-  summaryWrap: { marginTop: 14, alignItems: "flex-end" },
-  summaryTable: { width: 340, borderWidth: 1, borderColor: colors.border, borderRadius: 6, overflow: "hidden" },
-  summaryHead: { flexDirection: "row", backgroundColor: colors.primary, padding: 6 },
-  summaryHeadText: { fontSize: 9, fontWeight: "bold", color: colors.accent },
-  summaryRow: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.border, padding: 6 },
-  summaryRowLast: { borderBottomWidth: 0 },
-  summaryRowAlt: { backgroundColor: colors.rowAlt },
-  sumColCur: { width: "16%", textAlign: "center" },
-  sumColTotal: { width: "28%", textAlign: "right" },
-  sumColPaid: { width: "28%", textAlign: "right" },
-  sumColOut: { width: "28%", textAlign: "right" },
-  summaryText: { fontSize: 9, color: colors.text },
-  moneyInline: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end" },
-  currencyIconText: { fontSize: 9, color: colors.text, marginLeft: 4 },
-});
+const colDate    = { width: "12%" };
+const colInv     = { width: "22%" };
+const colTotal   = { width: "18%", textAlign: "right" as const };
+const colPaid    = { width: "18%", textAlign: "right" as const };
+const colOut     = { width: "18%", textAlign: "right" as const };
+const colStatus  = { width: "12%", textAlign: "center" as const };
 
 function formatIsoDate(iso: string): string {
   try {
@@ -94,23 +70,38 @@ function CurrencyMark({ currency, color }: { currency: string; color?: string })
   const cur = (currency ?? "").toUpperCase();
   const c = color ?? colors.text;
   if (cur === "SAR") return <RiyalIcon size={9} color={c} />;
-  return <Text style={[styles.currencyIconText, { color: c }]}>{cur}</Text>;
+  return <Text style={{ fontSize: 9, color: c, marginLeft: 2 }}>{cur}</Text>;
 }
 
-function MoneyCell({ amount, currency, color }: { amount: number; currency: string; color?: string }) {
+function MoneyCell({
+  amount,
+  currency,
+  color,
+  bold,
+  size,
+}: {
+  amount: number;
+  currency: string;
+  color?: string;
+  bold?: boolean;
+  size?: number;
+}) {
   const c = color ?? colors.text;
+  const fs = size ?? 9;
   return (
-    <View style={styles.moneyInline}>
+    <View style={sharedStyles.moneyInline}>
       <CurrencyMark currency={currency} color={c} />
-      <Text style={[styles.summaryText, { color: c, fontWeight: "bold" }]}>{fmtNumberOnly(amount, currency)}</Text>
+      <Text style={{ fontSize: fs, color: c, fontWeight: bold ? "bold" : "normal" }}>
+        {fmtNumberOnly(amount, currency)}
+      </Text>
     </View>
   );
 }
 
-function statusLabel(s: AccountStatementRow["status"]): { ar: string; style: object } {
-  if (s === "PAID") return { ar: "مدفوعة", style: styles.statusPaid };
-  if (s === "PARTIAL") return { ar: "جزئية", style: styles.statusPartial };
-  return { ar: "غير مدفوعة", style: styles.statusUnpaid };
+function statusLabel(s: AccountStatementRow["status"]): { ar: string; en: string; color: string } {
+  if (s === "PAID")    return { ar: "مدفوع",       en: "Paid",     color: colors.success };
+  if (s === "PARTIAL") return { ar: "جزئي",         en: "Partial",  color: colors.accent  };
+  return                      { ar: "غير مدفوع",   en: "Unpaid",   color: colors.danger  };
 }
 
 export function AccountStatementPdfTemplate({
@@ -120,6 +111,7 @@ export function AccountStatementPdfTemplate({
   statusFilter,
   rows,
   totalsByCurrency,
+  ibanQrDataUri = null,
 }: Props) {
   const ksaLogoSrc = publicImageDataUri("Logo_formal_KSA.png") ?? "";
 
@@ -133,7 +125,10 @@ export function AccountStatementPdfTemplate({
 
   return (
     <Document>
-      <Page size="A4" style={sharedStyles.page}>
+      {/* paddingBottom 70 gives the fixed footer enough clearance on every page */}
+      <Page size="A4" style={[sharedStyles.page, { paddingBottom: 70 }]}>
+
+        {/* ─── Header — identical layout to the KSA invoice ─── */}
         <View style={sharedStyles.headerKsa} fixed>
           <View style={sharedStyles.headerKsaRow}>
             <View style={sharedStyles.headerKsaCompany}>
@@ -151,11 +146,12 @@ export function AccountStatementPdfTemplate({
               <Text style={sharedStyles.taxInvoiceTitleKsaEn}>Account Statement</Text>
               <View style={sharedStyles.titleAccentRuleKsa} />
             </View>
+            {/* QR placeholder — keeps three-column symmetry with the invoice */}
             <View style={sharedStyles.headerKsaQrWrap} />
           </View>
         </View>
 
-        {/* Statement Info — mirrors invoice's infoRow block */}
+        {/* ─── Info row — mirrors invoice infoRow exactly ─── */}
         <View style={sharedStyles.infoRow}>
           <View style={sharedStyles.infoBlock}>
             <BiInlineLabel en="Client Info" ar="معلومات العميل" />
@@ -192,100 +188,175 @@ export function AccountStatementPdfTemplate({
               <Text style={sharedStyles.infoValue}>كل العملاء — All clients</Text>
             )}
           </View>
+
           <View style={sharedStyles.infoBlock}>
             <BiInlineLabel en="Statement Details" ar="تفاصيل كشف الحساب" />
-            <BilingualKvRow
-              labelEn="From"
-              labelAr="من"
-              value={formatDate(fromIso)}
-            />
-            <BilingualKvRow
-              labelEn="To"
-              labelAr="إلى"
-              value={formatDate(toIso)}
-            />
+            <BilingualKvRow labelEn="From"          labelAr="من"            value={formatDate(fromIso)} />
+            <BilingualKvRow labelEn="To"            labelAr="إلى"           value={formatDate(toIso)} />
             <BilingualKvRow
               labelEn="Status filter"
               labelAr="الحالة"
               value={statusFilter === "paid" ? "Paid only — المدفوعة فقط" : "All — الكل"}
             />
-            <BilingualKvRow
-              labelEn="Issued on"
-              labelAr="تاريخ الإصدار"
-              value={formatDate(new Date())}
-            />
+            <BilingualKvRow labelEn="Issued on"     labelAr="تاريخ الإصدار" value={formatDate(new Date())} />
           </View>
         </View>
 
-        {/* Invoices table */}
-        <View style={styles.table}>
-          <View style={[styles.tr, styles.th]}>
-            <Text style={[styles.colDate, styles.thText]}>التاريخ</Text>
-            <Text style={[styles.colInv, styles.thText]}>رقم الفاتورة</Text>
-            <Text style={[styles.colCur, styles.thText]}>العملة</Text>
-            <Text style={[styles.colTotal, styles.thText]}>الإجمالي</Text>
-            <Text style={[styles.colPaid, styles.thText]}>المدفوع</Text>
-            <Text style={[styles.colOut, styles.thText]}>المتبقي</Text>
-            <Text style={[styles.colStatus, styles.thText]}>الحالة</Text>
+        {/* ─── Invoices table — uses invoice sharedStyles ─── */}
+        <View style={sharedStyles.table}>
+
+          {/* Bilingual column headers — fixed so they repeat at the top of every page the table spans */}
+          <View style={sharedStyles.tableHeader} fixed>
+            <View style={[sharedStyles.tableHeaderRow, sharedStyles.tableHeaderRowDivider]}>
+              <Text style={[colDate,   sharedStyles.tableHeaderText]}>التاريخ</Text>
+              <Text style={[colInv,    sharedStyles.tableHeaderText]}>رقم الفاتورة</Text>
+              <Text style={[colTotal,  sharedStyles.tableHeaderText]}>الإجمالي</Text>
+              <Text style={[colPaid,   sharedStyles.tableHeaderText]}>المدفوع</Text>
+              <Text style={[colOut,    sharedStyles.tableHeaderText]}>المتبقي</Text>
+              <Text style={[colStatus, sharedStyles.tableHeaderText]}>الحالة</Text>
+            </View>
+            <View style={sharedStyles.tableHeaderRow}>
+              <Text style={[colDate,   sharedStyles.tableHeaderText]}>Date</Text>
+              <Text style={[colInv,    sharedStyles.tableHeaderText]}>Invoice #</Text>
+              <Text style={[colTotal,  sharedStyles.tableHeaderText]}>Total</Text>
+              <Text style={[colPaid,   sharedStyles.tableHeaderText]}>Paid</Text>
+              <Text style={[colOut,    sharedStyles.tableHeaderText]}>Outstanding</Text>
+              <Text style={[colStatus, sharedStyles.tableHeaderText]}>Status</Text>
+            </View>
           </View>
+
           {rows.length === 0 ? (
-            <View style={styles.tr}>
-              <Text style={[styles.td, { width: "100%", textAlign: "center", color: colors.textLight }]}>
-                لا توجد فواتير ضمن الفترة المحددة.
+            <View style={sharedStyles.tableRow}>
+              <Text style={{ width: "100%", textAlign: "center", fontSize: 9, color: colors.textLight }}>
+                لا توجد فواتير ضمن الفترة المحددة. — No invoices found for the selected period.
               </Text>
             </View>
           ) : (
             rows.map((r, idx) => {
               const sl = statusLabel(r.status);
               return (
-                <View key={`${r.invoiceNumber}-${idx}`} style={idx % 2 === 1 ? [styles.tr, styles.tdAlt] : [styles.tr]}>
-                  <Text style={[styles.colDate, styles.td]}>{formatIsoDate(r.dateIso)}</Text>
-                  <Text style={[styles.colInv, styles.td]}>{sanitizeForPdfText(r.invoiceNumber)}</Text>
-                  <Text style={[styles.colCur, styles.td]}>{(r.currency ?? "").toUpperCase()}</Text>
-                  <Text style={[styles.colTotal, styles.td]}>{fmtNumberOnly(r.total, r.currency)}</Text>
-                  <Text style={[styles.colPaid, styles.td]}>{fmtNumberOnly(r.paid, r.currency)}</Text>
-                  <Text style={[styles.colOut, styles.td]}>{fmtNumberOnly(r.outstanding, r.currency)}</Text>
-                  <Text style={[styles.colStatus, styles.td, sl.style]}>{sl.ar}</Text>
+                <View
+                  key={`${r.invoiceNumber}-${idx}`}
+                  style={[sharedStyles.tableRow, idx % 2 === 1 ? sharedStyles.tableRowAlt : {}]}
+                  wrap={false}
+                >
+                  <Text style={[colDate,  { fontSize: 9 }]}>{formatIsoDate(r.dateIso)}</Text>
+                  <Text style={[colInv,   { fontSize: 9 }]}>{sanitizeForPdfText(r.invoiceNumber)}</Text>
+                  {/* Money cells: flexDirection row + justifyContent flex-end pushes content to the right edge */}
+                  <View style={{ width: colTotal.width, flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 2 }}>
+                    <CurrencyMark currency={r.currency} />
+                    <Text style={{ fontSize: 9 }}>{fmtNumberOnly(r.total, r.currency)}</Text>
+                  </View>
+                  <View style={{ width: colPaid.width, flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 2 }}>
+                    <CurrencyMark currency={r.currency} color={colors.success} />
+                    <Text style={{ fontSize: 9, color: colors.success }}>{fmtNumberOnly(r.paid, r.currency)}</Text>
+                  </View>
+                  <View style={{ width: colOut.width, flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 2 }}>
+                    <CurrencyMark currency={r.currency} color={r.outstanding > 0 ? colors.danger : colors.text} />
+                    <Text style={{ fontSize: 9, color: r.outstanding > 0 ? colors.danger : colors.text }}>
+                      {fmtNumberOnly(r.outstanding, r.currency)}
+                    </Text>
+                  </View>
+                  {/* Status: two lines (Arabic + English) matching dashboard labels */}
+                  <View style={{ width: colStatus.width, flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
+                    <Text style={{ fontSize: 8, fontWeight: "bold", color: sl.color, textAlign: "center" }}>{sl.ar}</Text>
+                    <Text style={{ fontSize: 7, fontWeight: "bold", color: sl.color, textAlign: "center" }}>{sl.en}</Text>
+                  </View>
                 </View>
               );
             })
           )}
         </View>
 
-        {/* Per-currency totals */}
+        {/* ─── Per-currency totals + payment info — identical layout to invoice ─── */}
         {totalsByCurrency.length > 0 ? (
-          <View style={styles.summaryWrap} wrap={false}>
-            <View style={styles.summaryTable}>
-              <View style={styles.summaryHead}>
-                <Text style={[styles.sumColCur, styles.summaryHeadText]}>العملة</Text>
-                <Text style={[styles.sumColTotal, styles.summaryHeadText]}>الإجمالي</Text>
-                <Text style={[styles.sumColPaid, styles.summaryHeadText]}>المدفوع</Text>
-                <Text style={[styles.sumColOut, styles.summaryHeadText]}>المتبقي</Text>
+          <View style={sharedStyles.totalsWithPaymentRow} wrap={false}>
+            {/* Payment info block — copied from invoice SAR section */}
+            <View style={[sharedStyles.notes, sharedStyles.paymentCardInline]} wrap={false}>
+              <BiInlineNotesTitle en="Payment Information" ar="معلومات الدفع" />
+              <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
+                <Text style={sharedStyles.notesText}>البنك الأهلي السعودي</Text>
+                <Text style={sharedStyles.notesText}> | </Text>
+                <Text style={[sharedStyles.notesText, { fontSize: 8 }]}>SNB AlAhli Saudi National Bank</Text>
               </View>
+              <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
+                <Text style={sharedStyles.notesText}>Account No.</Text>
+                <Text style={sharedStyles.notesText}> | </Text>
+                <Text style={sharedStyles.notesText}>رقم الحساب:</Text>
+                <Text style={sharedStyles.notesText}> 05200000544410</Text>
+              </View>
+              <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
+                <Text style={sharedStyles.notesText}>IBAN</Text>
+                <Text style={sharedStyles.notesText}> | </Text>
+                <Text style={sharedStyles.notesText}>رقم الآيبان:</Text>
+                <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> {formatIbanGroups("SA1910000005200000544410")}</Text>
+              </View>
+              <View style={{ flexDirection: "row", flexWrap: "nowrap" }}>
+                <Text style={sharedStyles.notesText}>مؤسسة التميز لاين</Text>
+                <Text style={sharedStyles.notesText}> | </Text>
+                <Text style={[sharedStyles.notesText, { fontSize: 8 }]}>Al Tamayoz Line Est.</Text>
+              </View>
+              {ibanQrDataUri ? (
+                <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 6 }}>
+                  <View style={{ alignItems: "center" }}>
+                    {/* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf/renderer Image has no alt */}
+                    <Image src={ibanQrDataUri} style={{ width: 40, height: 40 }} />
+                    <Text style={[sharedStyles.notesText, { fontSize: 6, marginTop: 1, textAlign: "center" }]}>Scan to copy IBAN</Text>
+                    <Text style={[sharedStyles.notesText, { fontSize: 6, textAlign: "center" }]}>امسح لنسخ الآيبان</Text>
+                  </View>
+                </View>
+              ) : null}
+            </View>
+
+            <View style={sharedStyles.totalsSection}>
               {totalsByCurrency.map((t, i) => {
-                const last = i === totalsByCurrency.length - 1;
-                const rowStyle = [
-                  styles.summaryRow,
-                  ...(i % 2 === 1 ? [styles.summaryRowAlt] : []),
-                  ...(last ? [styles.summaryRowLast] : []),
-                ];
+                const isLast = i === totalsByCurrency.length - 1;
                 return (
-                  <View key={t.currency} style={rowStyle}>
-                    <Text style={[styles.sumColCur, styles.summaryText, { fontWeight: "bold" }]}>
-                      {(t.currency ?? "").toUpperCase()}
-                    </Text>
-                    <View style={styles.sumColTotal}>
-                      <MoneyCell amount={t.total} currency={t.currency} />
+                  <View
+                    key={t.currency}
+                    style={[
+                      { width: "100%", paddingBottom: isLast ? 0 : 10 },
+                      i > 0 ? { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 } : {},
+                    ]}
+                  >
+                    {/* Currency label */}
+                    <View style={sharedStyles.totalRow}>
+                      <Text style={{ fontSize: 8, color: colors.textLight, textAlign: "right", marginRight: 6 }}>
+                        {(t.currency ?? "").toUpperCase()}
+                      </Text>
                     </View>
-                    <View style={styles.sumColPaid}>
-                      <MoneyCell amount={t.paid} currency={t.currency} color={colors.success} />
+
+                    <View style={sharedStyles.totalRow}>
+                      <Text style={{ fontSize: 10, textAlign: "right", marginRight: 6 }}>
+                        {"Total | الإجمالي:"}
+                      </Text>
+                      <View style={sharedStyles.totalValueBox}>
+                        <MoneyCell amount={t.total} currency={t.currency} />
+                      </View>
                     </View>
-                    <View style={styles.sumColOut}>
-                      <MoneyCell
-                        amount={t.outstanding}
-                        currency={t.currency}
-                        color={t.outstanding > 0 ? colors.danger : colors.text}
-                      />
+
+                    <View style={sharedStyles.totalRow}>
+                      <Text style={{ fontSize: 10, textAlign: "right", marginRight: 6 }}>
+                        {"Paid | المدفوع:"}
+                      </Text>
+                      <View style={sharedStyles.totalValueBox}>
+                        <MoneyCell amount={t.paid} currency={t.currency} color={colors.success} />
+                      </View>
+                    </View>
+
+                    <View style={[sharedStyles.totalRow, sharedStyles.totalFinal]}>
+                      <Text style={[{ fontSize: 14, textAlign: "right", marginRight: 6 }, sharedStyles.totalFinal]}>
+                        {"Outstanding | المتبقي:"}
+                      </Text>
+                      <View style={[sharedStyles.totalValueBox, sharedStyles.totalFinal]}>
+                        <MoneyCell
+                          amount={t.outstanding}
+                          currency={t.currency}
+                          color={t.outstanding > 0 ? colors.danger : colors.primary}
+                          bold
+                          size={14}
+                        />
+                      </View>
                     </View>
                   </View>
                 );
@@ -294,12 +365,14 @@ export function AccountStatementPdfTemplate({
           </View>
         ) : null}
 
+        {/* ─── Footer — matches invoice footer ─── */}
         <View style={sharedStyles.footerRow} fixed>
-          <Text style={sharedStyles.footerLeft}>{sanitizeForPdfText("Account Statement")}</Text>
+          <Text style={sharedStyles.footerLeft}>{sanitizeForPdfText("Account Statement | كشف حساب")}</Text>
           <Text style={sharedStyles.footerRight}>
-            {sanitizeForPdfText(`المدة: ${formatIsoDate(fromIso)} — ${formatIsoDate(toIso)}`)}
+            {sanitizeForPdfText(`${formatIsoDate(fromIso)} — ${formatIsoDate(toIso)}`)}
           </Text>
         </View>
+
       </Page>
     </Document>
   );

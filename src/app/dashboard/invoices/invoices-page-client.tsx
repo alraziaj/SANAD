@@ -156,6 +156,30 @@ function previewInvoicePdf(invoiceId: string, isPaid: boolean) {
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
+async function downloadInvoicePurchaseOrderPdf(invoiceId: string, invoiceNumber: string): Promise<void> {
+  const res = await fetch(`/api/invoices/${invoiceId}/purchase-order-pdf`, { credentials: "include" });
+  if (!res.ok) {
+    let msg = invoiceUiErrorMessage("Failed to download PDF");
+    try {
+      const j = (await res.json()) as { error?: string };
+      if (j.error) msg = invoiceUiErrorMessage(j.error);
+    } catch {
+      /* ignore */
+    }
+    throw new Error(msg);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  const safe = invoiceNumber.replace(/[^\w.-]+/g, "_");
+  a.download = `PO-${safe}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 function fmtMoney(n: number, cur: string) {
   return `${formatDecimal(n, 2)} ${cur}`;
 }
@@ -334,7 +358,7 @@ export function InvoicesPageClient({
 
   const [rowBusy, setRowBusy] = useState<{
     id: string;
-    kind: "send" | "download" | "archive";
+    kind: "send" | "download" | "downloadPo" | "archive";
   } | null>(null);
 
   const [editTarget, setEditTarget] = useState<InvoiceListRow | null>(null);
@@ -1233,6 +1257,21 @@ export function InvoicesPageClient({
     }
   }
 
+  function requestDownloadPurchaseOrder(inv: InvoiceListRow) {
+    void runDownloadPurchaseOrderPlain(inv);
+  }
+
+  async function runDownloadPurchaseOrderPlain(inv: InvoiceListRow) {
+    setRowBusy({ id: inv.id, kind: "downloadPo" });
+    try {
+      await downloadInvoicePurchaseOrderPdf(inv.id, inv.invoiceNumber);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "تعذر تنزيل الملف");
+    } finally {
+      setRowBusy(null);
+    }
+  }
+
   /** مسودة: بعد التأكيد — إصدار الفاتورة ثم التحميل (قفل التعديل/الحذف). */
   async function confirmLockPdfAndIssue() {
     if (!lockDialog || lockDialog.kind !== "pdf") return;
@@ -1491,6 +1530,29 @@ export function InvoicesPageClient({
           <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => {
+              setFiltersVisible((v) => {
+                if (v) {
+                  setFilterCurrency("");
+                  setFilterClientId("");
+                  setFilterDocType("");
+                  setFilterSearch("");
+                  setListScope("all");
+                }
+                return !v;
+              });
+            }}
+            className="inline-flex items-center justify-center rounded-2xl border border-gray-300 bg-white p-3 text-gray-600 shadow-sm hover:bg-gray-50 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+            aria-expanded={filtersVisible}
+            aria-label={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
+            title={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
+          >
+            <span className="inline-flex size-9 items-center justify-center" aria-hidden>
+              <Search className="h-6 w-6" />
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => setAcctStmtOpen(true)}
             className="inline-flex items-center gap-2 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
           >
@@ -1530,17 +1592,6 @@ export function InvoicesPageClient({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setFiltersVisible((v) => !v)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-gray-300 bg-white text-gray-600 shadow-sm hover:bg-gray-50 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-            aria-expanded={filtersVisible}
-            aria-label={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
-            title={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
-          >
-            <Search className="h-4 w-4" aria-hidden />
-          </button>
-
           {filtersVisible && (
             <>
           {/* النوع (server-fetched scope) */}
@@ -1724,8 +1775,9 @@ export function InvoicesPageClient({
             {filteredInvoices.map((inv) => {
                 const busySend = rowBusy?.id === inv.id && rowBusy?.kind === "send";
                 const busyDl = rowBusy?.id === inv.id && rowBusy?.kind === "download";
+                const busyPo = rowBusy?.id === inv.id && rowBusy?.kind === "downloadPo";
                 const busyArch = rowBusy?.id === inv.id && rowBusy?.kind === "archive";
-                const rowDisabled = busySend || busyDl || busyArch;
+                const rowDisabled = busySend || busyDl || busyPo || busyArch;
                 const archived = inv.status === InvoiceStatus.CANCELLED;
                 const paid = inv.status === InvoiceStatus.PAID;
                 return (
@@ -1869,34 +1921,47 @@ export function InvoicesPageClient({
                             onClick: () => void requestDownloadPdf(inv),
                             disabled: rowDisabled,
                           },
-                          ...(canCreateAdjustmentNote(inv) ? [
-                            {
-                              id: "credit-note",
-                              label: "إشعار دائن (خصم)",
-                              icon: (
-                                <TrendingDown
-                                  className={`${invoiceActionIcon} text-emerald-700`}
-                                  strokeWidth={2.25}
-                                  aria-hidden
-                                />
-                              ),
-                              onClick: () => openAdjustmentModal("credit", inv),
-                              disabled: rowDisabled,
-                            },
-                            {
-                              id: "debit-note",
-                              label: "إشعار مدين (رفع)",
-                              icon: (
-                                <TrendingUp
-                                  className={`${invoiceActionIcon} text-amber-700`}
-                                  strokeWidth={2.25}
-                                  aria-hidden
-                                />
-                              ),
-                              onClick: () => openAdjustmentModal("debit", inv),
-                              disabled: rowDisabled,
-                            },
-                          ] : []),
+                          {
+                            id: "purchase-order-pdf",
+                            label: "تحميل طلب شراء",
+                            icon: busyPo ? (
+                              <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                            ) : (
+                              <FileDown className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
+                            ),
+                            onClick: () => void requestDownloadPurchaseOrder(inv),
+                            disabled: rowDisabled,
+                          },
+                          ...(canCreateAdjustmentNote(inv)
+                            ? [
+                                {
+                                  id: "credit-note",
+                                  label: "إشعار دائن (خصم)",
+                                  icon: (
+                                    <TrendingDown
+                                      className={`${invoiceActionIcon} text-emerald-700`}
+                                      strokeWidth={2.25}
+                                      aria-hidden
+                                    />
+                                  ),
+                                  onClick: () => openAdjustmentModal("credit", inv),
+                                  disabled: rowDisabled,
+                                },
+                                {
+                                  id: "debit-note",
+                                  label: "إشعار مدين (رفع)",
+                                  icon: (
+                                    <TrendingUp
+                                      className={`${invoiceActionIcon} text-amber-700`}
+                                      strokeWidth={2.25}
+                                      aria-hidden
+                                    />
+                                  ),
+                                  onClick: () => openAdjustmentModal("debit", inv),
+                                  disabled: rowDisabled,
+                                },
+                              ]
+                            : []),
                           {
                             id: "archive",
                             label: archived ? "استعادة من الأرشيف" : "أرشفة",
@@ -1948,8 +2013,9 @@ export function InvoicesPageClient({
               filteredInvoices.map((inv) => {
                 const busySend = rowBusy?.id === inv.id && rowBusy?.kind === "send";
                 const busyDl = rowBusy?.id === inv.id && rowBusy?.kind === "download";
+                const busyPo = rowBusy?.id === inv.id && rowBusy?.kind === "downloadPo";
                 const busyArch = rowBusy?.id === inv.id && rowBusy?.kind === "archive";
-                const rowDisabled = busySend || busyDl || busyArch;
+                const rowDisabled = busySend || busyDl || busyPo || busyArch;
                 const archived = inv.status === InvoiceStatus.CANCELLED;
                 const paid = inv.status === InvoiceStatus.PAID;
                 return (
@@ -2063,34 +2129,47 @@ export function InvoicesPageClient({
                               onClick: () => void requestDownloadPdf(inv),
                               disabled: rowDisabled,
                             },
-                            ...(canCreateAdjustmentNote(inv) ? [
-                              {
-                                id: "credit-note",
-                                label: "إشعار دائن (خصم)",
-                                icon: (
-                                  <TrendingDown
-                                    className={`${invoiceActionIcon} text-emerald-700`}
-                                    strokeWidth={2.25}
-                                    aria-hidden
-                                  />
-                                ),
-                                onClick: () => openAdjustmentModal("credit", inv),
-                                disabled: rowDisabled,
-                              },
-                              {
-                                id: "debit-note",
-                                label: "إشعار مدين (رفع)",
-                                icon: (
-                                  <TrendingUp
-                                    className={`${invoiceActionIcon} text-amber-700`}
-                                    strokeWidth={2.25}
-                                    aria-hidden
-                                  />
-                                ),
-                                onClick: () => openAdjustmentModal("debit", inv),
-                                disabled: rowDisabled,
-                              },
-                            ] : []),
+                            {
+                              id: "purchase-order-pdf",
+                              label: "تحميل طلب شراء",
+                              icon: busyPo ? (
+                                <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                              ) : (
+                                <FileDown className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
+                              ),
+                              onClick: () => void requestDownloadPurchaseOrder(inv),
+                              disabled: rowDisabled,
+                            },
+                            ...(canCreateAdjustmentNote(inv)
+                              ? [
+                                  {
+                                    id: "credit-note",
+                                    label: "إشعار دائن (خصم)",
+                                    icon: (
+                                      <TrendingDown
+                                        className={`${invoiceActionIcon} text-emerald-700`}
+                                        strokeWidth={2.25}
+                                        aria-hidden
+                                      />
+                                    ),
+                                    onClick: () => openAdjustmentModal("credit", inv),
+                                    disabled: rowDisabled,
+                                  },
+                                  {
+                                    id: "debit-note",
+                                    label: "إشعار مدين (رفع)",
+                                    icon: (
+                                      <TrendingUp
+                                        className={`${invoiceActionIcon} text-amber-700`}
+                                        strokeWidth={2.25}
+                                        aria-hidden
+                                      />
+                                    ),
+                                    onClick: () => openAdjustmentModal("debit", inv),
+                                    disabled: rowDisabled,
+                                  },
+                                ]
+                              : []),
                             {
                               id: "archive",
                               label: archived ? "استعادة من الأرشيف" : "أرشفة",

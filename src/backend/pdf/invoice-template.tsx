@@ -41,6 +41,8 @@ type Props = {
   draft?: boolean;
   /** إشعارات دائن/مدين مرتبطة — كل إشعار يُعرض كـ QR قابل للمسح يفتح PDF الإشعار */
   noteQrs?: NoteQrEntry[];
+  /** Generate a Purchase Order view from the invoice data. */
+  variant?: "invoice" | "purchaseOrder";
 };
 
 function stripZatcaIntlNote(raw: string | null | undefined): string {
@@ -74,6 +76,7 @@ export function InvoicePdfTemplate({
   ibanQrDataUri = null,
   draft = false,
   noteQrs,
+  variant = "invoice",
 }: Props) {
   const isSaudi = (invoice.currency ?? "").toUpperCase() === "SAR";
   const isBahrain = (invoice.currency ?? "").toUpperCase() === "BHD";
@@ -89,21 +92,25 @@ export function InvoicePdfTemplate({
   const invReceiverName = (invoice as unknown as { receiverName?: string | null }).receiverName ?? null;
   const invReceiverPhone = (invoice as unknown as { receiverPhone?: string | null }).receiverPhone ?? null;
   const docTitleAr =
-    docType === "STORAGE"
-      ? "فاتورة تخزين"
-      : docType === "SHIPPING"
-        ? "فاتورة شحن"
-        : isCommercialInvoice
-          ? "فاتورة تجارية"
-          : "فاتورة ضريبية";
+    variant === "purchaseOrder"
+      ? "طلب شراء"
+      : docType === "STORAGE"
+        ? "فاتورة تخزين"
+        : docType === "SHIPPING"
+          ? "فاتورة شحن"
+          : isCommercialInvoice
+            ? "فاتورة تجارية"
+            : "فاتورة ضريبية";
   const docTitleEn =
-    docType === "STORAGE"
-      ? "Storage Invoice"
-      : docType === "SHIPPING"
-        ? "Shipping Invoice"
-        : isCommercialInvoice
-          ? "Commercial Invoice"
-          : "Tax Invoice";
+    variant === "purchaseOrder"
+      ? "Purchase Order"
+      : docType === "STORAGE"
+        ? "Storage Invoice"
+        : docType === "SHIPPING"
+          ? "Shipping Invoice"
+          : isCommercialInvoice
+            ? "Commercial Invoice"
+            : "Tax Invoice";
   const weightUnit = (settings as unknown as { internationalWeightUnit?: unknown })?.internationalWeightUnit;
   const intlUnit = typeof weightUnit === "string" && weightUnit.trim() ? weightUnit.trim() : "kg";
   const sarCrossBorder = isSaudi && isSarInternationalFreightRoute(invoice.fromCountry, invoice.toCountry);
@@ -351,10 +358,13 @@ export function InvoicePdfTemplate({
             )}
           </View>
           <View style={sharedStyles.infoBlock}>
-            <BiInlineLabel en="Invoice Details" ar="تفاصيل الفاتورة" />
+            <BiInlineLabel
+              en={variant === "purchaseOrder" ? "Purchase Order Details" : "Invoice Details"}
+              ar={variant === "purchaseOrder" ? "تفاصيل طلب الشراء" : "تفاصيل الفاتورة"}
+            />
             <BilingualKvRow
-              labelEn="Invoice #"
-              labelAr="رقم الفاتورة"
+              labelEn={variant === "purchaseOrder" ? "PO #" : "Invoice #"}
+              labelAr={variant === "purchaseOrder" ? "رقم طلب الشراء" : "رقم الفاتورة"}
               value={sanitizeForPdfText(invoice.invoiceNumber)}
             />
             <BilingualKvRow
@@ -628,9 +638,11 @@ export function InvoicePdfTemplate({
         {/* Footer */}
         <View style={sharedStyles.footerRow} fixed>
           <View style={{ flexDirection: "row", flexWrap: "nowrap", alignItems: "baseline" }}>
-            <Text style={sharedStyles.footerLeft}>Invoice #</Text>
+            <Text style={sharedStyles.footerLeft}>{variant === "purchaseOrder" ? "PO #" : "Invoice #"}</Text>
             <Text style={sharedStyles.footerLeft}> | </Text>
-            <Text style={sharedStyles.footerLeft}>رقم الفاتورة:</Text>
+            <Text style={sharedStyles.footerLeft}>
+              {variant === "purchaseOrder" ? "رقم طلب الشراء:" : "رقم الفاتورة:"}
+            </Text>
             <Text style={sharedStyles.footerLeft}> {sanitizeForPdfText(invoice.invoiceNumber)}</Text>
           </View>
           <BiInlineFooter en="Thank you for your business!" ar="شكرًا لتعاملكم معنا" />

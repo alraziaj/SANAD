@@ -9,6 +9,7 @@ export async function renderInvoicePdfBuffer(input: {
   ibanQrDataUri: string | null;
   draft: boolean;
   noteQrs?: NoteQrEntry[];
+  variant?: "invoice" | "purchaseOrder";
 }): Promise<Uint8Array> {
   const buffer = await renderToBuffer(
     <InvoicePdfTemplate
@@ -18,6 +19,7 @@ export async function renderInvoicePdfBuffer(input: {
       ibanQrDataUri={input.ibanQrDataUri}
       draft={input.draft}
       noteQrs={input.noteQrs}
+      variant={input.variant ?? "invoice"}
     />,
   );
   return new Uint8Array(buffer as unknown as Uint8Array);
