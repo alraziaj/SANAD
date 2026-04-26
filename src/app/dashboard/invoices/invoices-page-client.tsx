@@ -153,6 +153,9 @@ function previewInvoicePdf(invoiceId: string, isPaid: boolean) {
   const url = isPaid
     ? `/api/invoices/${invoiceId}/pdf`
     : `/api/invoices/${invoiceId}/pdf?draft=1`;
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
 async function downloadInvoicePurchaseOrderPdf(invoiceId: string, invoiceNumber: string): Promise<void> {
   const res = await fetch(`/api/invoices/${invoiceId}/purchase-order-pdf`, { credentials: "include" });
   if (!res.ok) {
@@ -175,8 +178,6 @@ async function downloadInvoicePurchaseOrderPdf(invoiceId: string, invoiceNumber:
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
-}
-  window.open(url, "_blank", "noopener,noreferrer");
 }
 
 function fmtMoney(n: number, cur: string) {
@@ -2152,7 +2153,7 @@ export function InvoicesPageClient({
                                       />
                                     ),
                                     onClick: () => openAdjustmentModal("credit", inv),
-                                    disabled: noteActionsDisabled,
+                                    disabled: rowDisabled,
                                   },
                                   {
                                     id: "debit-note",
@@ -2165,7 +2166,7 @@ export function InvoicesPageClient({
                                       />
                                     ),
                                     onClick: () => openAdjustmentModal("debit", inv),
-                                    disabled: noteActionsDisabled,
+                                    disabled: rowDisabled,
                                   },
                                 ]
                               : []),
