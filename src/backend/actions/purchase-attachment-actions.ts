@@ -12,7 +12,7 @@ export async function getPurchaseAttachments(purchaseId: string) {
     select: { id: true },
   });
   if (!row) {
-    return { success: false as const, error: "فاتورة الشراء غير موجودة." };
+    return { success: false as const, error: "المدفوعات غير موجودة." };
   }
 
   const rows = await prisma.purchaseAttachment.findMany({

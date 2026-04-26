@@ -22,7 +22,7 @@ export async function POST(request: NextRequest, context: Params) {
     const ownerId = await getOwnerUserId(request.headers);
     const { id: purchaseId } = await context.params;
     if (!purchaseId?.trim()) {
-      return NextResponse.json({ error: "معرّف فاتورة الشراء مفقود." }, { status: 400 });
+      return NextResponse.json({ error: "معرّف المدفوعات مفقود." }, { status: 400 });
     }
 
     const purchase = await prisma.purchase.findFirst({
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest, context: Params) {
       select: { id: true },
     });
     if (!purchase) {
-      return NextResponse.json({ error: "فاتورة الشراء غير موجودة." }, { status: 404 });
+      return NextResponse.json({ error: "المدفوعات غير موجودة." }, { status: 404 });
     }
 
     const count = await prisma.purchaseAttachment.count({

@@ -19,11 +19,8 @@ function getS3Client(): S3Client {
 
 /** Object key prefix inside the bucket (no leading/trailing slashes). */
 function purchaseAttachmentsPrefix(): string {
-  // Prefer an explicit purchase prefix; otherwise fall back to invoice prefix to match existing bucket policies.
-  const raw =
-    process.env.AWS_S3_PURCHASE_ATTACHMENTS_PREFIX?.trim() ||
-    process.env.AWS_S3_INVOICE_ATTACHMENTS_PREFIX?.trim() ||
-    "invoice-attachments";
+  // Keep purchase attachments fully independent from invoice attachments.
+  const raw = process.env.AWS_S3_PURCHASE_ATTACHMENTS_PREFIX?.trim() || "purchase-attachments";
   return raw.replace(/^\/+|\/+$/g, "");
 }
 

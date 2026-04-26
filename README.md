@@ -57,6 +57,14 @@ BETTER_AUTH_SECRET=
 BETTER_AUTH_URL=http://localhost:3000
 ```
 
+### S3 attachments (invoices vs payments)
+
+- **Invoices**: stored under the prefix `invoice-attachments/` (config: `AWS_S3_INVOICE_ATTACHMENTS_PREFIX`)
+- **Payments (Purchases)**: stored under the prefix `purchase-attachments/` (config: `AWS_S3_PURCHASE_ATTACHMENTS_PREFIX`)
+
+If your AWS IAM / bucket policy is missing permissions for payment attachments, use:
+- `docs/aws/purchase-attachments-bucket-policy.json`
+
 If `BETTER_AUTH_SECRET` is missing in local development, a dev-only fallback is used. Production requires a real secret of 32+ characters or the app will fail to start.
 
 ---

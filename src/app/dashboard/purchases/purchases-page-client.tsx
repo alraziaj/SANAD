@@ -116,6 +116,7 @@ export function PurchasesPageClient({
   const [attachmentsBusy, setAttachmentsBusy] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const attachmentFileInputRef = useRef<HTMLInputElement>(null);
+  const [pickedAttachmentNames, setPickedAttachmentNames] = useState<string[]>([]);
 
   const [exportOpen, setExportOpen] = useState(false);
   const [exportSupplier, setExportSupplier] = useState<string>("ALL");
@@ -414,6 +415,7 @@ export function PurchasesPageClient({
   function closeAttachmentsModal() {
     setAttachmentsPurchase(null);
     setAttachmentRows([]);
+    setPickedAttachmentNames([]);
   }
 
   async function uploadAttachment(file: File) {
@@ -1141,14 +1143,54 @@ export function PurchasesPageClient({
                   type="file"
                   multiple
                   accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
-                  onChange={(e) => void uploadAttachmentFiles(e.target.files)}
-                  className="mt-4 block w-full cursor-pointer rounded-lg border border-gray-200 bg-white text-sm text-gray-700 file:me-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand-dark file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-accent disabled:cursor-not-allowed disabled:opacity-50"
+                  onChange={(e) => {
+                    const list = e.target.files ? Array.from(e.target.files).map((f) => f.name) : [];
+                    setPickedAttachmentNames(list);
+                    void uploadAttachmentFiles(e.target.files);
+                  }}
+                  className="hidden"
                   disabled={
                     attachmentsBusy ||
                     attachmentsLoading ||
                     attachmentRows.length >= PURCHASE_ATTACHMENT_MAX_PER_PURCHASE
                   }
                 />
+                <div className="mt-4 flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => attachmentFileInputRef.current?.click()}
+                      disabled={
+                        attachmentsBusy ||
+                        attachmentsLoading ||
+                        attachmentRows.length >= PURCHASE_ATTACHMENT_MAX_PER_PURCHASE
+                      }
+                      className="inline-flex items-center justify-center rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      اختيار ملفات
+                    </button>
+                    <p className="text-xs text-gray-500">
+                      {pickedAttachmentNames.length === 0
+                        ? "لم يتم اختيار ملفات بعد."
+                        : `تم اختيار ${pickedAttachmentNames.length} ملف`}
+                    </p>
+                  </div>
+                  {pickedAttachmentNames.length > 0 ? (
+                    <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">
+                      <p className="font-semibold text-gray-800">الملفات المختارة:</p>
+                      <ul className="mt-1 list-disc ps-5">
+                        {pickedAttachmentNames.slice(0, 6).map((n) => (
+                          <li key={n} className="truncate" title={n}>
+                            {n}
+                          </li>
+                        ))}
+                        {pickedAttachmentNames.length > 6 ? (
+                          <li className="text-gray-500">و {pickedAttachmentNames.length - 6} ملفات أخرى…</li>
+                        ) : null}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <span className="self-center text-xs text-gray-500">
                     {attachmentRows.length} / {PURCHASE_ATTACHMENT_MAX_PER_PURCHASE}
