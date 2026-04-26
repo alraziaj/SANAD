@@ -4,7 +4,6 @@ import { requireSession } from "@/backend/auth-utils";
 import { createWebsiteOrderRequestFromPayload, sendNewRequestNotification } from "@/backend/website-order-request-core";
 import { prisma } from "@/backend/prisma";
 import { revalidatePath } from "next/cache";
-import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import { clientSchema } from "@/frontend/validations/client";
 import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import type { QuotePrefillFromWebsiteOrder } from "@/frontend/types/quote-from-order";
@@ -62,17 +61,30 @@ async function findOrCreateClientForWebsiteOrder(order: {
   const emailTrim = order.email?.trim() || "";
   const waTrim = order.whatsapp.trim().replace(/\s+/g, "");
 
+  // Backfill helper: if an existing client has no `phone` but we have a WhatsApp number,
+  // mirror the WhatsApp into phone so downstream forms (quote auto-fill, invoices) see it.
+  const ensurePhoneFilled = async <T extends { id: string; phone: string | null }>(c: T): Promise<T> => {
+    if (waTrim && !(c.phone ?? "").trim()) {
+      const updated = await prisma.client.update({
+        where: { id: c.id },
+        data: { phone: waTrim },
+      });
+      return updated as unknown as T;
+    }
+    return c;
+  };
+
   if (emailTrim) {
     const byEmail = await prisma.client.findFirst({
       where: { email: { equals: emailTrim, mode: "insensitive" } },
     });
-    if (byEmail) return byEmail;
+    if (byEmail) return ensurePhoneFilled(byEmail);
   }
   if (waTrim) {
     const byWa = await prisma.client.findFirst({
       where: { OR: [{ whatsapp: waTrim }, { phone: waTrim }] },
     });
-    if (byWa) return byWa;
+    if (byWa) return ensurePhoneFilled(byWa);
   }
 
   const parsed = clientSchema.safeParse({
@@ -80,7 +92,9 @@ async function findOrCreateClientForWebsiteOrder(order: {
     clientType: order.clientKind,
     company: order.clientKind === ClientType.COMPANY ? order.fullName.trim() : null,
     email: emailTrim || null,
-    phone: null,
+    // Mirror the WhatsApp number into `phone` so downstream views (quote form auto-fill,
+    // invoices, receipts) that read client.phone see the customer's number.
+    phone: waTrim || null,
     whatsapp: waTrim || null,
     address: null,
     city: null,
@@ -114,25 +128,13 @@ export async function prepareQuoteDraftFromWebsiteOrder(
   }
 
   const settings = await prisma.companySettings.findFirst();
-  const allowed = new Set(parseOperatingCountries(settings?.operatingCountries));
-  if (allowed.size === 0) {
-    return {
-      success: false,
-      error: "أضف دولة واحدة على الأقل في الإعدادات ← «الدول المعتمدة» قبل تحويل الطلب.",
-    };
-  }
 
   const fc = order.fromCountry.trim();
   const reqType = String((order as unknown as { requestType?: string | null }).requestType ?? "SHIPPING").toUpperCase();
   const isStorage = reqType === "STORAGE";
   const tc = isStorage ? fc : order.toCountry.trim();
-  if (!allowed.has(fc) || !allowed.has(tc)) {
-    return {
-      success: false,
-      error:
-        "دولة «من» أو «إلى» في هذا الطلب ليست ضمن القائمة المعتمدة في الإعدادات. أضف الدولة في الإعدادات أو ارفض الطلب.",
-    };
-  }
+  // Operating-countries gate intentionally omitted: prefill should always succeed with whatever
+  // the order has — if a country isn't in the allowlist the user can adjust it in the quote form.
 
   let client;
   try {
@@ -149,13 +151,12 @@ export async function prepareQuoteDraftFromWebsiteOrder(
   const tw =
     order.weightKg != null && Number.isFinite(order.weightKg) && order.weightKg >= 0 ? order.weightKg : 0;
 
-  const roleRaw = String((order as unknown as { shippingClientRole?: string | null }).shippingClientRole ?? "")
-    .trim()
-    .toUpperCase();
-  const shippingClientRole = roleRaw === "SENDER" || roleRaw === "RECEIVER" ? (roleRaw as "SENDER" | "RECEIVER") : "RECEIVER";
-  const senderPhone = String((order as unknown as { senderPhone?: string | null }).senderPhone ?? "").trim();
-  const receiverName = String((order as unknown as { receiverName?: string | null }).receiverName ?? "").trim();
-  const receiverPhone = String((order as unknown as { receiverPhone?: string | null }).receiverPhone ?? "").trim();
+  // Treat the customer as the sender (المرسل). Their WhatsApp becomes sender phone;
+  // receiver fields are left empty for the user to fill in manually.
+  const shippingClientRole: "SENDER" | "RECEIVER" = "SENDER";
+  const senderPhone = (order.whatsapp ?? "").trim();
+  const receiverName = "";
+  const receiverPhone = "";
   const storageFrom = (order as unknown as { storageFrom?: Date | string | null }).storageFrom ?? null;
   const storageTo = (order as unknown as { storageTo?: Date | string | null }).storageTo ?? null;
 

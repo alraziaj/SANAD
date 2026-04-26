@@ -392,21 +392,94 @@ export function PurchasesPageClient({
             <button
               type="button"
               onClick={openAdd}
-              className="group relative inline-flex items-center gap-3 overflow-hidden rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
+              className="inline-flex items-center gap-2 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
             >
-              <span
-                className="relative inline-flex size-9 items-center justify-center rounded-xl bg-brand-light text-white shadow-sm"
-                aria-hidden
-              >
-                <Receipt className="h-5 w-5" strokeWidth={2.25} />
-              </span>
-              <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
-                <Plus className="h-4 w-4 text-brand-light" strokeWidth={2.75} aria-hidden />
-                إضافة مدفوعات
-              </span>
+              <Receipt className="h-5 w-5 text-brand-light" strokeWidth={2.25} aria-hidden />
+              إضافة مدفوعات
             </button>
           </div>
         </div>
+      </div>
+
+      {/* Mobile: cards (each payment = 1 card). Desktop: table. */}
+      <div className="mt-6 md:hidden">
+        {rows.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
+            لا توجد مدفوعات بعد. اضغط «إضافة مدفوعات» للبدء.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {rows.map((p) => {
+              const rawType = (p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE";
+              const ptype: PaymentType =
+                rawType === "CUSTOMS" || rawType === "SALARIES" || rawType === "OTHER"
+                  ? (rawType as PaymentType)
+                  : "PURCHASE_INVOICE";
+              const attachmentCount = p.attachments?.length ?? 0;
+              return (
+                <article
+                  key={p.id}
+                  className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs text-gray-500">رقم المدفوعات</p>
+                      <p className="truncate text-base font-bold text-brand-dark" dir="ltr" lang="en">
+                        {p.purchaseNumber}
+                      </p>
+                      <p className="mt-1 truncate text-sm text-gray-800">{p.supplierName}</p>
+                    </div>
+                    <DashboardActionsMenu
+                      items={[
+                        {
+                          id: "edit",
+                          label: "تعديل",
+                          icon: <Pencil className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
+                          onClick: () => openEdit(p),
+                        },
+                        {
+                          id: "attachments",
+                          label: "مستندات مرافقة",
+                          icon: <Paperclip className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
+                          onClick: () => void openAttachmentsModal(p),
+                        },
+                        {
+                          id: "delete",
+                          label: deletingId === p.id ? "جاري الحذف…" : "حذف",
+                          icon: <Trash2 className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
+                          danger: true,
+                          disabled: deletingId !== null,
+                          onClick: () => void requestDeletePurchase(p),
+                        },
+                      ]}
+                    />
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                    <div>
+                      <p className="text-[11px] text-gray-500">التاريخ</p>
+                      <p className="text-gray-900">{formatDate(p.issueDate)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-gray-500">النوع</p>
+                      <p className="text-gray-900">{PAYMENT_TYPE_AR[ptype]}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-gray-500">الإجمالي</p>
+                      <p className="tabular-nums font-semibold text-gray-900">
+                        {fmtMoney(p.total, p.currency)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-gray-500">المرفقات</p>
+                      <p className="text-gray-900">{attachmentCount}</p>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <div className="mt-6 hidden w-full min-w-0 overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-sm md:block">
@@ -506,7 +579,7 @@ export function PurchasesPageClient({
                 aria-hidden
               />
               <div className="fixed inset-0 z-10 overflow-y-auto overflow-x-hidden">
-                <div className="flex min-h-[100dvh] justify-center px-4 py-6 sm:items-center sm:px-8 sm:py-10">
+                <div className="flex min-h-[100dvh] items-center justify-center px-4 py-6 sm:px-8 sm:py-10">
                   <div
                     className="relative my-auto w-full max-w-3xl shrink-0 overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-2xl ring-1 ring-white/60"
                     onMouseDown={(e) => e.stopPropagation()}
