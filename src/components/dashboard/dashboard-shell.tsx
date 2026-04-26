@@ -21,6 +21,7 @@ import {
 import { DashboardModalProvider, useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { DASHBOARD_ROUTE_TRANSITION_START } from "@/components/dashboard/dashboard-route-transition";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { DashboardTopbarActionsProvider, useDashboardTopbarActions } from "@/components/dashboard/dashboard-topbar-actions";
 
 type NavItem = {
   href: string;
@@ -110,6 +111,7 @@ function DashboardShellInner({
   const navPending = useSyncExternalStore(subscribeNavPending, getNavPendingSnapshot, getNavPendingServerSnapshot);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const visibleNav = filterNav(role, permissions);
+  const { right: topbarRight } = useDashboardTopbarActions();
 
   useEffect(() => {
     setDashboardNavPending(false);
@@ -250,7 +252,9 @@ function DashboardShellInner({
                     priority
                   />
                 </Link>
-                <span className="size-11" aria-hidden />
+                <div className="inline-flex size-11 items-center justify-center">
+                  {topbarRight ? topbarRight : <span className="size-11" aria-hidden />}
+                </div>
               </div>
             </div>
           </>
@@ -387,9 +391,11 @@ export function DashboardShell({
 }) {
   return (
     <DashboardModalProvider>
-      <DashboardShellInner role={role} permissions={permissions}>
-        {children}
-      </DashboardShellInner>
+      <DashboardTopbarActionsProvider>
+        <DashboardShellInner role={role} permissions={permissions}>
+          {children}
+        </DashboardShellInner>
+      </DashboardTopbarActionsProvider>
     </DashboardModalProvider>
   );
 }

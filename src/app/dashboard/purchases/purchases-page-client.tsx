@@ -11,12 +11,17 @@ import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { createPurchase, updatePurchase, getPurchases, deletePurchase } from "@/backend/actions/purchase-actions";
 import { deletePurchaseAttachment, getPurchaseAttachments } from "@/backend/actions/purchase-attachment-actions";
+import { createClient } from "@/backend/actions/client-actions";
 import {
   PURCHASE_ATTACHMENT_MAX_BYTES,
   PURCHASE_ATTACHMENT_MAX_PER_PURCHASE,
 } from "@/backend/purchase-attachments/config";
 
-type PurchaseWithRelations = Purchase & { items: Array<{ id: string }>; attachments: Array<{ id: string }> };
+type PurchaseWithRelations = Purchase & {
+  items: Array<{ id: string; description: string; total: number; vatApplicable: boolean; sortOrder: number }>;
+  attachments: Array<{ id: string }>;
+  client?: { id: string; name: string; company: string | null; phone: string | null } | null;
+};
 
 type PaymentType = "PURCHASE_INVOICE" | "CUSTOMS" | "SALARIES" | "OTHER";
 type EntryType = "DEBIT" | "CREDIT";
@@ -57,11 +62,15 @@ function downloadBlob(blob: Blob, filename: string) {
 
 export function PurchasesPageClient({
   initialPurchases,
+  clients: initialClients,
+  generalClientId,
   defaultCurrency,
   defaultTaxRate,
   taxRatesByCurrency,
 }: {
   initialPurchases: PurchaseWithRelations[];
+  clients: Array<{ id: string; name: string; company?: string | null; phone?: string | null }>;
+  generalClientId: string;
   defaultCurrency: string;
   defaultTaxRate: number;
   taxRatesByCurrency: Record<string, unknown>;
@@ -75,6 +84,12 @@ export function PurchasesPageClient({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingNumber, setEditingNumber] = useState<string | null>(null);
 
+  const [clients, setClients] = useState(() => [...initialClients]);
+  const [clientId, setClientId] = useState(() => generalClientId || "");
+  const [quickAddClientOpen, setQuickAddClientOpen] = useState(false);
+  const [quickAddClientName, setQuickAddClientName] = useState("");
+  const [quickAddClientSaving, setQuickAddClientSaving] = useState(false);
+
   const [supplierName, setSupplierName] = useState("");
   const [issueDate, setIssueDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [currency, setCurrency] = useState<string>(() => defaultCurrency || CURRENCIES[0].code);
@@ -87,7 +102,11 @@ export function PurchasesPageClient({
   const [notes, setNotes] = useState("");
   const [paymentType, setPaymentType] = useState<PaymentType>("PURCHASE_INVOICE");
   const [entryType, setEntryType] = useState<EntryType>("DEBIT");
-  const [totalAmountRaw, setTotalAmountRaw] = useState<string>("");
+  const [taxableInputMode, setTaxableInputMode] = useState<"INCLUSIVE_TOTAL" | "VAT_ONLY" | "NON_TAX_INVOICE">(
+    "INCLUSIVE_TOTAL",
+  );
+  const [taxableAmountRaw, setTaxableAmountRaw] = useState<string>("");
+  const [nonVatLines, setNonVatLines] = useState<Array<{ description: string; amountRaw: string }>>([]);
 
   const [attachmentsPurchase, setAttachmentsPurchase] = useState<PurchaseWithRelations | null>(null);
   const [attachmentRows, setAttachmentRows] = useState<
@@ -119,18 +138,40 @@ export function PurchasesPageClient({
     };
   }, [anyModalOpen, setFullscreenModalOpen]);
 
-  const totalAmount = useMemo(() => {
-    const raw = totalAmountRaw.trim().replace(",", ".");
+  const taxableAmount = useMemo(() => {
+    const raw = taxableAmountRaw.trim().replace(",", ".");
     if (!raw) return 0;
     const n = Number.parseFloat(raw);
     return Number.isFinite(n) ? Math.max(0, n) : 0;
-  }, [totalAmountRaw]);
+  }, [taxableAmountRaw]);
+
+  const nonVatTotal = useMemo(() => {
+    return nonVatLines.reduce((s, l) => {
+      const raw = (l.amountRaw ?? "").trim().replace(",", ".");
+      const n = raw ? Number.parseFloat(raw) : 0;
+      return s + (Number.isFinite(n) ? Math.max(0, n) : 0);
+    }, 0);
+  }, [nonVatLines]);
 
   const totals = useMemo(() => {
     const tr = parseFloat(taxRate);
     const rate = Number.isFinite(tr) ? Math.max(0, tr) : 0;
-    return computeInclusiveTax(totalAmount, rate);
-  }, [totalAmount, taxRate]);
+    if (taxableInputMode === "NON_TAX_INVOICE") {
+      return { subtotal: nonVatTotal, taxAmount: 0, total: nonVatTotal };
+    }
+    if (taxableInputMode === "VAT_ONLY") {
+      const taxAmount = rate > 0 ? taxableAmount : 0;
+      const subtotal = nonVatTotal; // VAT-only means no taxable base paid in this entry
+      const total = taxAmount + nonVatTotal;
+      return { subtotal, taxAmount, total };
+    }
+    const taxableCalc = computeInclusiveTax(taxableAmount, rate);
+    return {
+      subtotal: taxableCalc.subtotal + nonVatTotal,
+      taxAmount: taxableCalc.taxAmount,
+      total: taxableCalc.total + nonVatTotal,
+    };
+  }, [taxableAmount, taxableInputMode, taxRate, nonVatTotal]);
 
   const supplierNameSuggestions = useMemo(() => {
     const unique = new Set<string>();
@@ -210,6 +251,9 @@ export function PurchasesPageClient({
   }
 
   function resetForm() {
+    setClientId(generalClientId || "");
+    setQuickAddClientOpen(false);
+    setQuickAddClientName("");
     setSupplierName("");
     setIssueDate(new Date().toISOString().slice(0, 10));
     setCurrency(defaultCurrency || CURRENCIES[0].code);
@@ -220,7 +264,9 @@ export function PurchasesPageClient({
     setNotes("");
     setPaymentType("PURCHASE_INVOICE");
     setEntryType("DEBIT");
-    setTotalAmountRaw("");
+    setTaxableInputMode("INCLUSIVE_TOTAL");
+    setTaxableAmountRaw("");
+    setNonVatLines([]);
     setEditingId(null);
     setEditingNumber(null);
   }
@@ -231,6 +277,7 @@ export function PurchasesPageClient({
   }
 
   function openEdit(p: PurchaseWithRelations) {
+    setClientId((p as unknown as { clientId?: string | null }).clientId ?? generalClientId ?? "");
     setSupplierName(p.supplierName ?? "");
     setIssueDate(new Date(p.issueDate).toISOString().slice(0, 10));
     setCurrency(p.currency ?? defaultCurrency);
@@ -242,7 +289,19 @@ export function PurchasesPageClient({
       pt === "CUSTOMS" || pt === "SALARIES" || pt === "OTHER" ? (pt as PaymentType) : "PURCHASE_INVOICE",
     );
     setEntryType(et === "CREDIT" ? "CREDIT" : "DEBIT");
-    setTotalAmountRaw(String(Number.isFinite(p.total) ? p.total : 0));
+    // Try to infer editable breakdown from stored items (if present).
+    const items = Array.isArray(p.items) ? p.items : [];
+    const taxableLine = items.find((x) => x.vatApplicable);
+    const nonVat = items.filter((x) => !x.vatApplicable);
+    const taxableTotal = Number.isFinite(taxableLine?.total as number) ? Number(taxableLine?.total) : Math.max(0, Number(p.total) || 0);
+    setTaxableInputMode("INCLUSIVE_TOTAL");
+    setTaxableAmountRaw(String(Math.max(0, taxableTotal)));
+    setNonVatLines(
+      nonVat.map((x) => ({
+        description: String(x.description ?? "").trim(),
+        amountRaw: String(Number.isFinite(x.total as number) ? x.total : 0),
+      })),
+    );
     setEditingId(p.id);
     setEditingNumber(p.purchaseNumber);
     setModalOpen(true);
@@ -260,21 +319,45 @@ export function PurchasesPageClient({
       toast.error("نسبة الضريبة غير صالحة (0 إلى 100)");
       return;
     }
-    if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
-      toast.error("أدخل مبلغاً صحيحاً (شامل الضريبة).");
+    const hasAnyNonVat = nonVatLines.some((l) => String(l.description ?? "").trim() && (Number(l.amountRaw) || 0) > 0);
+    if (!Number.isFinite(taxableAmount) || taxableAmount < 0) {
+      toast.error("أدخل قيمة صحيحة للجزء الخاضع للضريبة.");
+      return;
+    }
+    if (taxableInputMode === "VAT_ONLY" && tr <= 0 && taxableAmount > 0) {
+      toast.error("لا يمكن إدخال (قيمة الضريبة فقط) مع نسبة ضريبة 0٪.");
+      return;
+    }
+    if (taxableInputMode === "NON_TAX_INVOICE") {
+      // Ensure taxable fields don't affect saving.
+      if (tr !== 0) setTaxRate("0");
+      if (taxableAmountRaw !== "") setTaxableAmountRaw("");
+    }
+    if ((!Number.isFinite(totals.total) || totals.total <= 0) && !hasAnyNonVat) {
+      toast.error("أدخل مبلغاً صحيحاً.");
       return;
     }
 
     setSaving(true);
     try {
       const payload = {
+        clientId: clientId || null,
         supplierName: sup,
         issueDate: new Date(issueDate).toISOString(),
         currency: String(currency ?? "").trim().toUpperCase(),
         paymentType,
         entryType,
         taxRate: tr,
-        totalAmount,
+        taxableInputMode,
+        taxableAmount,
+        nonVatLines: nonVatLines
+          .map((l) => {
+            const desc = String(l.description ?? "").trim();
+            const raw = String(l.amountRaw ?? "").trim().replace(",", ".");
+            const n = raw ? Number.parseFloat(raw) : 0;
+            return { description: desc, amount: Number.isFinite(n) ? Math.max(0, n) : 0 };
+          })
+          .filter((x) => x.description && x.amount > 0),
         notes: notes.trim() || null,
       };
       const r = editingId ? await updatePurchase(editingId, payload) : await createPurchase(payload);
@@ -288,6 +371,29 @@ export function PurchasesPageClient({
       await refreshList();
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function quickAddClient() {
+    const name = quickAddClientName.trim();
+    if (!name) {
+      toast.error("اكتب اسم العميل.");
+      return;
+    }
+    setQuickAddClientSaving(true);
+    try {
+      const r = await createClient({ name });
+      if (!r.success) {
+        toast.error(r.error);
+        return;
+      }
+      setClients((prev) => [r.data, ...prev]);
+      setClientId(r.data.id);
+      setQuickAddClientOpen(false);
+      setQuickAddClientName("");
+      toast.success("تمت إضافة العميل");
+    } finally {
+      setQuickAddClientSaving(false);
     }
   }
 
@@ -532,32 +638,7 @@ export function PurchasesPageClient({
                     </div>
                     <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col">
                       <div className="space-y-4 px-6 py-5">
-                        <div className="grid gap-4 sm:grid-cols-2">
-                          <div>
-                            <label className="mb-1 block text-sm font-medium text-gray-700">اسم الجهة</label>
-                            <input
-                              value={supplierName}
-                              onChange={(e) => setSupplierName(e.target.value)}
-                              list="payments-supplier-suggestions"
-                              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                              placeholder="مثال: شركة..."
-                            />
-                            <datalist id="payments-supplier-suggestions">
-                              {supplierNameSuggestions.map((n) => (
-                                <option key={n} value={n} />
-                              ))}
-                            </datalist>
-                          </div>
-                          <div>
-                            <label className="mb-1 block text-sm font-medium text-gray-700">التاريخ</label>
-                            <input
-                              type="date"
-                              value={issueDate}
-                              onChange={(e) => setIssueDate(e.target.value)}
-                              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                            />
-                          </div>
-                        </div>
+                        {/* Row 1 */}
                         <div className="grid gap-4 sm:grid-cols-3">
                           <div>
                             <label className="mb-1 block text-sm font-medium text-gray-700">نوع المدفوع</label>
@@ -625,17 +706,129 @@ export function PurchasesPageClient({
                           </div>
                         </div>
 
+                        {/* Row 2 */}
                         <div className="grid gap-4 sm:grid-cols-3">
                           <div>
-                            <label className="mb-1 block text-sm font-medium text-gray-700">المبلغ النهائي (شامل الضريبة)</label>
+                            <label className="mb-1 block text-sm font-medium text-gray-700">العميل</label>
+                            <div className="flex gap-2">
+                              <select
+                                value={clientId}
+                                onChange={(e) => setClientId(e.target.value)}
+                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                              >
+                                {clients.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.name}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => setQuickAddClientOpen(true)}
+                                className="shrink-0 rounded-lg bg-blue-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+                                aria-label="إضافة عميل سريع"
+                              >
+                                +
+                              </button>
+                            </div>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-sm font-medium text-gray-700">اسم الجهة</label>
+                            <input
+                              value={supplierName}
+                              onChange={(e) => setSupplierName(e.target.value)}
+                              list="payments-supplier-suggestions"
+                              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                              placeholder="مثال: شركة..."
+                            />
+                            <datalist id="payments-supplier-suggestions">
+                              {supplierNameSuggestions.map((n) => (
+                                <option key={n} value={n} />
+                              ))}
+                            </datalist>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-sm font-medium text-gray-700">التاريخ</label>
+                            <input
+                              type="date"
+                              value={issueDate}
+                              onChange={(e) => setIssueDate(e.target.value)}
+                              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            />
+                          </div>
+                        </div>
+
+                        {quickAddClientOpen ? (
+                          <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-4">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-sm font-semibold text-brand-dark">إضافة عميل سريع</p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!quickAddClientSaving) {
+                                    setQuickAddClientOpen(false);
+                                    setQuickAddClientName("");
+                                  }
+                                }}
+                                className="rounded-lg px-2 py-1 text-sm font-semibold text-gray-700 hover:bg-white/60"
+                                disabled={quickAddClientSaving}
+                              >
+                                إغلاق
+                              </button>
+                            </div>
+                            <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
+                              <input
+                                value={quickAddClientName}
+                                onChange={(e) => setQuickAddClientName(e.target.value)}
+                                placeholder="اسم العميل"
+                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => void quickAddClient()}
+                                disabled={quickAddClientSaving}
+                                className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                              >
+                                {quickAddClientSaving ? "جاري الإضافة…" : "إضافة"}
+                              </button>
+                            </div>
+                          </div>
+                        ) : null}
+
+                        <div className="grid gap-4 sm:grid-cols-3">
+                          <div>
+                            <label className="mb-1 block text-sm font-medium text-gray-700">طريقة إدخال الضريبة</label>
+                            <select
+                              value={taxableInputMode}
+                              onChange={(e) =>
+                                setTaxableInputMode(
+                                  e.target.value === "VAT_ONLY"
+                                    ? "VAT_ONLY"
+                                    : e.target.value === "NON_TAX_INVOICE"
+                                      ? "NON_TAX_INVOICE"
+                                      : "INCLUSIVE_TOTAL",
+                                )
+                              }
+                              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            >
+                              <option value="INCLUSIVE_TOTAL">قيمة فاتورة (شامل الضريبة)</option>
+                              <option value="VAT_ONLY">قيمة الضريبة فقط</option>
+                              <option value="NON_TAX_INVOICE">فواتير غير ضريبية</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-sm font-medium text-gray-700">
+                              {taxableInputMode === "VAT_ONLY" ? "قيمة الضريبة (VAT)" : "الجزء الخاضع للضريبة (شامل الضريبة)"}
+                            </label>
                             <input
                               type="number"
                               inputMode="decimal"
                               min={0}
                               step="any"
-                              value={totalAmountRaw}
-                              onChange={(e) => setTotalAmountRaw(e.target.value)}
-                              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                              value={taxableAmountRaw}
+                              onChange={(e) => setTaxableAmountRaw(e.target.value)}
+                              disabled={taxableInputMode === "NON_TAX_INVOICE"}
+                              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30 disabled:bg-gray-100 disabled:text-gray-500"
                               dir="ltr"
                             />
                           </div>
@@ -649,15 +842,24 @@ export function PurchasesPageClient({
                               step="any"
                               value={taxRate}
                               onChange={(e) => setTaxRate(e.target.value)}
-                              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                              disabled={taxableInputMode === "NON_TAX_INVOICE"}
+                              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30 disabled:bg-gray-100 disabled:text-gray-500"
                               dir="ltr"
                             />
                           </div>
                           <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50/80 p-3 text-sm text-gray-700">
                             <div className="flex justify-between">
-                              <span>صافي قبل الضريبة</span>
-                              <span className="font-semibold tabular-nums">{fmtMoney(totals.subtotal, currency)}</span>
+                              <span>{taxableInputMode === "VAT_ONLY" ? "رسوم أخرى" : "صافي قبل الضريبة"}</span>
+                              <span className="font-semibold tabular-nums">
+                                {fmtMoney(taxableInputMode === "VAT_ONLY" ? nonVatTotal : totals.subtotal, currency)}
+                              </span>
                             </div>
+                            {taxableInputMode !== "VAT_ONLY" && nonVatTotal > 0 ? (
+                              <div className="mt-1 flex justify-between">
+                                <span>رسوم أخرى</span>
+                                <span className="font-semibold tabular-nums">{fmtMoney(nonVatTotal, currency)}</span>
+                              </div>
+                            ) : null}
                             <div className="mt-1 flex justify-between">
                               <span>الضريبة</span>
                               <span className="font-semibold tabular-nums">{fmtMoney(totals.taxAmount, currency)}</span>
@@ -667,6 +869,76 @@ export function PurchasesPageClient({
                               <span className="font-bold tabular-nums text-brand-dark">{fmtMoney(totals.total, currency)}</span>
                             </div>
                           </div>
+                        </div>
+
+                        <div
+                          className={`rounded-xl border p-4 ${
+                            taxableInputMode === "NON_TAX_INVOICE"
+                              ? "border-emerald-200 bg-emerald-50/60"
+                              : "border-gray-200 bg-white"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <p className="text-sm font-semibold text-brand-dark">بنود لا تدخل في الضريبة (اختياري)</p>
+                              <p className="mt-0.5 text-xs text-gray-600">
+                                أضف رسوم/شحن/جمارك… ليتم احتسابها في الإجمالي بدون التأثير على تقرير VAT.
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setNonVatLines((prev) => [...prev, { description: "", amountRaw: "" }])}
+                              className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                            >
+                              + إضافة بند
+                            </button>
+                          </div>
+
+                          {nonVatLines.length === 0 ? (
+                            <p className="mt-3 rounded-lg border border-dashed border-gray-200 bg-gray-50 px-3 py-3 text-xs text-gray-600">
+                              لا توجد بنود إضافية.
+                            </p>
+                          ) : (
+                            <div className="mt-3 space-y-2">
+                              {nonVatLines.map((l, idx) => (
+                                <div key={idx} className="grid gap-2 sm:grid-cols-[1fr_180px_auto]">
+                                  <input
+                                    value={l.description}
+                                    onChange={(e) =>
+                                      setNonVatLines((prev) =>
+                                        prev.map((x, i) => (i === idx ? { ...x, description: e.target.value } : x)),
+                                      )
+                                    }
+                                    placeholder="مثال: شحن / جمارك / رسوم…"
+                                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                  />
+                                  <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    min={0}
+                                    step="any"
+                                    value={l.amountRaw}
+                                    onChange={(e) =>
+                                      setNonVatLines((prev) =>
+                                        prev.map((x, i) => (i === idx ? { ...x, amountRaw: e.target.value } : x)),
+                                      )
+                                    }
+                                    placeholder="0.00"
+                                    dir="ltr"
+                                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setNonVatLines((prev) => prev.filter((_, i) => i !== idx))}
+                                    className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50"
+                                    aria-label="حذف البند"
+                                  >
+                                    حذف
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                         <div>
                           <label className="mb-1 block text-sm font-medium text-gray-700">ملاحظات (اختياري)</label>
@@ -681,7 +953,7 @@ export function PurchasesPageClient({
                         <div className="rounded-xl border border-gray-200 bg-amber-50/40 p-4">
                           <p className="text-sm font-semibold text-brand-dark">ملاحظة</p>
                           <p className="mt-1 text-xs text-gray-700">
-                            المبلغ المُدخل يُعامل كرقم نهائي <span className="font-semibold">شامل الضريبة</span> — لا تتم إضافة ضريبة فوقه.
+                            سيتم إدراج <span className="font-semibold">VAT فقط</span> في تقرير الضريبة، بينما البنود غير الخاضعة لن تظهر هناك.
                           </p>
                         </div>
                       </div>

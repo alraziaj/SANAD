@@ -21,6 +21,7 @@ import { InvoiceBulkDialog } from "@/components/dashboard/invoice-bulk-dialog";
 import { AccountStatementDialog } from "@/components/dashboard/account-statement-dialog";
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
+import { useDashboardTopbarActions } from "@/components/dashboard/dashboard-topbar-actions";
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES } from "@/frontend/constants/quote-currencies";
 import { formatDate, formatDecimal, formatNumber } from "@/frontend/format";
 import { normalizeArabic } from "@/frontend/arabic-search";
@@ -284,6 +285,7 @@ export function InvoicesPageClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
+  const { setRight: setTopbarRight } = useDashboardTopbarActions();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [invoices, setInvoices] = useState(initialInvoices);
   const [listScope, setListScope] = useState<ListScope>(initialListScope);
@@ -292,6 +294,34 @@ export function InvoicesPageClient({
   const [filterDocType, setFilterDocType] = useState<"" | "STANDARD" | "STORAGE" | "SHIPPING">("");
   const [filterSearch, setFilterSearch] = useState("");
   const [filtersVisible, setFiltersVisible] = useState(true);
+  const toggleFilters = useCallback(() => {
+    setFiltersVisible((v) => {
+      if (v) {
+        setFilterCurrency("");
+        setFilterClientId("");
+        setFilterDocType("");
+        setFilterSearch("");
+        setListScope("all");
+      }
+      return !v;
+    });
+  }, []);
+
+  useEffect(() => {
+    // Mobile topbar right action (same size as menu button).
+    setTopbarRight(
+      <button
+        type="button"
+        className="inline-flex size-11 items-center justify-center rounded-xl bg-white/10 text-white shadow-sm ring-1 ring-white/15 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
+        onClick={toggleFilters}
+        aria-label={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
+        title={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
+      >
+        <Search className="h-5 w-5" aria-hidden />
+      </button>,
+    );
+    return () => setTopbarRight(null);
+  }, [filtersVisible, setTopbarRight, toggleFilters]);
   const [clients, setClients] = useState(() => [...initialClients]);
   const scopeEffectSkip = useRef(true);
   const scopeFetchGen = useRef(0);
@@ -1530,31 +1560,8 @@ export function InvoicesPageClient({
           <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => {
-              setFiltersVisible((v) => {
-                if (v) {
-                  setFilterCurrency("");
-                  setFilterClientId("");
-                  setFilterDocType("");
-                  setFilterSearch("");
-                  setListScope("all");
-                }
-                return !v;
-              });
-            }}
-            className="inline-flex items-center justify-center rounded-2xl border border-gray-300 bg-white p-3 text-gray-600 shadow-sm hover:bg-gray-50 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-            aria-expanded={filtersVisible}
-            aria-label={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
-            title={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
-          >
-            <span className="inline-flex size-9 items-center justify-center" aria-hidden>
-              <Search className="h-6 w-6" />
-            </span>
-          </button>
-          <button
-            type="button"
             onClick={() => setAcctStmtOpen(true)}
-            className="inline-flex items-center gap-2 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
+            className="inline-flex flex-1 items-center gap-2 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2 sm:flex-none"
           >
             <span className="inline-flex size-9 items-center justify-center rounded-xl bg-brand-light text-white shadow-sm" aria-hidden>
               <FileDown className="h-4 w-4" strokeWidth={2.25} />
@@ -1564,7 +1571,7 @@ export function InvoicesPageClient({
           <button
             type="button"
             onClick={openAddModal}
-            className="group relative inline-flex items-center gap-3 overflow-hidden rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
+            className="group relative inline-flex flex-1 items-center gap-3 overflow-hidden rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2 sm:flex-none"
           >
           <span className="pointer-events-none absolute inset-y-0 start-0 w-12 bg-gray-50" aria-hidden />
           <span
@@ -1591,15 +1598,15 @@ export function InvoicesPageClient({
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="mt-3">
           {filtersVisible && (
-            <>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           {/* النوع (server-fetched scope) */}
           <select
             value={listScope}
             onChange={(e) => setListScope(e.target.value as ListScope)}
             disabled={scopeListLoading}
-            className="h-9 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:cursor-wait disabled:opacity-70"
+            className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:cursor-wait disabled:opacity-70 sm:h-9 sm:w-auto"
           >
             <option value="all">النوع: الكل</option>
             <option value="from_quote">من عرض محوّل</option>
@@ -1611,7 +1618,7 @@ export function InvoicesPageClient({
           <select
             value={filterCurrency}
             onChange={(e) => setFilterCurrency(e.target.value)}
-            className="h-9 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+            className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto"
           >
             <option value="">العملة: الكل</option>
             {availableCurrencies.map((cur) => (
@@ -1623,7 +1630,7 @@ export function InvoicesPageClient({
           <select
             value={filterClientId}
             onChange={(e) => setFilterClientId(e.target.value)}
-            className="h-9 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+            className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto"
           >
             <option value="">العملاء: الكل</option>
             {allUniqueClients.map((c) => (
@@ -1635,7 +1642,7 @@ export function InvoicesPageClient({
           <select
             value={filterDocType}
             onChange={(e) => setFilterDocType(e.target.value as typeof filterDocType)}
-            className="h-9 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+            className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto"
           >
             <option value="">المستند: الكل</option>
             <option value="STANDARD">عادية</option>
@@ -1644,14 +1651,14 @@ export function InvoicesPageClient({
           </select>
 
           {/* البحث */}
-          <div className="relative flex-1 min-w-[180px]">
+          <div className="relative col-span-2 w-full sm:col-span-1 sm:flex-1 sm:min-w-[220px]">
             <Search className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <input
               type="text"
               value={filterSearch}
               onChange={(e) => setFilterSearch(e.target.value)}
               placeholder="ابحث برقم الفاتورة أو اسم العميل أو الملاحظات…"
-              className="h-9 w-full rounded-xl border border-gray-300 bg-white pe-9 ps-9 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+              className="h-10 w-full rounded-xl border border-gray-300 bg-white pe-9 ps-9 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9"
             />
             {filterSearch && (
               <button
@@ -1664,7 +1671,7 @@ export function InvoicesPageClient({
               </button>
             )}
           </div>
-            </>
+            </div>
           )}
         </div>
       </div>

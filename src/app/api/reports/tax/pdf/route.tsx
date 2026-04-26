@@ -51,6 +51,8 @@ export async function GET(request: NextRequest) {
     const from = parseDateParam(sp.get("from"));
     const to = parseDateParam(sp.get("to"));
     const currency = (sp.get("currency") ?? "").trim().toUpperCase();
+    const invoicesScopeRaw = (sp.get("invoices") ?? "ALL").trim().toUpperCase();
+    const invoicesScope = invoicesScopeRaw === "PAID_ONLY" ? "PAID_ONLY" : "ALL";
     if (!from || !to) {
       return NextResponse.json({ error: "اختر الفترة (من / إلى)." }, { status: 400 });
     }
@@ -72,7 +74,9 @@ export async function GET(request: NextRequest) {
           userId: ownerId,
           currency,
           issueDate: { gte: start, lte: end },
-          status: { not: InvoiceStatus.CANCELLED },
+          ...(invoicesScope === "PAID_ONLY"
+            ? { status: InvoiceStatus.PAID }
+            : { status: { not: InvoiceStatus.CANCELLED } }),
         },
         select: {
           issueDate: true,

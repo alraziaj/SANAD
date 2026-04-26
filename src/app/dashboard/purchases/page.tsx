@@ -3,6 +3,7 @@ import { getPurchases } from "@/backend/actions/purchase-actions";
 import { requirePermissionOrRedirect } from "@/backend/auth-utils";
 import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { PurchasesPageClient } from "./purchases-page-client";
+import { ensureGeneralClient, getClientOptions } from "@/backend/actions/client-actions";
 
 function toFiniteNumber(value: unknown, fallback = 0) {
   const n =
@@ -17,9 +18,14 @@ function toFiniteNumber(value: unknown, fallback = 0) {
 export default async function DashboardPurchasesPage() {
   await requirePermissionOrRedirect("purchases");
 
-  const [pRes, settingsRes] = await Promise.all([getPurchases({ limit: 200 }), getSettings()]);
+  const [pRes, settingsRes, clientsRes, generalClientRes] = await Promise.all([
+    getPurchases({ limit: 200 }),
+    getSettings(),
+    getClientOptions({ limit: 500 }),
+    ensureGeneralClient(),
+  ]);
 
-  if (!pRes.success || !settingsRes.success) {
+  if (!pRes.success || !settingsRes.success || !clientsRes.success || !generalClientRes.success) {
     return (
       <div>
         <h1 className="text-2xl font-bold text-brand-dark">المدفوعات</h1>
@@ -37,6 +43,8 @@ export default async function DashboardPurchasesPage() {
   return (
     <PurchasesPageClient
       initialPurchases={pRes.data.data}
+      clients={clientsRes.data}
+      generalClientId={generalClientRes.data.id}
       defaultCurrency={defaultCurrency}
       defaultTaxRate={defaultTaxRate}
       taxRatesByCurrency={taxRatesByCurrency}
