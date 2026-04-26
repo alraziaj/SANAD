@@ -78,6 +78,7 @@ export function InvoicePdfTemplate({
   noteQrs,
   variant = "invoice",
 }: Props) {
+  const isPurchaseOrder = variant === "purchaseOrder";
   const isSaudi = (invoice.currency ?? "").toUpperCase() === "SAR";
   const isBahrain = (invoice.currency ?? "").toUpperCase() === "BHD";
   const isInternational = Boolean((invoice as unknown as { isInternational?: boolean }).isInternational);
@@ -148,7 +149,10 @@ export function InvoicePdfTemplate({
     isBahrain ? { fontSize: 8, marginBottom: 1 } : null,
   ];
 
-  const paymentInfoBlock = isSaudi ? (
+  const poRed = "#c1121f";
+  const poBlack = "#111111";
+
+  const paymentInfoBlock = !isPurchaseOrder && isSaudi ? (
     <View style={[sharedStyles.notes, sharedStyles.paymentCardInline]} wrap={false}>
       <BiInlineNotesTitle en="Payment Information" ar="معلومات الدفع" />
       <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
@@ -184,7 +188,7 @@ export function InvoicePdfTemplate({
         </View>
       ) : null}
     </View>
-  ) : isBahrain ? (
+  ) : !isPurchaseOrder && isBahrain ? (
     <View style={[sharedStyles.notes, sharedStyles.paymentCardInline]} wrap={false}>
       <BiInlineNotesTitle en="Payment Information" ar="معلومات الدفع" />
       <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
@@ -222,12 +226,62 @@ export function InvoicePdfTemplate({
         ) : null}
       </View>
     </View>
-  ) : settings?.bankDetails ? (
+  ) : !isPurchaseOrder && settings?.bankDetails ? (
     <View style={[sharedStyles.notes, sharedStyles.paymentCardInline]} wrap={false}>
       <BiInlineNotesTitle en="Payment Information" ar="معلومات الدفع" />
       <Text style={sharedStyles.notesText}>{sanitizeForPdfText(settings.bankDetails)}</Text>
     </View>
   ) : null;
+
+  const vendorLines = (
+    <>
+      <Text style={[sharedStyles.infoValue, { fontWeight: 700, color: isPurchaseOrder ? poBlack : colors.primary }] as never}>
+        {sanitizeForPdfText(companyNameAr)}
+      </Text>
+      <Text style={[sharedStyles.infoValue, { color: isPurchaseOrder ? poBlack : colors.textLight }] as never}>
+        {sanitizeForPdfText(companyNameEn)}
+      </Text>
+    </>
+  );
+
+  const buyerClientLines = (
+    <>
+      <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.name)}</Text>
+      {invoice.client.company ? (
+        <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.company)}</Text>
+      ) : null}
+    </>
+  );
+
+  const purchaseOrderDetailsBlock = (
+    <>
+      <BilingualKvRow labelEn="Order date" labelAr="تاريخ الطلب" value={formatDate(invoice.issueDate)} />
+      {isInternational ? (
+        <BilingualKvRow
+          labelEn={`Total weight (${intlUnit})`}
+          labelAr={`الوزن الإجمالي (${intlUnit})`}
+          value={String(invoice.totalWeight ?? 0)}
+        />
+      ) : null}
+      {(isInternational || invoice.fromCountry || invoice.toCountry) ? (
+        <>
+          <BiInlineLabel en="Route" ar="المسار" />
+          <BilingualRoutePoint
+            labelEn="From"
+            labelAr="من"
+            city={sanitizeForPdfText(invoice.fromCity || "—")}
+            country={sanitizeForPdfText(invoice.fromCountry || "—")}
+          />
+          <BilingualRoutePoint
+            labelEn="To"
+            labelAr="إلى"
+            city={sanitizeForPdfText(invoice.toCity || "—")}
+            country={sanitizeForPdfText(invoice.toCountry || "—")}
+          />
+        </>
+      ) : null}
+    </>
+  );
 
   return (
     <Document>
@@ -257,8 +311,28 @@ export function InvoicePdfTemplate({
           </>
         ) : null}
 
-        {/* رأس الصفحة: تخطيط خاص للفاتورة السعودية (لوقو وسط، عنوان صغير، QR يمين) */}
-        {isSaudi ? (
+        {/* Purchase Order header (match quote PO styling: no logo, centered title, red/black) */}
+        {isPurchaseOrder ? (
+          <View style={[sharedStyles.header, { paddingTop: 20 } as never]} fixed>
+            <View style={{ flexDirection: "row", justifyContent: "center", width: "100%" }}>
+              <View style={{ alignItems: "center", width: "100%", paddingTop: 2 }}>
+                <Text style={[sharedStyles.title, { color: poBlack, textAlign: "center" } as never]}>
+                  PURCHASE ORDER
+                </Text>
+                <Text style={[sharedStyles.titleAr, { color: poBlack, textAlign: "center" } as never]}>
+                  طلب شراء
+                </Text>
+                <View style={{ flexDirection: "row", flexWrap: "nowrap", alignItems: "baseline", marginTop: 2, justifyContent: "center", width: "100%" }}>
+                  <Text style={sharedStyles.companyDetail}>PO Ref</Text>
+                  <Text style={sharedStyles.companyDetail}> | </Text>
+                  <Text style={sharedStyles.companyDetail}>مرجع طلب الشراء:</Text>
+                  <Text style={sharedStyles.companyDetail}> {sanitizeForPdfText(invoice.invoiceNumber)}</Text>
+                </View>
+                <View style={[sharedStyles.titleAccentRule, { backgroundColor: poRed, alignSelf: "center" } as never]} />
+              </View>
+            </View>
+          </View>
+        ) : isSaudi ? (
           <View style={sharedStyles.headerKsa} fixed>
             <View style={sharedStyles.headerKsaRow}>
               <View style={sharedStyles.headerKsaCompany}>
@@ -312,111 +386,131 @@ export function InvoicePdfTemplate({
           </View>
         )}
 
-        {/* Invoice Info */}
-        <View style={sharedStyles.infoRow}>
-          <View style={sharedStyles.infoBlock}>
-            <BiInlineLabel en="Client Info" ar="معلومات العميل" />
-            <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.name)}</Text>
-            {invoice.client.company && (
-              <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.company)}</Text>
-            )}
-            {invoice.client.address && (
-              <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.address)}</Text>
-            )}
-            {invoice.client.city && (
-              <Text style={sharedStyles.infoValue}>
-                {sanitizeForPdfText(invoice.client.city)}
-                {invoice.client.country ? `, ${sanitizeForPdfText(invoice.client.country)}` : ""}
-              </Text>
-            )}
-            {invoice.client.email && (
-              <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.email)}</Text>
-            )}
-            {invoice.client.taxId && (
-              <BilingualKvRow
-                labelEn="Tax ID"
-                labelAr="الرقم الضريبي"
-                value={sanitizeForPdfText(invoice.client.taxId)}
-              />
-            )}
-            {(isInternational || invoice.fromCountry || invoice.toCountry) && (
-              <>
-                <BiInlineLabel en="Route" ar="المسار" />
-                <BilingualRoutePoint
-                  labelEn="From"
-                  labelAr="من"
-                  city={sanitizeForPdfText(invoice.fromCity || "—")}
-                  country={sanitizeForPdfText(invoice.fromCountry || "—")}
-                />
-                <BilingualRoutePoint
-                  labelEn="To"
-                  labelAr="إلى"
-                  city={sanitizeForPdfText(invoice.toCity || "—")}
-                  country={sanitizeForPdfText(invoice.toCountry || "—")}
-                />
-              </>
-            )}
+        {/* Info blocks */}
+        {isPurchaseOrder ? (
+          <View style={sharedStyles.infoRow}>
+            <View style={sharedStyles.infoBlock}>
+              <BiInlineLabel en="Vendor" ar="المورد" />
+              {vendorLines}
+            </View>
+            <View style={sharedStyles.infoBlock}>
+              <BiInlineLabel en="Buyer" ar="المشتري" />
+              {buyerClientLines}
+              <View style={{ marginTop: 8 }}>
+                <BiInlineLabel en="Order Details" ar="تفاصيل الطلب" />
+              </View>
+              {purchaseOrderDetailsBlock}
+            </View>
           </View>
-          <View style={sharedStyles.infoBlock}>
-            <BiInlineLabel
-              en={variant === "purchaseOrder" ? "Purchase Order Details" : "Invoice Details"}
-              ar={variant === "purchaseOrder" ? "تفاصيل طلب الشراء" : "تفاصيل الفاتورة"}
-            />
-            <BilingualKvRow
-              labelEn={variant === "purchaseOrder" ? "PO #" : "Invoice #"}
-              labelAr={variant === "purchaseOrder" ? "رقم طلب الشراء" : "رقم الفاتورة"}
-              value={sanitizeForPdfText(invoice.invoiceNumber)}
-            />
-            <BilingualKvRow
-              labelEn="Issue date"
-              labelAr="تاريخ الإصدار"
-              value={formatDate(invoice.issueDate)}
-            />
-            {docType === "STORAGE" && invPeriodFrom ? (
-              <BilingualKvRow
-                labelEn="Storage from"
-                labelAr="بداية التخزين"
-                value={formatDate(invPeriodFrom as Date)}
-              />
-            ) : null}
-            {docType === "STORAGE" && invPeriodTo ? (
-              <BilingualKvRow
-                labelEn="Storage to"
-                labelAr="نهاية التخزين"
-                value={formatDate(invPeriodTo as Date)}
-              />
-            ) : null}
-            {docType === "SHIPPING" ? (
-              <>
-                <BiInlineLabel en="Sender" ar="المُرسل" />
-                <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.name)}</Text>
-                {invSenderPhone ? (
-                  <BilingualKvRow
-                    labelEn="Sender phone"
-                    labelAr="هاتف المُرسل"
-                    value={sanitizeForPdfText(invSenderPhone)}
+        ) : (
+          <View style={sharedStyles.infoRow}>
+            <View style={sharedStyles.infoBlock}>
+              <BiInlineLabel en="Client Info" ar="معلومات العميل" />
+              <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.name)}</Text>
+              {invoice.client.company && (
+                <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.company)}</Text>
+              )}
+              {invoice.client.address && (
+                <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.address)}</Text>
+              )}
+              {invoice.client.city && (
+                <Text style={sharedStyles.infoValue}>
+                  {sanitizeForPdfText(invoice.client.city)}
+                  {invoice.client.country ? `, ${sanitizeForPdfText(invoice.client.country)}` : ""}
+                </Text>
+              )}
+              {invoice.client.email && (
+                <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.email)}</Text>
+              )}
+              {invoice.client.taxId && (
+                <BilingualKvRow
+                  labelEn="Tax ID"
+                  labelAr="الرقم الضريبي"
+                  value={sanitizeForPdfText(invoice.client.taxId)}
+                />
+              )}
+              {(isInternational || invoice.fromCountry || invoice.toCountry) && (
+                <>
+                  <BiInlineLabel en="Route" ar="المسار" />
+                  <BilingualRoutePoint
+                    labelEn="From"
+                    labelAr="من"
+                    city={sanitizeForPdfText(invoice.fromCity || "—")}
+                    country={sanitizeForPdfText(invoice.fromCountry || "—")}
                   />
-                ) : (
-                  <Text style={sharedStyles.infoValue}>— لا يوجد رقم للمُرسل —</Text>
-                )}
-                <BiInlineLabel en="Receiver" ar="المستلم" />
-                <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invReceiverName ?? "—")}</Text>
-                {invReceiverPhone ? (
-                  <BilingualKvRow
-                    labelEn="Receiver phone"
-                    labelAr="هاتف المستلم"
-                    value={sanitizeForPdfText(invReceiverPhone)}
+                  <BilingualRoutePoint
+                    labelEn="To"
+                    labelAr="إلى"
+                    city={sanitizeForPdfText(invoice.toCity || "—")}
+                    country={sanitizeForPdfText(invoice.toCountry || "—")}
                   />
-                ) : null}
-              </>
-            ) : null}
+                </>
+              )}
+            </View>
+            <View style={sharedStyles.infoBlock}>
+              <BiInlineLabel en="Invoice Details" ar="تفاصيل الفاتورة" />
+              <BilingualKvRow
+                labelEn="Invoice #"
+                labelAr="رقم الفاتورة"
+                value={sanitizeForPdfText(invoice.invoiceNumber)}
+              />
+              <BilingualKvRow
+                labelEn="Issue date"
+                labelAr="تاريخ الإصدار"
+                value={formatDate(invoice.issueDate)}
+              />
+              {docType === "STORAGE" && invPeriodFrom ? (
+                <BilingualKvRow
+                  labelEn="Storage from"
+                  labelAr="بداية التخزين"
+                  value={formatDate(invPeriodFrom as Date)}
+                />
+              ) : null}
+              {docType === "STORAGE" && invPeriodTo ? (
+                <BilingualKvRow
+                  labelEn="Storage to"
+                  labelAr="نهاية التخزين"
+                  value={formatDate(invPeriodTo as Date)}
+                />
+              ) : null}
+              {docType === "SHIPPING" ? (
+                <>
+                  <BiInlineLabel en="Sender" ar="المُرسل" />
+                  <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invoice.client.name)}</Text>
+                  {invSenderPhone ? (
+                    <BilingualKvRow
+                      labelEn="Sender phone"
+                      labelAr="هاتف المُرسل"
+                      value={sanitizeForPdfText(invSenderPhone)}
+                    />
+                  ) : (
+                    <Text style={sharedStyles.infoValue}>— لا يوجد رقم للمُرسل —</Text>
+                  )}
+                  <BiInlineLabel en="Receiver" ar="المستلم" />
+                  <Text style={sharedStyles.infoValue}>{sanitizeForPdfText(invReceiverName ?? "—")}</Text>
+                  {invReceiverPhone ? (
+                    <BilingualKvRow
+                      labelEn="Receiver phone"
+                      labelAr="هاتف المستلم"
+                      value={sanitizeForPdfText(invReceiverPhone)}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+            </View>
           </View>
-        </View>
+        )}
 
         {/* Items Table */}
         <View style={sharedStyles.table}>
-          <View style={sharedStyles.tableHeader}>
-            <View style={[sharedStyles.tableHeaderRow, sharedStyles.tableHeaderRowDivider]}>
+          <View style={[sharedStyles.tableHeader, ...(isPurchaseOrder ? [{ backgroundColor: poBlack }] : [])]}>
+            <View
+              style={[
+                sharedStyles.tableHeaderRow,
+                sharedStyles.tableHeaderRowDivider,
+                ...(isPurchaseOrder ? [{ borderBottomColor: poRed }] : []),
+              ]}
+            >
               <Text style={[{ width: isInternational ? (hasAnyDiscountColumn ? "42%" : "45%") : hasAnyDiscountColumn ? "52%" : "55%" }, sharedStyles.tableHeaderText]}>الوصف</Text>
               {isInternational ? (
                 <>
@@ -526,7 +620,57 @@ export function InvoicePdfTemplate({
         <View style={sharedStyles.totalsWithPaymentRow}>
           {paymentInfoBlock ? paymentInfoBlock : <View style={{ flexGrow: 1, flexBasis: 0 }} />}
           <View style={sharedStyles.totalsSection}>
-            {hasDiscountEffect ? (
+            {isPurchaseOrder ? (
+              <>
+                {hasDiscountEffect ? (
+                  <>
+                    <View style={sharedStyles.totalRow}>
+                      <BiInlineTotalColumn en="Before discount:" ar="قبل الخصم:" />
+                      <View style={sharedStyles.totalValueBox}>
+                        <Text style={sharedStyles.totalValueStriked as never}>
+                          {formatCurrencyNumber(totalBeforeDiscount, invoice.currency)}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={sharedStyles.totalRow}>
+                      <BiInlineTotalColumn en="Discount:" ar="إجمالي الخصم:" />
+                      <View style={sharedStyles.totalValueBox}>
+                        <PdfMoney amount={discountTotal} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
+                      </View>
+                    </View>
+                  </>
+                ) : null}
+                <View style={sharedStyles.totalRow}>
+                  <BiInlineTotalColumn en="Subtotal:" ar="المجموع الفرعي:" />
+                  <View style={sharedStyles.totalValueBox}>
+                    <PdfMoney amount={invoice.subtotal} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
+                  </View>
+                </View>
+                {invoice.taxRate > 0 ? (
+                  <View style={sharedStyles.totalRow}>
+                    <BiInlineVatLabels rate={invoice.taxRate} />
+                    <View style={sharedStyles.totalValueBox}>
+                      <PdfMoney amount={invoice.taxAmount} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
+                    </View>
+                  </View>
+                ) : null}
+                <View style={sharedStyles.totalRow}>
+                  <BiInlineTotalColumn en="Total:" ar="الإجمالي:" final accentOverride={{ color: poRed }} />
+                  <View style={[sharedStyles.totalValueBox, { borderTopWidth: 2, borderTopColor: poRed, paddingTop: 6 } as never]}>
+                    <PdfMoney
+                      amount={invoice.total}
+                      currency={invoice.currency}
+                      isSaudi={isSaudi}
+                      isBahrain={isBahrain}
+                      textStyle={[sharedStyles.totalFinal, { color: poRed, borderTopWidth: 0, paddingTop: 0 } as never]}
+                      iconColor={poRed}
+                      iconSize={14}
+                      inlineStyle={sharedStyles.moneyInlineFinal}
+                    />
+                  </View>
+                </View>
+              </>
+            ) : hasDiscountEffect ? (
               <>
                 <View style={sharedStyles.totalRow}>
                   <BiInlineTotalColumn en="Before discount:" ar="قبل الخصم:" />
@@ -566,43 +710,47 @@ export function InvoicePdfTemplate({
                 </View>
               </View>
             ) : null}
-            <View style={sharedStyles.totalRow}>
-              <BiInlineTotalColumn en="Amount Paid:" ar="المبلغ المدفوع:" />
-              <View style={sharedStyles.totalValueBox}>
-                <PdfMoney amount={invoice.amountPaid} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
-              </View>
-            </View>
-            <View style={sharedStyles.totalRow}>
-              <BiInlineTotalColumn en="Balance Due:" ar="المبلغ المتبقي:" />
-              <View style={sharedStyles.totalValueBox}>
-                <PdfMoney
-                  amount={Math.max(0, invoice.total - invoice.amountPaid)}
-                  currency={invoice.currency}
-                  isSaudi={isSaudi}
-                  isBahrain={isBahrain}
-                />
-              </View>
-            </View>
-            <View style={sharedStyles.totalRow}>
-              <BiInlineTotalColumn en="Total:" ar="الإجمالي:" final />
-              <View style={[sharedStyles.totalValueBox, sharedStyles.totalFinal]}>
-                <PdfMoney
-                  amount={invoice.total}
-                  currency={invoice.currency}
-                  isSaudi={isSaudi}
-                  isBahrain={isBahrain}
-                  textStyle={sharedStyles.totalFinal}
-                  iconColor={colors.primary}
-                  iconSize={14}
-                  inlineStyle={sharedStyles.moneyInlineFinal}
-                />
-              </View>
-            </View>
+            {!isPurchaseOrder ? (
+              <>
+                <View style={sharedStyles.totalRow}>
+                  <BiInlineTotalColumn en="Amount Paid:" ar="المبلغ المدفوع:" />
+                  <View style={sharedStyles.totalValueBox}>
+                    <PdfMoney amount={invoice.amountPaid} currency={invoice.currency} isSaudi={isSaudi} isBahrain={isBahrain} />
+                  </View>
+                </View>
+                <View style={sharedStyles.totalRow}>
+                  <BiInlineTotalColumn en="Balance Due:" ar="المبلغ المتبقي:" />
+                  <View style={sharedStyles.totalValueBox}>
+                    <PdfMoney
+                      amount={Math.max(0, invoice.total - invoice.amountPaid)}
+                      currency={invoice.currency}
+                      isSaudi={isSaudi}
+                      isBahrain={isBahrain}
+                    />
+                  </View>
+                </View>
+                <View style={sharedStyles.totalRow}>
+                  <BiInlineTotalColumn en="Total:" ar="الإجمالي:" final />
+                  <View style={[sharedStyles.totalValueBox, sharedStyles.totalFinal]}>
+                    <PdfMoney
+                      amount={invoice.total}
+                      currency={invoice.currency}
+                      isSaudi={isSaudi}
+                      isBahrain={isBahrain}
+                      textStyle={sharedStyles.totalFinal}
+                      iconColor={colors.primary}
+                      iconSize={14}
+                      inlineStyle={sharedStyles.moneyInlineFinal}
+                    />
+                  </View>
+                </View>
+              </>
+            ) : null}
           </View>
         </View>
 
         {/* Notes */}
-        {cleanedNotes ? (
+        {cleanedNotes && !isPurchaseOrder ? (
           <View style={sharedStyles.notes}>
             <BiInlineNotesTitle en="Notes" ar="ملاحظات" />
             <Text style={sharedStyles.notesText}>{cleanedNotes}</Text>
@@ -610,7 +758,7 @@ export function InvoicePdfTemplate({
         ) : null}
 
         {/* Linked credit/debit note QR codes */}
-        {noteQrs && noteQrs.length > 0 ? (
+        {noteQrs && noteQrs.length > 0 && !isPurchaseOrder ? (
           <View style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }} wrap={false}>
             <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 6 }}>
               <View style={{ width: 3, height: 12, backgroundColor: colors.accent, borderRadius: 1 }} />
@@ -638,10 +786,10 @@ export function InvoicePdfTemplate({
         {/* Footer */}
         <View style={sharedStyles.footerRow} fixed>
           <View style={{ flexDirection: "row", flexWrap: "nowrap", alignItems: "baseline" }}>
-            <Text style={sharedStyles.footerLeft}>{variant === "purchaseOrder" ? "PO #" : "Invoice #"}</Text>
+            <Text style={sharedStyles.footerLeft}>{isPurchaseOrder ? "PO Ref" : "Invoice #"}</Text>
             <Text style={sharedStyles.footerLeft}> | </Text>
             <Text style={sharedStyles.footerLeft}>
-              {variant === "purchaseOrder" ? "رقم طلب الشراء:" : "رقم الفاتورة:"}
+              {isPurchaseOrder ? "مرجع طلب الشراء:" : "رقم الفاتورة:"}
             </Text>
             <Text style={sharedStyles.footerLeft}> {sanitizeForPdfText(invoice.invoiceNumber)}</Text>
           </View>

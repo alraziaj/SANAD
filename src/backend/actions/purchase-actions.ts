@@ -19,6 +19,105 @@ function computeInclusiveTax(totalAmount: number, taxRate: number): { subtotal: 
   return { subtotal, taxAmount, total };
 }
 
+function safeNumber(n: unknown): number {
+  const x = typeof n === "number" ? n : typeof n === "string" ? Number(n) : Number(n);
+  return Number.isFinite(x) ? x : 0;
+}
+
+function computePurchaseTotals(input: {
+  taxRate: number;
+  taxableInputMode?: "INCLUSIVE_TOTAL" | "VAT_ONLY" | "NON_TAX_INVOICE";
+  taxableAmount?: number;
+  totalAmount?: number;
+  nonVatLines?: Array<{ description: string; amount: number }>;
+}): {
+  subtotal: number;
+  taxAmount: number;
+  total: number;
+  taxableBase: number;
+  taxableTotal: number;
+  nonVatTotal: number;
+  itemsToCreate: Array<{ description: string; vatApplicable: boolean; quantity: number; unitPrice: number; total: number; sortOrder: number }>;
+} {
+  const rate = Math.max(0, safeNumber(input.taxRate));
+  const nonVat = Array.isArray(input.nonVatLines) ? input.nonVatLines : [];
+  const nonVatTotal = nonVat.reduce((s, l) => s + Math.max(0, safeNumber(l.amount)), 0);
+
+  let taxableTotal = 0;
+  let taxableBase = 0;
+  let taxAmount = 0;
+
+  const mode = input.taxableInputMode;
+  const hasNewMode = mode === "INCLUSIVE_TOTAL" || mode === "VAT_ONLY" || mode === "NON_TAX_INVOICE";
+  if (hasNewMode) {
+    const entered = Math.max(0, safeNumber(input.taxableAmount));
+    if (mode === "NON_TAX_INVOICE") {
+      taxableBase = 0;
+      taxAmount = 0;
+      taxableTotal = 0;
+    } else if (mode === "VAT_ONLY") {
+      // User intent: paid amount is VAT itself (no taxable base paid in this entry).
+      taxAmount = rate > 0 ? entered : 0;
+      taxableBase = 0;
+      taxableTotal = taxAmount;
+    } else {
+      taxableTotal = entered;
+      const calc = computeInclusiveTax(taxableTotal, rate);
+      taxableBase = calc.subtotal;
+      taxAmount = calc.taxAmount;
+    }
+  } else {
+    // Backward compatible path: totalAmount is final inclusive total (everything treated as taxable).
+    const totalAmount = Math.max(0, safeNumber(input.totalAmount));
+    taxableTotal = totalAmount;
+    const calc = computeInclusiveTax(totalAmount, rate);
+    taxableBase = calc.subtotal;
+    taxAmount = calc.taxAmount;
+  }
+
+  const subtotal = Math.max(0, taxableBase + nonVatTotal);
+  const total = Math.max(0, taxableTotal + nonVatTotal);
+
+  const itemsToCreate: Array<{
+    description: string;
+    vatApplicable: boolean;
+    quantity: number;
+    unitPrice: number;
+    total: number;
+    sortOrder: number;
+  }> = [];
+
+  // Taxable portion line (only if any)
+  if (taxableTotal > 0 || taxAmount > 0) {
+    itemsToCreate.push({
+      description: mode === "VAT_ONLY" ? "VAT (ضريبة فقط)" : "Taxable (خاضع للضريبة)",
+      vatApplicable: true,
+      quantity: 1,
+      unitPrice: taxableTotal,
+      total: taxableTotal,
+      sortOrder: 0,
+    });
+  }
+
+  // Non-VAT lines
+  let idx = 1;
+  for (const l of nonVat) {
+    const desc = String(l.description ?? "").trim();
+    const amt = Math.max(0, safeNumber(l.amount));
+    if (!desc || amt <= 0) continue;
+    itemsToCreate.push({
+      description: desc,
+      vatApplicable: false,
+      quantity: 1,
+      unitPrice: amt,
+      total: amt,
+      sortOrder: idx++,
+    });
+  }
+
+  return { subtotal, taxAmount, total, taxableBase, taxableTotal, nonVatTotal, itemsToCreate };
+}
+
 export async function getPurchases(params?: { page?: number; limit?: number }) {
   const ownerId = await getOwnerUserId();
   const page = params?.page || 1;
@@ -28,7 +127,7 @@ export async function getPurchases(params?: { page?: number; limit?: number }) {
   const [rows, total] = await Promise.all([
     prisma.purchase.findMany({
       where: { userId: ownerId },
-      include: { items: { orderBy: { sortOrder: "asc" } }, attachments: true },
+      include: { client: true, items: { orderBy: { sortOrder: "asc" } }, attachments: true },
       orderBy: { createdAt: "desc" },
       skip,
       take: limit,
@@ -56,8 +155,14 @@ export async function createPurchase(data: unknown) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  const { notes, totalAmount, ...rest } = parsed.data;
-  const calc = computeInclusiveTax(totalAmount, rest.taxRate);
+  const { notes, totalAmount, taxableInputMode, taxableAmount, nonVatLines, clientId, ...rest } = parsed.data;
+  const computed = computePurchaseTotals({
+    taxRate: rest.taxRate,
+    taxableInputMode: taxableInputMode as "INCLUSIVE_TOTAL" | "VAT_ONLY" | "NON_TAX_INVOICE" | undefined,
+    taxableAmount: typeof taxableAmount === "number" ? taxableAmount : undefined,
+    totalAmount: typeof totalAmount === "number" ? totalAmount : undefined,
+    nonVatLines: Array.isArray(nonVatLines) ? (nonVatLines as Array<{ description: string; amount: number }>) : [],
+  });
 
   const purchaseNumber = await generateNumber("purchase", { currency: rest.currency });
 
@@ -66,16 +171,17 @@ export async function createPurchase(data: unknown) {
       user: { connect: { id: ownerId } },
       purchaseNumber,
       supplierName: rest.supplierName.trim(),
+      client: clientId ? { connect: { id: clientId } } : undefined,
       issueDate: rest.issueDate,
       currency: rest.currency,
       paymentType: rest.paymentType,
       entryType: rest.entryType,
       taxRate: rest.taxRate,
       notes: notes?.trim() || null,
-      subtotal: calc.subtotal,
-      taxAmount: calc.taxAmount,
-      total: calc.total,
-      items: { create: [] },
+      subtotal: computed.subtotal,
+      taxAmount: computed.taxAmount,
+      total: computed.total,
+      items: { create: computed.itemsToCreate },
     },
     include: { items: true, attachments: true },
   });
@@ -93,8 +199,14 @@ export async function updatePurchase(id: string, data: unknown) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  const { notes, totalAmount, ...rest } = parsed.data;
-  const calc = computeInclusiveTax(totalAmount, rest.taxRate);
+  const { notes, totalAmount, taxableInputMode, taxableAmount, nonVatLines, clientId, ...rest } = parsed.data;
+  const computed = computePurchaseTotals({
+    taxRate: rest.taxRate,
+    taxableInputMode: taxableInputMode as "INCLUSIVE_TOTAL" | "VAT_ONLY" | "NON_TAX_INVOICE" | undefined,
+    taxableAmount: typeof taxableAmount === "number" ? taxableAmount : undefined,
+    totalAmount: typeof totalAmount === "number" ? totalAmount : undefined,
+    nonVatLines: Array.isArray(nonVatLines) ? (nonVatLines as Array<{ description: string; amount: number }>) : [],
+  });
 
   const row = await prisma.$transaction(async (tx) => {
     await tx.purchaseItem.deleteMany({ where: { purchaseId: id } });
@@ -102,16 +214,17 @@ export async function updatePurchase(id: string, data: unknown) {
       where: { id },
       data: {
         supplierName: rest.supplierName.trim(),
+        clientId: clientId ? clientId : null,
         issueDate: rest.issueDate,
         currency: rest.currency,
         paymentType: rest.paymentType,
         entryType: rest.entryType,
         taxRate: rest.taxRate,
         notes: notes?.trim() || null,
-        subtotal: calc.subtotal,
-        taxAmount: calc.taxAmount,
-        total: calc.total,
-        items: { create: [] },
+        subtotal: computed.subtotal,
+        taxAmount: computed.taxAmount,
+        total: computed.total,
+        items: { create: computed.itemsToCreate },
       },
       include: { items: true, attachments: true },
     });

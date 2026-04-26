@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FileDown, FileSpreadsheet, FileText, FolderDown, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { DashboardStatsPayload } from "@/backend/actions/stats-actions";
@@ -23,6 +23,7 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
   const [taxOpen, setTaxOpen] = useState(false);
   const [taxFrom, setTaxFrom] = useState(() => initialStats.range.startIso.slice(0, 10));
   const [taxTo, setTaxTo] = useState(() => initialStats.range.endIso.slice(0, 10));
+  const [taxInvoicesScope, setTaxInvoicesScope] = useState<"ALL" | "PAID_ONLY">("ALL");
   const [taxCurrency, setTaxCurrency] = useState<string>(() => {
     const prefers = initialStats.availableCurrencies?.[0];
     return prefers || "SAR";
@@ -33,6 +34,9 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
   const [paymentsDocsFrom, setPaymentsDocsFrom] = useState(() => initialStats.range.startIso.slice(0, 10));
   const [paymentsDocsTo, setPaymentsDocsTo] = useState(() => initialStats.range.endIso.slice(0, 10));
   const [paymentsDocsBusy, setPaymentsDocsBusy] = useState(false);
+  const [paymentsDocsSupplier, setPaymentsDocsSupplier] = useState<string>("ALL");
+  const [paymentsDocsSuppliers, setPaymentsDocsSuppliers] = useState<string[]>([]);
+  const [paymentsDocsSuppliersLoading, setPaymentsDocsSuppliersLoading] = useState(false);
 
   const [acctStmtOpen, setAcctStmtOpen] = useState(false);
 
@@ -43,6 +47,39 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
     s.add("BHD");
     return Array.from(s).sort((a, b) => a.localeCompare(b));
   }, [initialStats.availableCurrencies]);
+
+  useEffect(() => {
+    if (!paymentsDocsOpen) return;
+    if (paymentsDocsSuppliers.length > 0) return;
+    let cancelled = false;
+    setPaymentsDocsSuppliersLoading(true);
+    fetch("/api/purchases/suppliers", { credentials: "include" })
+      .then(async (res) => {
+        const raw = await res.text().catch(() => "");
+        let j: unknown = {};
+        try {
+          j = JSON.parse(raw) as unknown;
+        } catch {
+          j = {};
+        }
+        if (!res.ok) {
+          const msg = (j as { error?: string })?.error;
+          throw new Error(msg ?? `تعذر تحميل الجهات. (HTTP ${res.status})`);
+        }
+        const list = (j as { suppliers?: unknown })?.suppliers;
+        const suppliers = Array.isArray(list) ? list.map((x) => String(x ?? "").trim()).filter(Boolean) : [];
+        if (!cancelled) setPaymentsDocsSuppliers(suppliers);
+      })
+      .catch((e) => {
+        if (!cancelled) toast.error(e instanceof Error ? e.message : "تعذر تحميل الجهات.");
+      })
+      .finally(() => {
+        if (!cancelled) setPaymentsDocsSuppliersLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [paymentsDocsOpen, paymentsDocsSuppliers.length]);
 
   async function downloadTaxReport() {
     if (!taxFrom || !taxTo) {
@@ -60,7 +97,12 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
     }
     setTaxBusy(true);
     try {
-      const qs = new URLSearchParams({ from: taxFrom, to: taxTo, currency: cur });
+      const qs = new URLSearchParams({
+        from: taxFrom,
+        to: taxTo,
+        currency: cur,
+        invoices: taxInvoicesScope,
+      });
       const res = await fetch(`/api/reports/tax/pdf?${qs.toString()}`, { credentials: "include" });
       if (!res.ok) {
         const rawText = await res.text().catch(() => "");
@@ -96,7 +138,8 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
     }
     setPaymentsDocsBusy(true);
     try {
-      const qs = new URLSearchParams({ from: paymentsDocsFrom, to: paymentsDocsTo, supplier: "ALL" });
+      const sup = (paymentsDocsSupplier ?? "").trim() || "ALL";
+      const qs = new URLSearchParams({ from: paymentsDocsFrom, to: paymentsDocsTo, supplier: sup });
       const res = await fetch(`/api/purchases/attachments/download-all?${qs.toString()}`, { credentials: "include" });
       if (!res.ok) {
         const rawText = await res.text().catch(() => "");
@@ -111,7 +154,9 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
         return;
       }
       const blob = await res.blob();
-      downloadBlob(blob, "مستندات المدفوعات.zip");
+      const filename =
+        sup && sup !== "ALL" ? `مستندات المدفوعات - ${sup}.zip` : "مستندات المدفوعات.zip";
+      downloadBlob(blob, filename);
       toast.success("تم تنزيل مستندات المدفوعات");
       setPaymentsDocsOpen(false);
     } catch (e) {
@@ -123,41 +168,57 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
 
   return (
     <div className="mt-6 space-y-3">
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-start gap-3">
         <button
           type="button"
           onClick={() => setTaxOpen(true)}
-          className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm hover:bg-gray-50"
+          className="group relative h-28 w-44 overflow-hidden rounded-lg bg-sky-600 p-3 text-right shadow-md transition hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-300 sm:h-24 sm:w-40"
+          aria-label="إصدار تقرير ضريبي"
         >
-          <FileText className="h-5 w-5 text-brand-light" aria-hidden />
-          إصدار تقرير ضريبي
+          <div className="flex h-full flex-col justify-between">
+            <FileText className="h-6 w-6 text-white/90" aria-hidden />
+            <div className="text-xs font-extrabold leading-snug tracking-tight text-white">إصدار تقرير ضريبي</div>
+          </div>
+          <div className="pointer-events-none absolute -left-10 -top-10 h-24 w-24 rounded-full bg-white/15 blur-md transition group-hover:bg-white/20" />
         </button>
 
         <button
           type="button"
           onClick={() => setPaymentsDocsOpen(true)}
-          className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm hover:bg-gray-50"
+          className="group relative h-28 w-44 overflow-hidden rounded-lg bg-emerald-600 p-3 text-right shadow-md transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-300 sm:h-24 sm:w-40"
+          aria-label="مستندات المدفوعات"
         >
-          <FolderDown className="h-5 w-5 text-brand-light" aria-hidden />
-          مستندات المدفوعات
+          <div className="flex h-full flex-col justify-between">
+            <FolderDown className="h-6 w-6 text-white/90" aria-hidden />
+            <div className="text-xs font-extrabold leading-snug tracking-tight text-white">مستندات المدفوعات</div>
+          </div>
+          <div className="pointer-events-none absolute -left-10 -top-10 h-24 w-24 rounded-full bg-white/15 blur-md transition group-hover:bg-white/20" />
         </button>
 
         <button
           type="button"
           onClick={() => setExcelOpen(true)}
-          className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm hover:bg-gray-50"
+          className="group relative h-28 w-44 overflow-hidden rounded-lg bg-fuchsia-600 p-3 text-right shadow-md transition hover:bg-fuchsia-700 focus:outline-none focus:ring-2 focus:ring-fuchsia-300 sm:h-24 sm:w-40"
+          aria-label="إصدار تقرير اكسل"
         >
-          <FileSpreadsheet className="h-5 w-5 text-brand-light" aria-hidden />
-          إصدار تقرير اكسل
+          <div className="flex h-full flex-col justify-between">
+            <FileSpreadsheet className="h-6 w-6 text-white/90" aria-hidden />
+            <div className="text-xs font-extrabold leading-snug tracking-tight text-white">إصدار تقرير اكسل</div>
+          </div>
+          <div className="pointer-events-none absolute -left-10 -top-10 h-24 w-24 rounded-full bg-white/15 blur-md transition group-hover:bg-white/20" />
         </button>
 
         <button
           type="button"
           onClick={() => setAcctStmtOpen(true)}
-          className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm hover:bg-gray-50"
+          className="group relative h-28 w-44 overflow-hidden rounded-lg bg-amber-500 p-3 text-right shadow-md transition hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-200 sm:h-24 sm:w-40"
+          aria-label="كشف حساب"
         >
-          <FileDown className="h-5 w-5 text-brand-light" aria-hidden />
-          كشف حساب
+          <div className="flex h-full flex-col justify-between">
+            <FileDown className="h-6 w-6 text-white/90" aria-hidden />
+            <div className="text-xs font-extrabold leading-snug tracking-tight text-white">كشف حساب</div>
+          </div>
+          <div className="pointer-events-none absolute -left-10 -top-10 h-24 w-24 rounded-full bg-white/15 blur-md transition group-hover:bg-white/20" />
         </button>
       </div>
 
@@ -211,6 +272,18 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
             </div>
 
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="mb-1.5 block text-sm font-medium text-gray-800">الفواتير</label>
+                <select
+                  value={taxInvoicesScope}
+                  onChange={(e) => setTaxInvoicesScope(e.target.value === "PAID_ONLY" ? "PAID_ONLY" : "ALL")}
+                  disabled={taxBusy}
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+                >
+                  <option value="ALL">جميع الفواتير (يشمل المسودات DINV)</option>
+                  <option value="PAID_ONLY">المدفوعة فقط (المؤكدة)</option>
+                </select>
+              </div>
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-gray-800">من</label>
                 <input
@@ -306,6 +379,22 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
             </div>
 
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="mb-1.5 block text-sm font-medium text-gray-800">الجهة</label>
+                <select
+                  value={paymentsDocsSupplier}
+                  onChange={(e) => setPaymentsDocsSupplier(e.target.value)}
+                  disabled={paymentsDocsBusy || paymentsDocsSuppliersLoading}
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:opacity-60"
+                >
+                  <option value="ALL">كل الجهات</option>
+                  {paymentsDocsSuppliers.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-gray-800">من</label>
                 <input

@@ -18,6 +18,7 @@ import { QuoteBulkDialog } from "@/components/dashboard/quote-bulk-dialog";
 import { AccountStatementDialog } from "@/components/dashboard/account-statement-dialog";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { startDashboardRouteTransition } from "@/components/dashboard/dashboard-route-transition";
+import { useDashboardTopbarActions } from "@/components/dashboard/dashboard-topbar-actions";
 import { QUOTE_CURRENCY_OPTIONS, normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { formatDate, formatDecimal, formatNumber } from "@/frontend/format";
 import { normalizeArabic } from "@/frontend/arabic-search";
@@ -223,6 +224,7 @@ export function QuotationsPageClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
+  const { setRight: setTopbarRight } = useDashboardTopbarActions();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [quotes, setQuotes] = useState(initialQuotes);
   const [filterCurrency, setFilterCurrency] = useState("");
@@ -230,6 +232,20 @@ export function QuotationsPageClient({
   const [filterDocType, setFilterDocType] = useState<"" | "STANDARD" | "STORAGE" | "SHIPPING">("");
   const [filterSearch, setFilterSearch] = useState("");
   const [filtersVisible, setFiltersVisible] = useState(true);
+  useEffect(() => {
+    setTopbarRight(
+      <button
+        type="button"
+        className="inline-flex size-11 items-center justify-center rounded-xl bg-white/10 text-white shadow-sm ring-1 ring-white/15 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
+        onClick={() => setFiltersVisible((v) => !v)}
+        aria-label={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
+        title={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
+      >
+        <Search className="h-5 w-5" aria-hidden />
+      </button>,
+    );
+    return () => setTopbarRight(null);
+  }, [filtersVisible, setTopbarRight]);
   const [clients, setClients] = useState(() => [...initialClients]);
   const [modalOpen, setModalOpen] = useState(false);
   // ── Account statement ────────────────────────────────────────
@@ -1047,11 +1063,11 @@ export function QuotationsPageClient({
       <div className="sticky top-16 z-20 -mx-3 bg-gray-50/95 px-3 pb-3 pt-1 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0 md:pb-0 md:pt-0 md:backdrop-blur-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold text-brand-dark">عروض الأسعار</h1>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <button
             type="button"
             onClick={() => setAcctStmtOpen(true)}
-            className="inline-flex items-center gap-2 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
+            className="inline-flex flex-1 items-center gap-2 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2 sm:flex-none"
           >
             <span className="inline-flex size-9 items-center justify-center rounded-xl bg-brand-light text-white shadow-sm" aria-hidden>
               <FileDown className="h-4 w-4" strokeWidth={2.25} />
@@ -1061,7 +1077,7 @@ export function QuotationsPageClient({
           <button
             type="button"
             onClick={openModal}
-            className="group relative inline-flex items-center gap-3 overflow-hidden rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
+            className="group relative inline-flex flex-1 items-center gap-3 overflow-hidden rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2 sm:flex-none"
           >
           <span className="pointer-events-none absolute inset-y-0 start-0 w-12 bg-gray-50" aria-hidden />
           <span
@@ -1088,79 +1104,72 @@ export function QuotationsPageClient({
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setFiltersVisible((v) => !v)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-gray-300 bg-white text-gray-600 shadow-sm hover:bg-gray-50 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-            aria-expanded={filtersVisible}
-            aria-label={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
-            title={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
-          >
-            <Search className="h-4 w-4" aria-hidden />
-          </button>
-
-          {filtersVisible && (
-            <>
-          {/* العملة */}
-          <select
-            value={filterCurrency}
-            onChange={(e) => setFilterCurrency(e.target.value)}
-            className="h-9 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-          >
-            <option value="">العملة: الكل</option>
-            {availableCurrencies.map((cur) => (
-              <option key={cur} value={cur}>{cur}</option>
-            ))}
-          </select>
-
-          {/* العملاء */}
-          <select
-            value={filterClientId}
-            onChange={(e) => setFilterClientId(e.target.value)}
-            className="h-9 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-          >
-            <option value="">العملاء: الكل</option>
-            {allUniqueClients.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-
-          {/* نوع المستند */}
-          <select
-            value={filterDocType}
-            onChange={(e) => setFilterDocType(e.target.value as typeof filterDocType)}
-            className="h-9 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-          >
-            <option value="">المستند: الكل</option>
-            <option value="STANDARD">عادية</option>
-            <option value="SHIPPING">شحن</option>
-            <option value="STORAGE">تخزين</option>
-          </select>
-
-          {/* البحث */}
-          <div className="relative flex-1 min-w-[180px]">
-            <Search className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-            <input
-              type="text"
-              value={filterSearch}
-              onChange={(e) => setFilterSearch(e.target.value)}
-              placeholder="ابحث برقم العرض أو اسم العميل أو الملاحظات…"
-              className="h-9 w-full rounded-xl border border-gray-300 bg-white pe-9 ps-9 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-            />
-            {filterSearch && (
-              <button
-                type="button"
-                onClick={() => setFilterSearch("")}
-                className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                aria-label="مسح"
+        <div className="mt-3">
+          {filtersVisible ? (
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+              {/* العملة */}
+              <select
+                value={filterCurrency}
+                onChange={(e) => setFilterCurrency(e.target.value)}
+                className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto"
               >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-            </>
-          )}
+                <option value="">العملة: الكل</option>
+                {availableCurrencies.map((cur) => (
+                  <option key={cur} value={cur}>
+                    {cur}
+                  </option>
+                ))}
+              </select>
+
+              {/* العملاء */}
+              <select
+                value={filterClientId}
+                onChange={(e) => setFilterClientId(e.target.value)}
+                className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto"
+              >
+                <option value="">العملاء: الكل</option>
+                {allUniqueClients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+
+              {/* نوع المستند */}
+              <select
+                value={filterDocType}
+                onChange={(e) => setFilterDocType(e.target.value as typeof filterDocType)}
+                className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto"
+              >
+                <option value="">المستند: الكل</option>
+                <option value="STANDARD">عادية</option>
+                <option value="SHIPPING">شحن</option>
+                <option value="STORAGE">تخزين</option>
+              </select>
+
+              {/* البحث */}
+              <div className="relative col-span-2 w-full sm:col-span-1 sm:flex-1 sm:min-w-[220px]">
+                <Search className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  value={filterSearch}
+                  onChange={(e) => setFilterSearch(e.target.value)}
+                  placeholder="ابحث برقم العرض أو اسم العميل أو الملاحظات…"
+                  className="h-10 w-full rounded-xl border border-gray-300 bg-white pe-9 ps-9 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9"
+                />
+                {filterSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setFilterSearch("")}
+                    className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    aria-label="مسح"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
 
