@@ -57,11 +57,11 @@ export async function sendNewRequestNotification(data: NotificationData) {
       const b64 = buffer.toString("base64");
       const dataUrl = `data:${mime};base64,${b64}`;
       imageHtmlBlocks.push(`
-        <div style="margin-bottom:20px;border:2px solid #0f3a5f;border-radius:10px;overflow:hidden">
+        <div style="margin-bottom:18px;border:1px solid #dfdfdf;border-radius:6px;overflow:hidden">
           <a href="${dataUrl}" style="display:block;text-decoration:none">
-            <img src="${dataUrl}" alt="Image ${i + 1}" width="100%" style="display:block;max-height:420px;object-fit:contain;background:#f4f7fa" />
-            <div style="background:#0f3a5f;text-align:center;padding:10px 0">
-              <span style="color:#fff;font-family:'Segoe UI',Tahoma,Verdana,sans-serif;font-size:13px;font-weight:600;letter-spacing:0.4px">&#128247; صورة ${i + 1} — اضغط للعرض / Click to Open</span>
+            <img src="${dataUrl}" alt="Image ${i + 1}" width="100%" style="display:block;max-height:420px;object-fit:contain;background:#f7f9fb" />
+            <div style="background:#0058ab;text-align:center;padding:9px 0;border-top:2px solid #fbd914">
+              <span style="color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:bold;letter-spacing:0.3px">&#128247; صورة ${i + 1} — اضغط للعرض / Click to Open</span>
             </div>
           </a>
         </div>
@@ -75,8 +75,8 @@ export async function sendNewRequestNotification(data: NotificationData) {
     imageHtmlBlocks.length > 0
       ? `
         <tr>
-          <td style="padding:0 28px 28px;background:linear-gradient(160deg,#dce8f5 0%,#eaf1fb 40%,#f0f5fc 100%)">
-            <p style="font-family:'Segoe UI',Tahoma,Verdana,sans-serif;font-size:15px;font-weight:700;margin:0 0 16px 0;color:#0f3a5f;border-bottom:2px solid #e8eef4;padding-bottom:10px">
+          <td style="padding:4px 28px 24px;background:#ffffff">
+            <p style="font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:bold;margin:0 0 14px 0;color:#003f7a;border-bottom:1px solid #dfdfdf;padding-bottom:8px">
               &#128247; صور الطلب / Inspection Images
             </p>
             ${imageHtmlBlocks.join("")}
@@ -84,89 +84,180 @@ export async function sendNewRequestNotification(data: NotificationData) {
         </tr>`
       : "";
 
-  const rowStyle = `border-bottom:1px solid rgba(15,58,95,0.12)`;
-  const labelStyle = `padding:12px 14px;color:#3a5878;font-size:14px;font-family:'Segoe UI',Tahoma,Verdana,sans-serif;width:42%;vertical-align:top;background:rgba(255,255,255,0.55)`;
-  const valueStyle = `padding:12px 14px;color:#1a2a3a;font-size:14px;font-family:'Segoe UI',Tahoma,Verdana,sans-serif;vertical-align:top;background:rgba(255,255,255,0.82)`;
+  const headerCell = `padding:10px 14px;color:#ffffff;font-size:13px;font-weight:bold;font-family:Arial,Helvetica,sans-serif;text-align:right`;
+  const labelCellA = `padding:11px 14px;color:#3a5878;font-size:13px;font-family:Arial,Helvetica,sans-serif;width:42%;vertical-align:top;background:#ffffff;border-bottom:1px solid #ececec`;
+  const valueCellA = `padding:11px 14px;color:#1a2a3a;font-size:13px;font-family:Arial,Helvetica,sans-serif;vertical-align:top;background:#ffffff;border-bottom:1px solid #ececec`;
+  const labelCellB = `padding:11px 14px;color:#3a5878;font-size:13px;font-family:Arial,Helvetica,sans-serif;width:42%;vertical-align:top;background:#f7f9fb;border-bottom:1px solid #ececec`;
+  const valueCellB = `padding:11px 14px;color:#1a2a3a;font-size:13px;font-family:Arial,Helvetica,sans-serif;vertical-align:top;background:#f7f9fb;border-bottom:1px solid #ececec`;
 
-  const html = `
-    <!DOCTYPE html>
-    <html lang="ar" dir="rtl">
-    <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-    <body style="margin:0;padding:0;background:#eef2f7">
-    <table width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;padding:32px 0">
-      <tr><td align="center">
-        <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;border-radius:14px;overflow:hidden;box-shadow:0 6px 32px rgba(15,58,95,0.18);border:3px solid #0f3a5f">
+  const html = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+</head>
+<body style="margin:0;padding:0;background:#f5f5f5;font-family:Arial,Helvetica,sans-serif">
 
-          <!-- Header -->
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0"
+         style="background:#f5f5f5;padding:32px 16px">
+    <tr>
+      <td align="center">
+
+        <!-- Card -->
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0"
+               style="max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden;
+                      border:1px solid #dfdfdf;
+                      box-shadow:0 4px 20px rgba(0,63,122,0.10)">
+
+          <!-- Yellow top stripe -->
           <tr>
-            <td style="background:linear-gradient(135deg,#0f3a5f 0%,#1a5a8f 100%);padding:32px 28px;text-align:center">
-              <p style="margin:0 0 6px 0;color:rgba(255,255,255,0.75);font-family:'Segoe UI',Tahoma,Verdana,sans-serif;font-size:13px;letter-spacing:1px;text-transform:uppercase">تمايز لاين</p>
-              <h1 style="margin:0;color:#ffffff;font-family:'Segoe UI',Tahoma,Georgia,sans-serif;font-size:22px;font-weight:700;letter-spacing:0.3px">&#128666; طلب شحن جديد</h1>
-              <p style="margin:6px 0 0 0;color:rgba(255,255,255,0.75);font-family:'Segoe UI',Tahoma,Verdana,sans-serif;font-size:13px">New Shipment Request</p>
+            <td style="background:#fbd914;height:7px;font-size:0;line-height:0">&nbsp;</td>
+          </tr>
+
+          <!-- Logo section -->
+          <tr>
+            <td style="background:#ffffff;padding:22px 28px 18px;text-align:center;
+                       border-bottom:1px solid #dfdfdf">
+              <img src="https://tamayozline.com/al-tamayoz-logo.png"
+                   alt="Al Tamayoz Line Est."
+                   width="110"
+                   style="display:inline-block;max-width:110px;height:auto" />
+              <p style="margin:8px 0 0;font-size:17px;font-weight:bold;
+                         color:#0058ab;letter-spacing:0.3px">
+                مؤسسة التميز لاين
+              </p>
+              <p style="margin:2px 0 0;font-size:12px;color:#555555;letter-spacing:0.4px">
+                Al Tamayoz Line Est.
+              </p>
             </td>
+          </tr>
+
+          <!-- Blue heading band -->
+          <tr>
+            <td style="background:#0058ab;padding:16px 28px;text-align:center">
+              <p style="margin:0;font-size:16px;font-weight:bold;color:#ffffff">
+                طلب شحن جديد
+              </p>
+              <p style="margin:5px 0 0;font-size:12px;color:rgba(255,255,255,0.78)">
+                New Shipment Request
+              </p>
+            </td>
+          </tr>
+
+          <!-- Yellow micro-stripe -->
+          <tr>
+            <td style="background:#fbd914;height:3px;font-size:0;line-height:0">&nbsp;</td>
           </tr>
 
           <!-- Details -->
           <tr>
-            <td style="padding:28px 28px 24px;background:linear-gradient(160deg,#dce8f5 0%,#eaf1fb 40%,#f0f5fc 100%)">
-              <p style="font-family:'Segoe UI',Tahoma,Verdana,sans-serif;font-size:15px;font-weight:700;margin:0 0 16px 0;color:#0f3a5f;border-bottom:2px solid rgba(15,58,95,0.2);padding-bottom:10px">
+            <td style="padding:24px 28px 18px;background:#ffffff">
+              <p style="font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:bold;margin:0 0 12px 0;color:#003f7a">
                 &#128203; تفاصيل الطلب / Request Details
               </p>
-              <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:0;border:1px solid rgba(15,58,95,0.18);border-radius:10px;overflow:hidden;box-shadow:0 2px 12px rgba(15,58,95,0.08)">
-                <tr style="${rowStyle}">
-                  <td style="${labelStyle}">&#128100; الاسم / Name</td>
-                  <td style="${valueStyle}"><strong style="color:#0f3a5f">${e(data.fullName)}</strong></td>
-                </tr>
-                <tr style="${rowStyle}">
-                  <td style="${labelStyle}">&#128241; واتساب / WhatsApp</td>
-                  <td style="${valueStyle}">${e(data.whatsapp)}</td>
-                </tr>
-                ${data.email ? `
-                <tr style="${rowStyle}">
-                  <td style="${labelStyle}">&#128140; البريد / Email</td>
-                  <td style="${valueStyle}">${e(data.email)}</td>
-                </tr>` : ""}
-                <tr style="${rowStyle}">
-                  <td style="${labelStyle}">&#128205; من / From</td>
-                  <td style="${valueStyle}">${e(data.fromCity)}, ${e(data.fromCountry)}</td>
-                </tr>
-                <tr style="${rowStyle}">
-                  <td style="${labelStyle}">&#127987; إلى / To</td>
-                  <td style="${valueStyle}">${e(data.toCity)}, ${e(data.toCountry)}</td>
-                </tr>
-                <tr style="${rowStyle}">
-                  <td style="${labelStyle}">&#128230; نوع الشحن / Scope</td>
-                  <td style="${valueStyle}">${e(data.shipmentScope)}</td>
-                </tr>
-                <tr style="${rowStyle}">
-                  <td style="${labelStyle}">&#128218; فئة البضاعة / Cargo</td>
-                  <td style="${valueStyle}">${e(data.cargoCategory)}</td>
+              <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #dfdfdf;border-radius:6px;overflow:hidden">
+                <tr style="background:#0058ab">
+                  <th style="${headerCell};width:42%">البيان</th>
+                  <th style="${headerCell}">التفاصيل</th>
                 </tr>
                 <tr>
-                  <td style="${labelStyle}">&#128221; الوصف / Description</td>
-                  <td style="${valueStyle};white-space:pre-wrap">${e(data.cargoDescription)}</td>
+                  <td style="${labelCellA}">&#128100; الاسم / Name</td>
+                  <td style="${valueCellA}"><strong style="color:#003f7a">${e(data.fullName)}</strong></td>
                 </tr>
+                <tr>
+                  <td style="${labelCellB}">&#128241; واتساب / WhatsApp</td>
+                  <td style="${valueCellB}">${e(data.whatsapp)}</td>
+                </tr>
+                ${data.email ? `
+                <tr>
+                  <td style="${labelCellA}">&#128140; البريد / Email</td>
+                  <td style="${valueCellA}">${e(data.email)}</td>
+                </tr>
+                <tr>
+                  <td style="${labelCellB}">&#128205; من / From</td>
+                  <td style="${valueCellB}">${e(data.fromCity)}, ${e(data.fromCountry)}</td>
+                </tr>
+                <tr>
+                  <td style="${labelCellA}">&#127987; إلى / To</td>
+                  <td style="${valueCellA}">${e(data.toCity)}, ${e(data.toCountry)}</td>
+                </tr>
+                <tr>
+                  <td style="${labelCellB}">&#128230; نوع الشحن / Scope</td>
+                  <td style="${valueCellB}">${e(data.shipmentScope)}</td>
+                </tr>
+                <tr>
+                  <td style="${labelCellA}">&#128218; فئة البضاعة / Cargo</td>
+                  <td style="${valueCellA}">${e(data.cargoCategory)}</td>
+                </tr>
+                <tr>
+                  <td style="${labelCellB}">&#128221; الوصف / Description</td>
+                  <td style="${valueCellB};white-space:pre-wrap">${e(data.cargoDescription)}</td>
+                </tr>` : `
+                <tr>
+                  <td style="${labelCellA}">&#128205; من / From</td>
+                  <td style="${valueCellA}">${e(data.fromCity)}, ${e(data.fromCountry)}</td>
+                </tr>
+                <tr>
+                  <td style="${labelCellB}">&#127987; إلى / To</td>
+                  <td style="${valueCellB}">${e(data.toCity)}, ${e(data.toCountry)}</td>
+                </tr>
+                <tr>
+                  <td style="${labelCellA}">&#128230; نوع الشحن / Scope</td>
+                  <td style="${valueCellA}">${e(data.shipmentScope)}</td>
+                </tr>
+                <tr>
+                  <td style="${labelCellB}">&#128218; فئة البضاعة / Cargo</td>
+                  <td style="${valueCellB}">${e(data.cargoCategory)}</td>
+                </tr>
+                <tr>
+                  <td style="${labelCellA}">&#128221; الوصف / Description</td>
+                  <td style="${valueCellA};white-space:pre-wrap">${e(data.cargoDescription)}</td>
+                </tr>`}
               </table>
             </td>
           </tr>
 
           ${imagesSection}
 
+          <!-- Divider -->
+          <tr>
+            <td style="padding:0 28px">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="border-top:1px solid #dfdfdf;font-size:0;height:1px">&nbsp;</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
           <!-- Footer -->
           <tr>
-            <td style="padding:20px 28px;background:#0f3a5f;text-align:center">
-              <p style="margin:0;color:rgba(255,255,255,0.7);font-family:'Segoe UI',Tahoma,Verdana,sans-serif;font-size:12px">
-                أُرسل تلقائياً من موقع <span style="color:#fff;font-weight:600">tamayozline.com</span>
+            <td style="padding:16px 28px 20px;text-align:center">
+              <p style="margin:0;font-size:12px;color:#555555">
+                مؤسسة التميز لاين &nbsp;·&nbsp; Al Tamayoz Line Est.
+              </p>
+              <p style="margin:5px 0 0;font-size:11px">
+                <a href="https://tamayozline.com" style="color:#0058ab;text-decoration:none">tamayozline.com</a>
+                &nbsp;·&nbsp;
+                <a href="mailto:info@tamayozline.com" style="color:#0058ab;text-decoration:none">info@tamayozline.com</a>
               </p>
             </td>
           </tr>
 
+          <!-- Dark blue bottom stripe -->
+          <tr>
+            <td style="background:#003f7a;height:5px;font-size:0;line-height:0">&nbsp;</td>
+          </tr>
+
         </table>
-      </td></tr>
-    </table>
-    </body>
-    </html>
-  `;
+        <!-- /Card -->
+
+      </td>
+    </tr>
+  </table>
+
+</body>
+</html>`;
 
   try {
     await resend.emails.send({
