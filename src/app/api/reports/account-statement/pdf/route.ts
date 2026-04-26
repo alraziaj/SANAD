@@ -59,6 +59,7 @@ export async function GET(request: NextRequest) {
     const ownerId = await getOwnerUserId(request.headers);
     const sp = request.nextUrl.searchParams;
     const clientId = (sp.get("clientId") ?? "").trim();
+    const currencyParam = (sp.get("currency") ?? "").trim().toUpperCase();
     const from = parseDateParam(sp.get("from"));
     const to = parseDateParam(sp.get("to"));
     const statusParam = (sp.get("status") ?? "all").trim();
@@ -85,8 +86,10 @@ export async function GET(request: NextRequest) {
     const invoices = await prisma.invoice.findMany({
       where: {
         userId: ownerId,
+        deletedAt: null,
         issueDate: { gte: start, lte: end },
         ...(clientId ? { clientId } : {}),
+        ...(currencyParam ? { currency: currencyParam } : {}),
         ...statusWhere,
       },
       include: {
@@ -161,8 +164,13 @@ export async function GET(request: NextRequest) {
 
     const settings = await prisma.companySettings.findFirst();
 
-    // Generate shared IBAN QR once — used in both the statement and each invoice
-    const ibanQrDataUri = await generateIbanQrDataUri("SA1910000005200000544410");
+    // Determine statement currency (UI passes one; otherwise fall back to first currency in result)
+    const pickedCurrency =
+      currencyParam ||
+      (totalsByCurrency[0]?.currency ?? "").toUpperCase() ||
+      ((invoices[0]?.currency ?? "") as string).toUpperCase();
+    const ibanForQr = pickedCurrency === "BHD" ? "BH70BIB00100001297615" : "SA1910000005200000544410";
+    const ibanQrDataUri = await generateIbanQrDataUri(ibanForQr);
 
     // ── 1. Render the account statement summary page ──────────────────────────
     const statementBuffer = await renderToBuffer(
@@ -171,6 +179,7 @@ export async function GET(request: NextRequest) {
         toIso: end.toISOString(),
         client: pickedClient,
         statusFilter,
+        currency: pickedCurrency,
         rows,
         totalsByCurrency,
         ibanQrDataUri,

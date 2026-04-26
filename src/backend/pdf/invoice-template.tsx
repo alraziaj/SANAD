@@ -1,5 +1,5 @@
 import React from "react";
-import { Document, Image, Page, Text, View } from "@react-pdf/renderer";
+import { Document, Image, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 import { colors, sharedStyles, formatDate, formatPdfNumber, formatCurrencyNumber } from "./shared-styles";
 import type { Invoice, InvoiceItem, Client, CompanySettings, QuoteItem } from "@/generated/prisma";
 import {
@@ -44,6 +44,158 @@ type Props = {
   /** Generate a Purchase Order view from the invoice data. */
   variant?: "invoice" | "purchaseOrder";
 };
+
+const receiptStyles = StyleSheet.create({
+  page: {
+    padding: 28,
+    fontSize: 10,
+    fontFamily: (sharedStyles.page as unknown as { fontFamily?: string }).fontFamily,
+    color: colors.text,
+  },
+  headerRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    gap: 12,
+    marginBottom: 10,
+  },
+  headerTitles: {
+    flexGrow: 1,
+    flexBasis: 0,
+  },
+  titleAr: {
+    fontSize: 18,
+    fontWeight: "bold",
+    color: colors.primary,
+    textAlign: "right",
+  },
+  titleEn: {
+    fontSize: 12,
+    fontWeight: "bold",
+    color: colors.primary,
+    textAlign: "left",
+    marginTop: 2,
+  },
+  badge: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    backgroundColor: "#f8fafc",
+    minWidth: 180,
+  },
+  badgeLine: {
+    fontSize: 9,
+    color: colors.textLight,
+    marginBottom: 2,
+  },
+  grid: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  col: {
+    flexGrow: 1,
+    flexBasis: 0,
+  },
+  card: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    padding: 10,
+    backgroundColor: "white",
+    marginBottom: 10,
+  },
+  cardTitle: {
+    fontSize: 10,
+    fontWeight: "bold",
+    color: colors.primary,
+    marginBottom: 6,
+  },
+  kvRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 3,
+  },
+  kvLabel: {
+    fontSize: 9,
+    color: colors.textLight,
+  },
+  kvValue: {
+    fontSize: 9,
+    color: colors.text,
+    fontWeight: "bold",
+  },
+  ackBox: {
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderRadius: 10,
+    padding: 10,
+    backgroundColor: "#f8fafc",
+    marginTop: 2,
+  },
+  ackTitle: {
+    fontSize: 10,
+    fontWeight: "bold",
+    color: colors.primary,
+    marginBottom: 6,
+    textAlign: "center",
+  },
+  ackCols: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  ackCol: {
+    flexGrow: 1,
+    flexBasis: 0,
+  },
+  ackText: {
+    fontSize: 8.5,
+    lineHeight: 1.35,
+    color: colors.text,
+  },
+  sigRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 10,
+  },
+  sigBox: {
+    flexGrow: 1,
+    flexBasis: 0,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    padding: 10,
+    minHeight: 72,
+    justifyContent: "space-between",
+  },
+  sigLabel: {
+    fontSize: 9,
+    color: colors.textLight,
+  },
+  sigLine: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    marginTop: 18,
+  },
+  footer: {
+    position: "absolute",
+    bottom: 18,
+    left: 28,
+    right: 28,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: 6,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  footerText: {
+    fontSize: 8,
+    color: colors.textLight,
+  },
+});
 
 function stripZatcaIntlNote(raw: string | null | undefined): string {
   const s = (raw ?? "").trim();
@@ -92,6 +244,26 @@ export function InvoicePdfTemplate({
   const invSenderPhone = (invoice as unknown as { senderPhone?: string | null }).senderPhone ?? null;
   const invReceiverName = (invoice as unknown as { receiverName?: string | null }).receiverName ?? null;
   const invReceiverPhone = (invoice as unknown as { receiverPhone?: string | null }).receiverPhone ?? null;
+  const amountPaid = Number(invoice.amountPaid ?? 0) || 0;
+  const totalAmount = Number(invoice.total ?? 0) || 0;
+  const balanceDue = Math.max(0, totalAmount - amountPaid);
+  const fullyPaid = amountPaid >= totalAmount - 1e-4;
+  const paymentStatusAr =
+    invoice.status === "CANCELLED"
+      ? "مؤرشف"
+      : fullyPaid
+        ? "مدفوع"
+        : amountPaid > 0
+          ? "قيد التحصيل (مدفوع جزئياً)"
+          : "قيد التحصيل";
+  const paymentStatusEn =
+    invoice.status === "CANCELLED"
+      ? "Archived"
+      : fullyPaid
+        ? "Paid"
+        : amountPaid > 0
+          ? "Collecting (Partially Paid)"
+          : "Collecting";
   const docTitleAr =
     variant === "purchaseOrder"
       ? "طلب شراء"
@@ -796,6 +968,257 @@ export function InvoicePdfTemplate({
           <BiInlineFooter en="Thank you for your business!" ar="شكرًا لتعاملكم معنا" />
         </View>
       </Page>
+
+      {/* Shipping-only attachments: Sender/Receiver receipts (landscape, compact) */}
+      {variant === "invoice" && docType === "SHIPPING" ? (
+        <>
+          <Page size="A4" orientation="landscape" style={receiptStyles.page}>
+            <View style={receiptStyles.headerRow}>
+              <View style={receiptStyles.headerTitles}>
+                <Text style={receiptStyles.titleAr}>سند مرسل</Text>
+                <Text style={receiptStyles.titleEn}>Sender Receipt</Text>
+              </View>
+              <View style={receiptStyles.badge}>
+                <Text style={receiptStyles.badgeLine}>Invoice | الفاتورة: {sanitizeForPdfText(invoice.invoiceNumber)}</Text>
+                <Text style={receiptStyles.badgeLine}>Date | التاريخ: {formatDate(invoice.issueDate)}</Text>
+                <Text style={receiptStyles.badgeLine}>
+                  Payment | الدفع: {paymentStatusEn} | {paymentStatusAr}
+                </Text>
+              </View>
+            </View>
+
+            <View style={receiptStyles.grid}>
+              <View style={receiptStyles.col}>
+                <View style={receiptStyles.card}>
+                  <Text style={receiptStyles.cardTitle}>معلومات المرسل | Sender</Text>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>الاسم | Name</Text>
+                    <Text style={receiptStyles.kvValue}>{sanitizeForPdfText(invoice.client.name)}</Text>
+                  </View>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>الهاتف | Phone</Text>
+                    <Text style={receiptStyles.kvValue}>{sanitizeForPdfText(invSenderPhone ?? "—")}</Text>
+                  </View>
+                </View>
+
+                <View style={receiptStyles.card}>
+                  <Text style={receiptStyles.cardTitle}>معلومات المستلم | Receiver</Text>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>الاسم | Name</Text>
+                    <Text style={receiptStyles.kvValue}>{sanitizeForPdfText(invReceiverName ?? "—")}</Text>
+                  </View>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>الهاتف | Phone</Text>
+                    <Text style={receiptStyles.kvValue}>{sanitizeForPdfText(invReceiverPhone ?? "—")}</Text>
+                  </View>
+                </View>
+              </View>
+
+              <View style={receiptStyles.col}>
+                <View style={receiptStyles.card}>
+                  <Text style={receiptStyles.cardTitle}>معلومات الشحنة | Shipment</Text>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>من | From</Text>
+                    <Text style={receiptStyles.kvValue}>
+                      {sanitizeForPdfText(invoice.fromCountry || "—")} {invoice.fromCity ? `- ${sanitizeForPdfText(invoice.fromCity)}` : ""}
+                    </Text>
+                  </View>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>إلى | To</Text>
+                    <Text style={receiptStyles.kvValue}>
+                      {sanitizeForPdfText(invoice.toCountry || "—")} {invoice.toCity ? `- ${sanitizeForPdfText(invoice.toCity)}` : ""}
+                    </Text>
+                  </View>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>الوزن | Weight</Text>
+                    <Text style={receiptStyles.kvValue}>{formatPdfNumber(Number(invoice.totalWeight ?? 0))}</Text>
+                  </View>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>عدد القطع | Pieces</Text>
+                    <Text style={receiptStyles.kvValue}>{formatPdfNumber(Number(invoice.totalItemQuantity ?? 0), 0)}</Text>
+                  </View>
+                </View>
+
+                <View style={receiptStyles.card}>
+                  <Text style={receiptStyles.cardTitle}>معلومات الفاتورة والدفع | Invoice & Payment</Text>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>الإجمالي | Total</Text>
+                    <Text style={receiptStyles.kvValue}>{formatCurrencyNumber(totalAmount, invoice.currency)}</Text>
+                  </View>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>المدفوع | Paid</Text>
+                    <Text style={receiptStyles.kvValue}>{formatCurrencyNumber(amountPaid, invoice.currency)}</Text>
+                  </View>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>المتبقي | Balance</Text>
+                    <Text style={receiptStyles.kvValue}>{formatCurrencyNumber(balanceDue, invoice.currency)}</Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            <View style={receiptStyles.ackBox}>
+              <Text style={receiptStyles.ackTitle}>إقرار وتعهد | Acknowledgment & Undertaking</Text>
+              <View style={receiptStyles.ackCols}>
+                <View style={receiptStyles.ackCol}>
+                  <Text style={receiptStyles.ackText}>
+                    {sanitizeForPdfText(
+                      "إقرار وتعهد بالتالي: 1- استلام هذه البوليصة بمثابة القبول بما فيها. في حال فقدان أو تلف المواد لأسباب خارجة عن إرادة الشركة/المؤسسة تكون قيمة التعويض (10) أضعاف قيمة الشحن كحد أقصى. 2- الشركة غير مسؤولة عن البضائع الثمينة ما لم يتم الإفصاح عنها. 3- الشركة غير مسؤولة عن المواد القابلة للتلف أو الكسر ما لم يتم التأمين عليها. 4- يتحمل العميل تكاليف إرجاع أو تحويل المواد المرسلة كما يتحمل أيضاً رسوم التخزين في حال تأخير الاستلام أكثر من 15 يوم من وصولها. 5- المرسل والمرسل إليه مسؤولين عن أي محتوى تجرمه وزارة الداخلية. 7- في حالة وقوع حادث أو حريق، المؤسسة/الشركة غير مسؤولة عن التلفيات.",
+                    )}
+                  </Text>
+                </View>
+                <View style={receiptStyles.ackCol}>
+                  <Text style={receiptStyles.ackText}>
+                    {sanitizeForPdfText(
+                      "Acknowledgment & undertaking: 1) Receipt of this waybill constitutes acceptance of its terms. In case of loss or damage beyond the company’s control, compensation is limited to a maximum of ten (10) times the shipping fee. 2) The company is not responsible for valuables unless declared. 3) The company is not responsible for perishable or fragile items unless insured. 4) The customer bears return/redirect costs and storage fees if collection is delayed more than 15 days from arrival. 5) The sender and receiver are responsible for any content prohibited by the Ministry of Interior. 7) In case of accident or fire, the company/institution is not responsible for damages.",
+                    )}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            <View style={receiptStyles.sigRow}>
+              <View style={receiptStyles.sigBox}>
+                <Text style={receiptStyles.sigLabel}>توقيع المرسل | Sender signature</Text>
+                <View style={receiptStyles.sigLine} />
+              </View>
+              <View style={receiptStyles.sigBox}>
+                <Text style={receiptStyles.sigLabel}>توقيع الشركة | Company signature</Text>
+                <View style={receiptStyles.sigLine} />
+              </View>
+            </View>
+
+            <View style={receiptStyles.footer} fixed>
+              <Text style={receiptStyles.footerText}>{sanitizeForPdfText(invoice.invoiceNumber)}</Text>
+              <Text style={receiptStyles.footerText}>{sanitizeForPdfText("Tamayozline | التميز لاين")}</Text>
+              <Text style={receiptStyles.footerText}>Page 2</Text>
+            </View>
+          </Page>
+
+          <Page size="A4" orientation="landscape" style={receiptStyles.page}>
+            <View style={receiptStyles.headerRow}>
+              <View style={receiptStyles.headerTitles}>
+                <Text style={receiptStyles.titleAr}>سند مستلم</Text>
+                <Text style={receiptStyles.titleEn}>Receiver Receipt</Text>
+              </View>
+              <View style={receiptStyles.badge}>
+                <Text style={receiptStyles.badgeLine}>Invoice | الفاتورة: {sanitizeForPdfText(invoice.invoiceNumber)}</Text>
+                <Text style={receiptStyles.badgeLine}>Date | التاريخ: {formatDate(invoice.issueDate)}</Text>
+                <Text style={receiptStyles.badgeLine}>
+                  Payment | الدفع: {paymentStatusEn} | {paymentStatusAr}
+                </Text>
+              </View>
+            </View>
+
+            <View style={receiptStyles.grid}>
+              <View style={receiptStyles.col}>
+                <View style={receiptStyles.card}>
+                  <Text style={receiptStyles.cardTitle}>معلومات المستلم | Receiver</Text>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>الاسم | Name</Text>
+                    <Text style={receiptStyles.kvValue}>{sanitizeForPdfText(invReceiverName ?? "—")}</Text>
+                  </View>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>الهاتف | Phone</Text>
+                    <Text style={receiptStyles.kvValue}>{sanitizeForPdfText(invReceiverPhone ?? "—")}</Text>
+                  </View>
+                </View>
+
+                <View style={receiptStyles.card}>
+                  <Text style={receiptStyles.cardTitle}>معلومات المرسل | Sender</Text>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>الاسم | Name</Text>
+                    <Text style={receiptStyles.kvValue}>{sanitizeForPdfText(invoice.client.name)}</Text>
+                  </View>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>الهاتف | Phone</Text>
+                    <Text style={receiptStyles.kvValue}>{sanitizeForPdfText(invSenderPhone ?? "—")}</Text>
+                  </View>
+                </View>
+              </View>
+
+              <View style={receiptStyles.col}>
+                <View style={receiptStyles.card}>
+                  <Text style={receiptStyles.cardTitle}>معلومات الشحنة | Shipment</Text>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>من | From</Text>
+                    <Text style={receiptStyles.kvValue}>
+                      {sanitizeForPdfText(invoice.fromCountry || "—")} {invoice.fromCity ? `- ${sanitizeForPdfText(invoice.fromCity)}` : ""}
+                    </Text>
+                  </View>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>إلى | To</Text>
+                    <Text style={receiptStyles.kvValue}>
+                      {sanitizeForPdfText(invoice.toCountry || "—")} {invoice.toCity ? `- ${sanitizeForPdfText(invoice.toCity)}` : ""}
+                    </Text>
+                  </View>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>الوزن | Weight</Text>
+                    <Text style={receiptStyles.kvValue}>{formatPdfNumber(Number(invoice.totalWeight ?? 0))}</Text>
+                  </View>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>عدد القطع | Pieces</Text>
+                    <Text style={receiptStyles.kvValue}>{formatPdfNumber(Number(invoice.totalItemQuantity ?? 0), 0)}</Text>
+                  </View>
+                </View>
+
+                <View style={receiptStyles.card}>
+                  <Text style={receiptStyles.cardTitle}>معلومات الفاتورة والدفع | Invoice & Payment</Text>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>الإجمالي | Total</Text>
+                    <Text style={receiptStyles.kvValue}>{formatCurrencyNumber(totalAmount, invoice.currency)}</Text>
+                  </View>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>المدفوع | Paid</Text>
+                    <Text style={receiptStyles.kvValue}>{formatCurrencyNumber(amountPaid, invoice.currency)}</Text>
+                  </View>
+                  <View style={receiptStyles.kvRow}>
+                    <Text style={receiptStyles.kvLabel}>المتبقي | Balance</Text>
+                    <Text style={receiptStyles.kvValue}>{formatCurrencyNumber(balanceDue, invoice.currency)}</Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            <View style={receiptStyles.ackBox}>
+              <Text style={receiptStyles.ackTitle}>إقرار وتعهد | Acknowledgment & Undertaking</Text>
+              <View style={receiptStyles.ackCols}>
+                <View style={receiptStyles.ackCol}>
+                  <Text style={receiptStyles.ackText}>
+                    {sanitizeForPdfText(
+                      "إقرار وتعهد بالتالي. 1- استلام هذه البوليصة بمثابة القبول بما فيها. في حال فقدان أو تلف المواد لأسباب خارجة عن إرادة الشركة/المؤسسة تكون قيمة التعويض (10) أضعاف قيمة الشحن كحد أقصى. 2- الشركة غير مسؤولة عن البضائع الثمينة ما لم يتم الإفصاح عنها. 3- الشركة غير مسؤولة عن المواد القابلة للتلف أو الكسر ما لم يتم التأمين عليها. 4- يتحمل العميل تكاليف إرجاع أو تحويل المواد المرسلة كما يتحمل أيضاً رسوم التخزين في حال تأخير الاستلام أكثر من 15 يوم من وصولها. 5- المرسل والمرسل إليه مسؤولين عن أي محتوى تجرمه وزارة الداخلية. 7- في حالة وقوع حادث أو حريق، المؤسسة/الشركة غير مسؤولة عن التلفيات.",
+                    )}
+                  </Text>
+                </View>
+                <View style={receiptStyles.ackCol}>
+                  <Text style={receiptStyles.ackText}>
+                    {sanitizeForPdfText(
+                      "Acknowledgment & undertaking: 1) Receipt of this waybill constitutes acceptance of its terms. In case of loss or damage beyond the company’s control, compensation is limited to a maximum of ten (10) times the shipping fee. 2) The company is not responsible for valuables unless declared. 3) The company is not responsible for perishable or fragile items unless insured. 4) The customer bears return/redirect costs and storage fees if collection is delayed more than 15 days from arrival. 5) The sender and receiver are responsible for any content prohibited by the Ministry of Interior. 7) In case of accident or fire, the company/institution is not responsible for damages.",
+                    )}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            <View style={receiptStyles.sigRow}>
+              <View style={receiptStyles.sigBox}>
+                <Text style={receiptStyles.sigLabel}>توقيع المستلم | Receiver signature</Text>
+                <View style={receiptStyles.sigLine} />
+              </View>
+              <View style={receiptStyles.sigBox}>
+                <Text style={receiptStyles.sigLabel}>توقيع الشركة | Company signature</Text>
+                <View style={receiptStyles.sigLine} />
+              </View>
+            </View>
+
+            <View style={receiptStyles.footer} fixed>
+              <Text style={receiptStyles.footerText}>{sanitizeForPdfText(invoice.invoiceNumber)}</Text>
+              <Text style={receiptStyles.footerText}>{sanitizeForPdfText("Tamayozline | التميز لاين")}</Text>
+              <Text style={receiptStyles.footerText}>Page 3</Text>
+            </View>
+          </Page>
+        </>
+      ) : null}
     </Document>
   );
 }

@@ -23,13 +23,16 @@ type PurchaseWithRelations = Purchase & {
   client?: { id: string; name: string; company: string | null; phone: string | null } | null;
 };
 
-type PaymentType = "PURCHASE_INVOICE" | "CUSTOMS" | "SALARIES" | "OTHER";
+type PaymentType = "PURCHASE_INVOICE" | "CUSTOMS" | "SALARIES" | "ELECTRICITY" | "INSURANCE" | "RENT" | "OTHER";
 type EntryType = "DEBIT" | "CREDIT";
 
 const PAYMENT_TYPE_AR: Record<PaymentType, string> = {
   PURCHASE_INVOICE: "فاتورة شراء",
   CUSTOMS: "جمارك",
   SALARIES: "رواتب",
+  ELECTRICITY: "كهرباء",
+  INSURANCE: "تأمين",
+  RENT: "إيجار",
   OTHER: "أخرى",
 };
 
@@ -183,6 +186,10 @@ export function PurchasesPageClient({
   }, [rows]);
 
   const exportSupplierOptions = useMemo(() => ["ALL", ...supplierNameSuggestions], [supplierNameSuggestions]);
+  const costCenterCompanyName = useMemo(() => {
+    const cur = String(currency ?? "").trim().toUpperCase();
+    return cur === "BHD" ? "التميز للتجارة العامة والخدمات اللوجستية" : "مؤسسة التميز لاين";
+  }, [currency]);
 
   async function downloadPaymentsAttachmentsZip() {
     if (!exportFrom || !exportTo) {
@@ -286,7 +293,14 @@ export function PurchasesPageClient({
     const pt = ((p as unknown as { paymentType?: string | null }).paymentType ?? "PURCHASE_INVOICE") as string;
     const et = ((p as unknown as { entryType?: string | null }).entryType ?? "DEBIT") as string;
     setPaymentType(
-      pt === "CUSTOMS" || pt === "SALARIES" || pt === "OTHER" ? (pt as PaymentType) : "PURCHASE_INVOICE",
+      pt === "CUSTOMS" ||
+        pt === "SALARIES" ||
+        pt === "ELECTRICITY" ||
+        pt === "INSURANCE" ||
+        pt === "RENT" ||
+        pt === "OTHER"
+        ? (pt as PaymentType)
+        : "PURCHASE_INVOICE",
     );
     setEntryType(et === "CREDIT" ? "CREDIT" : "DEBIT");
     // Try to infer editable breakdown from stored items (if present).
@@ -531,7 +545,12 @@ export function PurchasesPageClient({
             {rows.map((p) => {
               const rawType = (p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE";
               const ptype: PaymentType =
-                rawType === "CUSTOMS" || rawType === "SALARIES" || rawType === "OTHER"
+                rawType === "CUSTOMS" ||
+                rawType === "SALARIES" ||
+                rawType === "ELECTRICITY" ||
+                rawType === "INSURANCE" ||
+                rawType === "RENT" ||
+                rawType === "OTHER"
                   ? (rawType as PaymentType)
                   : "PURCHASE_INVOICE";
               const attachmentCount = p.attachments?.length ?? 0;
@@ -634,6 +653,12 @@ export function PurchasesPageClient({
                           "CUSTOMS" ||
                         ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
                           "SALARIES" ||
+                        ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
+                          "ELECTRICITY" ||
+                        ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
+                          "INSURANCE" ||
+                        ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
+                          "RENT" ||
                         ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
                           "OTHER"
                           ? (((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ??
@@ -795,24 +820,29 @@ export function PurchasesPageClient({
                         {/* Row 2 */}
                         <div className="grid gap-4 sm:grid-cols-3">
                           <div>
-                            <label className="mb-1 block text-sm font-medium text-gray-700">العميل</label>
+                            <label className="mb-1 block text-sm font-medium text-gray-700">مركز التكلفة</label>
                             <div className="flex gap-2">
                               <select
                                 value={clientId}
                                 onChange={(e) => setClientId(e.target.value)}
                                 className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                               >
-                                {clients.map((c) => (
-                                  <option key={c.id} value={c.id}>
-                                    {c.name}
-                                  </option>
-                                ))}
+                                <option key={`company-${generalClientId}`} value={generalClientId}>
+                                  {`مدفوعات لـ(${costCenterCompanyName})`}
+                                </option>
+                                {clients
+                                  .filter((c) => c.id !== generalClientId)
+                                  .map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                      {c.name}
+                                    </option>
+                                  ))}
                               </select>
                               <button
                                 type="button"
                                 onClick={() => setQuickAddClientOpen(true)}
                                 className="shrink-0 rounded-lg bg-blue-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
-                                aria-label="إضافة عميل سريع"
+                                aria-label="إضافة مركز تكلفة"
                               >
                                 +
                               </button>

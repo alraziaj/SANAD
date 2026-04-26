@@ -19,6 +19,7 @@ export async function GET(request: NextRequest) {
     const ownerId = await getOwnerUserId(request.headers);
     const sp = request.nextUrl.searchParams;
     const clientId = (sp.get("clientId") ?? "").trim();
+    const currency = (sp.get("currency") ?? "").trim().toUpperCase();
     const from = parseDateParam(sp.get("from"));
     const to = parseDateParam(sp.get("to"));
     const status = (sp.get("status") ?? "all").trim();
@@ -43,8 +44,10 @@ export async function GET(request: NextRequest) {
     const invoices = await prisma.invoice.findMany({
       where: {
         userId: ownerId,
+        deletedAt: null,
         issueDate: { gte: start, lte: end },
         ...(clientId ? { clientId } : {}),
+        ...(currency ? { currency } : {}),
         ...statusFilter,
       },
       include: {
@@ -59,7 +62,7 @@ export async function GET(request: NextRequest) {
     }
 
     const client = invoices[0]?.client;
-    const currencies = [...new Set(invoices.map((inv) => inv.currency ?? "").filter(Boolean))];
+    const currencies = [...new Set(invoices.map((inv) => inv.currency ?? "").filter(Boolean))].map((c) => String(c).toUpperCase());
     const total = invoices.reduce((sum, inv) => sum + (typeof inv.total === "number" ? inv.total : Number(inv.total ?? 0)), 0);
 
     return NextResponse.json({

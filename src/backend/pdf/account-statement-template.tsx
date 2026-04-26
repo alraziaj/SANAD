@@ -40,6 +40,8 @@ type Props = {
   toIso: string;
   client: AccountStatementClient | null;
   statusFilter: "all" | "paid";
+  /** Selected currency for this statement (affects header + payment info). */
+  currency: string;
   rows: AccountStatementRow[];
   totalsByCurrency: AccountStatementCurrencyTotal[];
   ibanQrDataUri?: string | null;
@@ -109,19 +111,23 @@ export function AccountStatementPdfTemplate({
   toIso,
   client,
   statusFilter,
+  currency,
   rows,
   totalsByCurrency,
   ibanQrDataUri = null,
 }: Props) {
+  const cur = (currency ?? "").toUpperCase();
+  const isBahrain = cur === "BHD";
   const ksaLogoSrc = publicImageDataUri("Logo_formal_KSA.png") ?? "";
+  const bhLogoSrc = publicImageDataUri("logo_formal_Bahrain.png") ?? "";
 
-  const companyNameAr = "مؤسسة التميز لاين";
-  const companyNameEn = "Al Tamayoz Line Est.";
+  const companyNameAr = isBahrain ? "التميز للتجارة العامة والخدمات اللوجستية" : "مؤسسة التميز لاين";
+  const companyNameEn = isBahrain ? "Excellence for General Trading and Logistics" : "Al Tamayoz Line Est.";
   const companyEmail = "info@tamayozline.com";
-  const companyPhone = "+966 538658447";
-  const companyAddress = "المملكة العربية السعودية، الخبر · الدمام";
-  const companyCr = "رقم السجل التجاري: 2050180876";
-  const companyVat = "الرقم الضريبي: 312001104400003";
+  const companyPhone = isBahrain ? "+973 33800854 | +973 33300736" : "+966 538658447";
+  const companyAddress = isBahrain ? "مملكة البحرين" : "المملكة العربية السعودية، الخبر · الدمام";
+  const companyCr = isBahrain ? "رقم السجل التجاري: 82568-1" : "رقم السجل التجاري: 2050180876";
+  const companyVat = isBahrain ? "الرقم الضريبي: 220015783200002" : "الرقم الضريبي: 312001104400003";
 
   return (
     <Document>
@@ -141,7 +147,9 @@ export function AccountStatementPdfTemplate({
               <Text style={sharedStyles.companyDetail}>{companyVat}</Text>
             </View>
             <View style={sharedStyles.headerKsaCenter}>
-              {ksaLogoSrc ? <Image src={ksaLogoSrc} style={sharedStyles.logoKsaCenter} /> : null}
+              {(isBahrain ? bhLogoSrc : ksaLogoSrc) ? (
+                <Image src={(isBahrain ? bhLogoSrc : ksaLogoSrc) || ""} style={sharedStyles.logoKsaCenter} />
+              ) : null}
               <Text style={sharedStyles.taxInvoiceTitleKsaAr}>كشف حساب</Text>
               <Text style={sharedStyles.taxInvoiceTitleKsaEn}>Account Statement</Text>
               <View style={sharedStyles.titleAccentRuleKsa} />
@@ -274,28 +282,62 @@ export function AccountStatementPdfTemplate({
             {/* Payment info block — copied from invoice SAR section */}
             <View style={[sharedStyles.notes, sharedStyles.paymentCardInline]} wrap={false}>
               <BiInlineNotesTitle en="Payment Information" ar="معلومات الدفع" />
-              <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
-                <Text style={sharedStyles.notesText}>البنك الأهلي السعودي</Text>
-                <Text style={sharedStyles.notesText}> | </Text>
-                <Text style={[sharedStyles.notesText, { fontSize: 8 }]}>SNB AlAhli Saudi National Bank</Text>
-              </View>
-              <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
-                <Text style={sharedStyles.notesText}>Account No.</Text>
-                <Text style={sharedStyles.notesText}> | </Text>
-                <Text style={sharedStyles.notesText}>رقم الحساب:</Text>
-                <Text style={sharedStyles.notesText}> 05200000544410</Text>
-              </View>
-              <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
-                <Text style={sharedStyles.notesText}>IBAN</Text>
-                <Text style={sharedStyles.notesText}> | </Text>
-                <Text style={sharedStyles.notesText}>رقم الآيبان:</Text>
-                <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> {formatIbanGroups("SA1910000005200000544410")}</Text>
-              </View>
-              <View style={{ flexDirection: "row", flexWrap: "nowrap" }}>
-                <Text style={sharedStyles.notesText}>مؤسسة التميز لاين</Text>
-                <Text style={sharedStyles.notesText}> | </Text>
-                <Text style={[sharedStyles.notesText, { fontSize: 8 }]}>Al Tamayoz Line Est.</Text>
-              </View>
+              {isBahrain ? (
+                <>
+                  <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
+                    <Text style={sharedStyles.notesText}>بنك البحرين الإسلامي</Text>
+                    <Text style={sharedStyles.notesText}> | </Text>
+                    <Text style={[sharedStyles.notesText, { fontSize: 8 }]}>Bahrain Islamic Bank</Text>
+                  </View>
+                  <View style={{ flexDirection: "column", marginBottom: 3 }}>
+                    <View style={{ flexDirection: "row", flexWrap: "nowrap" }}>
+                      <Text style={sharedStyles.notesText}>Account name</Text>
+                      <Text style={sharedStyles.notesText}> | </Text>
+                      <Text style={sharedStyles.notesText}>اسم الحساب:</Text>
+                    </View>
+                    <Text style={[sharedStyles.notesText, { fontSize: 8, marginTop: 1 }]}>
+                      {" "}
+                      {sanitizeForPdfText("EXCELLENCE FOR GENRAL TRADE AND LOGISTICS SERVICE")}
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
+                    <Text style={sharedStyles.notesText}>IBAN</Text>
+                    <Text style={sharedStyles.notesText}> | </Text>
+                    <Text style={sharedStyles.notesText}>رقم الآيبان:</Text>
+                    <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> {formatIbanGroups("BH70BIB00100001297615")}</Text>
+                  </View>
+                  <View style={{ flexDirection: "row", flexWrap: "nowrap" }}>
+                    <Text style={sharedStyles.notesText}>التميز</Text>
+                    <Text style={sharedStyles.notesText}> | </Text>
+                    <Text style={[sharedStyles.notesText, { fontSize: 8 }]}>Excellence</Text>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
+                    <Text style={sharedStyles.notesText}>البنك الأهلي السعودي</Text>
+                    <Text style={sharedStyles.notesText}> | </Text>
+                    <Text style={[sharedStyles.notesText, { fontSize: 8 }]}>SNB AlAhli Saudi National Bank</Text>
+                  </View>
+                  <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
+                    <Text style={sharedStyles.notesText}>Account No.</Text>
+                    <Text style={sharedStyles.notesText}> | </Text>
+                    <Text style={sharedStyles.notesText}>رقم الحساب:</Text>
+                    <Text style={sharedStyles.notesText}> 05200000544410</Text>
+                  </View>
+                  <View style={{ flexDirection: "row", flexWrap: "nowrap", marginBottom: 3 }}>
+                    <Text style={sharedStyles.notesText}>IBAN</Text>
+                    <Text style={sharedStyles.notesText}> | </Text>
+                    <Text style={sharedStyles.notesText}>رقم الآيبان:</Text>
+                    <Text style={[sharedStyles.notesText, { fontSize: 8 }]}> {formatIbanGroups("SA1910000005200000544410")}</Text>
+                  </View>
+                  <View style={{ flexDirection: "row", flexWrap: "nowrap" }}>
+                    <Text style={sharedStyles.notesText}>مؤسسة التميز لاين</Text>
+                    <Text style={sharedStyles.notesText}> | </Text>
+                    <Text style={[sharedStyles.notesText, { fontSize: 8 }]}>Al Tamayoz Line Est.</Text>
+                  </View>
+                </>
+              )}
               {ibanQrDataUri ? (
                 <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 6 }}>
                   <View style={{ alignItems: "center" }}>

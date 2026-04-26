@@ -77,6 +77,8 @@ export function AccountStatementDialog({
   const [from, setFrom] = useState(thirtyDaysAgoStr);
   const [to, setTo] = useState(todayStr);
   const [clientId, setClientId] = useState("");
+  const [currency, setCurrency] = useState<string>("");
+  const [currencyOptions, setCurrencyOptions] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<"all" | "paid">("all");
   const [step, setStep] = useState<Step>("filter");
 
@@ -111,6 +113,8 @@ export function AccountStatementDialog({
       setFrom(thirtyDaysAgoStr());
       setTo(todayStr());
       setClientId("");
+      setCurrency("");
+      setCurrencyOptions([]);
       setStatusFilter("all");
       setStep("filter");
       setSearchResult(null);
@@ -153,6 +157,8 @@ export function AccountStatementDialog({
     if (!open || step !== "filter") return;
     if (!clientId || !from || !to || new Date(from) > new Date(to)) {
       setInvoiceCount(null);
+      setCurrencyOptions([]);
+      setCurrency("");
       return;
     }
     setCountLoading(true);
@@ -162,7 +168,14 @@ export function AccountStatementDialog({
     fetch(`/api/reports/account-statement/search?${qs.toString()}`, { credentials: "include" })
       .then((r) => r.json())
       .then((data: SearchResult & { error?: string }) => {
-        if (!cancelled) setInvoiceCount(data.error ? null : (data.count ?? 0));
+        if (cancelled) return;
+        setInvoiceCount(data.error ? null : (data.count ?? 0));
+        const opts = Array.isArray(data.currencies) ? data.currencies.filter(Boolean) : [];
+        setCurrencyOptions(opts);
+        setCurrency((prev) => {
+          if (prev && opts.includes(prev)) return prev;
+          return opts[0] ?? "";
+        });
       })
       .catch(() => { if (!cancelled) setInvoiceCount(null); })
       .finally(() => { if (!cancelled) setCountLoading(false); });
@@ -174,12 +187,14 @@ export function AccountStatementDialog({
   async function handleDownloadPdf() {
     setClientTouched(true);
     if (!clientId) { return; }
+    if (!currency) { toast.error("اختر العملة."); return; }
     if (!from || !to) { toast.error("اختر الفترة (من / إلى)."); return; }
     if (new Date(from) > new Date(to)) { toast.error("تاريخ (إلى) يجب أن يكون بعد (من)."); return; }
     setBusy(true);
     try {
       const qs = new URLSearchParams({ from, to, status: statusFilter });
       if (clientId) qs.set("clientId", clientId);
+      qs.set("currency", currency);
       const res = await fetch(`/api/reports/account-statement/pdf?${qs.toString()}`, { credentials: "include" });
       if (!res.ok) {
         const rawText = await res.text().catch(() => "");
@@ -203,11 +218,12 @@ export function AccountStatementDialog({
   async function fetchAndGoTo(target: "email" | "whatsapp") {
     setClientTouched(true);
     if (!clientId) { return; }
+    if (!currency) { toast.error("اختر العملة."); return; }
     if (!from || !to) { toast.error("اختر الفترة (من / إلى)."); return; }
     if (new Date(from) > new Date(to)) { toast.error("تاريخ (إلى) يجب أن يكون بعد (من)."); return; }
     setBusy(true);
     try {
-      const qs = new URLSearchParams({ from, to, status: statusFilter, clientId });
+      const qs = new URLSearchParams({ from, to, status: statusFilter, clientId, currency });
       const res = await fetch(`/api/reports/account-statement/search?${qs.toString()}`, { credentials: "include" });
       const data = (await res.json()) as SearchResult & { error?: string };
       if (!res.ok || data.error) { toast.error(data.error ?? "تعذر البحث."); return; }
@@ -342,7 +358,11 @@ export function AccountStatementDialog({
                 </label>
                 <select
                   value={clientId}
-                  onChange={(e) => setClientId(e.target.value)}
+                  onChange={(e) => {
+                    setClientId(e.target.value);
+                    setCurrency("");
+                    setCurrencyOptions([]);
+                  }}
                   disabled={busy || loadingClients}
                   className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:opacity-60 ${
                     clientTouched && !clientId ? "border-red-300 focus:border-red-400" : "border-gray-300 focus:border-brand-light"
@@ -357,6 +377,33 @@ export function AccountStatementDialog({
                   <p className="mt-1 text-xs text-red-600">يجب اختيار العميل</p>
                 )}
               </div>
+
+              {/* Currency (derived from client invoices) */}
+              {clientId ? (
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-gray-800">العملة</label>
+                  <select
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value)}
+                    disabled={busy || countLoading || currencyOptions.length === 0}
+                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:opacity-60"
+                  >
+                    {currencyOptions.length === 0 ? (
+                      <option value="" disabled>
+                        {countLoading ? "جاري التحميل…" : "لا توجد عملات لهذا العميل ضمن الفترة"}
+                      </option>
+                    ) : null}
+                    {currencyOptions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-[11px] text-gray-500">
+                    يتم عرض بيانات الشركة في الهيدر حسب العملة (SAR للسعودية، BHD للبحرين).
+                  </p>
+                </div>
+              ) : null}
 
               {/* Date range */}
               <div className="grid grid-cols-2 gap-3">

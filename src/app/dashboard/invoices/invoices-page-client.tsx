@@ -360,6 +360,7 @@ export function InvoicesPageClient({
   const [quickAddName, setQuickAddName] = useState("");
   const [quickAddContact, setQuickAddContact] = useState("");
   const [quickAddSaving, setQuickAddSaving] = useState(false);
+  const [issueDate, setIssueDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [currency, setCurrency] = useState<string>(defaultCurrency || CURRENCIES[0].code);
   const [taxRate, setTaxRate] = useState(() => {
@@ -716,6 +717,7 @@ export function InvoicesPageClient({
     setClientSearch("");
     setIsInternational(false);
     setRouteEnabled(false);
+    setIssueDate(new Date().toISOString().slice(0, 10));
     setDueDate(new Date().toISOString().slice(0, 10));
     const cur = defaultCurrency || CURRENCIES[0].code;
     setCurrency(cur);
@@ -746,6 +748,7 @@ export function InvoicesPageClient({
 
   function populateAddFormFromInvoice(inv: InvoiceListRow) {
     setClientId(inv.clientId);
+    setIssueDate(new Date(inv.issueDate).toISOString().slice(0, 10));
     setDueDate(new Date(inv.dueDate).toISOString().slice(0, 10));
     setCurrency(inv.currency || defaultCurrency || CURRENCIES[0].code);
     setTaxRate(String(Number.isFinite(inv.taxRate) ? inv.taxRate : 0));
@@ -905,6 +908,7 @@ export function InvoicesPageClient({
         payload: {
           isInternational: boolean;
           clientId: string;
+          issueDate: string;
           dueDate: string;
           currency: string;
           taxRate: number;
@@ -1016,6 +1020,7 @@ export function InvoicesPageClient({
       payload: {
         isInternational,
         clientId,
+        issueDate,
         dueDate,
         currency,
         taxRate: tr,
@@ -2614,6 +2619,15 @@ export function InvoicesPageClient({
                               lang="en"
                             />
                           </div>
+                      <div>
+                        <label className="mb-1 block text-sm font-medium text-gray-700">تاريخ الفاتورة</label>
+                        <input
+                          type="date"
+                          value={issueDate}
+                          onChange={(e) => setIssueDate(e.target.value)}
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                        />
+                      </div>
                           <div className="sm:col-span-2">
                             <label className="mb-1 block text-sm font-medium text-gray-700">العميل</label>
                             <input
