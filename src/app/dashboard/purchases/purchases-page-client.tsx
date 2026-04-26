@@ -429,14 +429,25 @@ export function PurchasesPageClient({
         credentials: "include",
         body: fd,
       });
-      const j = (await res.json().catch(() => ({}))) as { error?: string; attachment?: (typeof attachmentRows)[number] };
+      const rawText = await res.text().catch(() => "");
+      const j = (() => {
+        try {
+          return JSON.parse(rawText) as {
+            error?: string;
+            attachment?: (typeof attachmentRows)[number];
+            storedIn?: "s3" | "local";
+          };
+        } catch {
+          return {} as { error?: string; attachment?: (typeof attachmentRows)[number]; storedIn?: "s3" | "local" };
+        }
+      })();
       if (!res.ok || j.error) {
-        toast.error(j.error ?? "تعذر رفع الملف.");
+        toast.error(j.error ?? (rawText ? rawText : `تعذر رفع الملف. (HTTP ${res.status})`));
         return;
       }
       if (j.attachment) setAttachmentRows((prev) => [j.attachment!, ...prev]);
       await refreshList();
-      toast.success("تم رفع المستند");
+      toast.success(j.storedIn === "s3" ? "تم رفع المستند إلى S3" : "تم رفع المستند (محليًا)");
     } finally {
       setAttachmentsBusy(false);
       if (attachmentFileInputRef.current) attachmentFileInputRef.current.value = "";
