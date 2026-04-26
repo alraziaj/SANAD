@@ -8,7 +8,7 @@ import {
   PURCHASE_ATTACHMENT_MAX_PER_PURCHASE,
   isAllowedPurchaseAttachmentMime,
 } from "@/backend/purchase-attachments/config";
-import { purchaseAttachmentsUseS3, savePurchaseAttachment } from "@/backend/purchase-attachments/storage";
+import { savePurchaseAttachment } from "@/backend/purchase-attachments/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -84,11 +84,7 @@ export async function POST(request: NextRequest, context: Params) {
         },
         select: { id: true, originalName: true, mimeType: true, sizeBytes: true, createdAt: true },
       });
-      return NextResponse.json({
-        success: true,
-        attachment: created,
-        storedIn: purchaseAttachmentsUseS3() ? "s3" : "local",
-      });
+      return NextResponse.json({ success: true, attachment: created });
     } catch (e) {
       throw e;
     }

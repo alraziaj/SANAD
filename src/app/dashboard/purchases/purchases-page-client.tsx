@@ -116,7 +116,6 @@ export function PurchasesPageClient({
   const [attachmentsBusy, setAttachmentsBusy] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const attachmentFileInputRef = useRef<HTMLInputElement>(null);
-  const [pickedAttachmentNames, setPickedAttachmentNames] = useState<string[]>([]);
 
   const [exportOpen, setExportOpen] = useState(false);
   const [exportSupplier, setExportSupplier] = useState<string>("ALL");
@@ -415,63 +414,64 @@ export function PurchasesPageClient({
   function closeAttachmentsModal() {
     setAttachmentsPurchase(null);
     setAttachmentRows([]);
-    setPickedAttachmentNames([]);
-  }
-
-  async function uploadAttachment(file: File) {
-    if (!attachmentsPurchase) return;
-    setAttachmentsBusy(true);
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch(`/api/purchases/${attachmentsPurchase.id}/attachments`, {
-        method: "POST",
-        credentials: "include",
-        body: fd,
-      });
-      const rawText = await res.text().catch(() => "");
-      const j = (() => {
-        try {
-          return JSON.parse(rawText) as {
-            error?: string;
-            attachment?: (typeof attachmentRows)[number];
-            storedIn?: "s3" | "local";
-          };
-        } catch {
-          return {} as { error?: string; attachment?: (typeof attachmentRows)[number]; storedIn?: "s3" | "local" };
-        }
-      })();
-      if (!res.ok || j.error) {
-        toast.error(j.error ?? (rawText ? rawText : `تعذر رفع الملف. (HTTP ${res.status})`));
-        return;
-      }
-      if (j.attachment) setAttachmentRows((prev) => [j.attachment!, ...prev]);
-      await refreshList();
-      toast.success(j.storedIn === "s3" ? "تم رفع المستند إلى S3" : "تم رفع المستند (محليًا)");
-    } finally {
-      setAttachmentsBusy(false);
-      if (attachmentFileInputRef.current) attachmentFileInputRef.current.value = "";
-    }
   }
 
   async function uploadAttachmentFiles(files: FileList | null) {
     if (!attachmentsPurchase || !files?.length) return;
-    // Reset the input early so selecting same files again triggers change.
-    if (attachmentFileInputRef.current) attachmentFileInputRef.current.value = "";
-
-    const remaining = Math.max(0, PURCHASE_ATTACHMENT_MAX_PER_PURCHASE - attachmentRows.length);
-    const picked = Array.from(files).slice(0, remaining);
-    if (picked.length === 0) return;
-
+    const p = attachmentsPurchase;
     let anyOk = false;
-    for (const f of picked) {
-      // stop if modal was closed mid-loop
-      if (!attachmentsPurchase) break;
-      // eslint-disable-next-line no-await-in-loop
-      await uploadAttachment(f);
-      anyOk = true;
+    for (const file of Array.from(files)) {
+      if (file.size > PURCHASE_ATTACHMENT_MAX_BYTES) {
+        toast.error(
+          `«${file.name}» أكبر من ${Math.round(PURCHASE_ATTACHMENT_MAX_BYTES / (1024 * 1024))} ميجابايت لكل ملف.`,
+        );
+        continue;
+      }
+      setAttachmentsBusy(true);
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        // eslint-disable-next-line no-await-in-loop
+        const res = await fetch(`/api/purchases/${p.id}/attachments`, {
+          method: "POST",
+          body: fd,
+          credentials: "include",
+        });
+        const j = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          attachment?: {
+            id: string;
+            originalName: string;
+            mimeType: string;
+            sizeBytes: number;
+            createdAt: string;
+          };
+        };
+        if (!res.ok) {
+          toast.error(typeof j.error === "string" ? j.error : "تعذر رفع الملف.");
+          continue;
+        }
+        if (j.attachment) {
+          anyOk = true;
+          setAttachmentRows((prev) => [j.attachment!, ...prev]);
+          setRows((prev) =>
+            prev.map((x) =>
+              x.id === p.id
+                ? {
+                    ...x,
+                    attachments: [...(x.attachments ?? []), { id: j.attachment!.id }],
+                  }
+                : x,
+            ),
+          );
+        }
+      } finally {
+        setAttachmentsBusy(false);
+      }
     }
+    if (attachmentFileInputRef.current) attachmentFileInputRef.current.value = "";
     if (anyOk) toast.success("تم رفع المستندات المحددة.");
+    await refreshList();
   }
 
   async function removeAttachment(attId: string) {
@@ -1227,55 +1227,33 @@ export function PurchasesPageClient({
                   type="file"
                   multiple
                   accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
-                  onChange={(e) => {
-                    const list = e.target.files ? Array.from(e.target.files).map((f) => f.name) : [];
-                    setPickedAttachmentNames(list);
-                    void uploadAttachmentFiles(e.target.files);
-                  }}
-                  className="hidden"
+                  className="sr-only"
+                  tabIndex={-1}
+                  onChange={(e) => void uploadAttachmentFiles(e.target.files)}
                   disabled={
                     attachmentsBusy ||
                     attachmentsLoading ||
                     attachmentRows.length >= PURCHASE_ATTACHMENT_MAX_PER_PURCHASE
                   }
                 />
-                <div className="mt-4 flex flex-col gap-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => attachmentFileInputRef.current?.click()}
-                      disabled={
-                        attachmentsBusy ||
-                        attachmentsLoading ||
-                        attachmentRows.length >= PURCHASE_ATTACHMENT_MAX_PER_PURCHASE
-                      }
-                      className="inline-flex items-center justify-center rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      اختيار ملفات
-                    </button>
-                    <p className="text-xs text-gray-500">
-                      {pickedAttachmentNames.length === 0
-                        ? "لم يتم اختيار ملفات بعد."
-                        : `تم اختيار ${pickedAttachmentNames.length} ملف`}
-                    </p>
-                  </div>
-                  {pickedAttachmentNames.length > 0 ? (
-                    <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">
-                      <p className="font-semibold text-gray-800">الملفات المختارة:</p>
-                      <ul className="mt-1 list-disc ps-5">
-                        {pickedAttachmentNames.slice(0, 6).map((n) => (
-                          <li key={n} className="truncate" title={n}>
-                            {n}
-                          </li>
-                        ))}
-                        {pickedAttachmentNames.length > 6 ? (
-                          <li className="text-gray-500">و {pickedAttachmentNames.length - 6} ملفات أخرى…</li>
-                        ) : null}
-                      </ul>
-                    </div>
-                  ) : null}
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => attachmentFileInputRef.current?.click()}
+                    disabled={
+                      attachmentsBusy ||
+                      attachmentsLoading ||
+                      attachmentRows.length >= PURCHASE_ATTACHMENT_MAX_PER_PURCHASE
+                    }
+                    className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-50"
+                  >
+                    {attachmentsBusy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                    ) : (
+                      <Paperclip className="h-4 w-4" aria-hidden />
+                    )}
+                    إضافة ملفات
+                  </button>
                   <span className="self-center text-xs text-gray-500">
                     {attachmentRows.length} / {PURCHASE_ATTACHMENT_MAX_PER_PURCHASE}
                   </span>
