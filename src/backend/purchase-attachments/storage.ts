@@ -23,7 +23,7 @@ function purchaseAttachmentsPrefix(): string {
   const raw =
     process.env.AWS_S3_PURCHASE_ATTACHMENTS_PREFIX?.trim() ||
     process.env.AWS_S3_INVOICE_ATTACHMENTS_PREFIX?.trim() ||
-    "purchase-attachments";
+    "invoice-attachments";
   return raw.replace(/^\/+|\/+$/g, "");
 }
 
