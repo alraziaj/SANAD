@@ -1137,24 +1137,29 @@ export function PurchasesPageClient({
                   وإجمالي <strong>{PURCHASE_ATTACHMENT_MAX_PER_PURCHASE}</strong> ملفات كحد أقصى.
                 </p>
                 <input
+                  id="purchase-attachments-input"
                   ref={attachmentFileInputRef}
                   type="file"
                   multiple
                   accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
-                  className="sr-only"
-                  tabIndex={-1}
+                  className="hidden"
                   onChange={(e) => void uploadAttachmentFiles(e.target.files)}
                 />
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => attachmentFileInputRef.current?.click()}
-                    disabled={
+                  <label
+                    htmlFor="purchase-attachments-input"
+                    aria-disabled={
                       attachmentsBusy ||
                       attachmentsLoading ||
                       attachmentRows.length >= PURCHASE_ATTACHMENT_MAX_PER_PURCHASE
                     }
-                    className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-50"
+                    className={`inline-flex cursor-pointer items-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent ${
+                      attachmentsBusy ||
+                      attachmentsLoading ||
+                      attachmentRows.length >= PURCHASE_ATTACHMENT_MAX_PER_PURCHASE
+                        ? "pointer-events-none opacity-50"
+                        : ""
+                    }`}
                   >
                     {attachmentsBusy ? (
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -1162,7 +1167,7 @@ export function PurchasesPageClient({
                       <Paperclip className="h-4 w-4" aria-hidden />
                     )}
                     إضافة ملفات
-                  </button>
+                  </label>
                   <span className="self-center text-xs text-gray-500">
                     {attachmentRows.length} / {PURCHASE_ATTACHMENT_MAX_PER_PURCHASE}
                   </span>
