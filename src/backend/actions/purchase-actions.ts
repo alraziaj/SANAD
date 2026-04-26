@@ -4,8 +4,6 @@ import { prisma } from "@/backend/prisma";
 import { getOwnerUserId } from "@/backend/auth-utils";
 import { purchaseSchema } from "@/frontend/validations/purchase";
 import { generateNumber } from "./numbering";
-import { unlink } from "fs/promises";
-import { fsPathForStorageKey } from "@/backend/purchase-attachments/paths";
 
 function computeInclusiveTax(totalAmount: number, taxRate: number): { subtotal: number; taxAmount: number; total: number } {
   const total = Math.max(0, Number(totalAmount) || 0);
@@ -126,13 +124,13 @@ export async function getPurchases(params?: { page?: number; limit?: number }) {
 
   const [rows, total] = await Promise.all([
     prisma.purchase.findMany({
-      where: { userId: ownerId },
+      where: { userId: ownerId, deletedAt: null },
       include: { client: true, items: { orderBy: { sortOrder: "asc" } }, attachments: true },
       orderBy: { createdAt: "desc" },
       skip,
       take: limit,
     }),
-    prisma.purchase.count({ where: { userId: ownerId } }),
+    prisma.purchase.count({ where: { userId: ownerId, deletedAt: null } }),
   ]);
 
   return { success: true as const, data: { data: rows, total, pages: Math.ceil(total / limit), page } };
@@ -141,7 +139,7 @@ export async function getPurchases(params?: { page?: number; limit?: number }) {
 export async function getPurchase(id: string) {
   const ownerId = await getOwnerUserId();
   const row = await prisma.purchase.findFirst({
-    where: { id, userId: ownerId },
+    where: { id, userId: ownerId, deletedAt: null },
     include: { items: { orderBy: { sortOrder: "asc" } }, attachments: true },
   });
   if (!row) return { success: false as const, error: "Purchase not found" };
@@ -236,28 +234,33 @@ export async function updatePurchase(id: string, data: unknown) {
 export async function deletePurchase(id: string) {
   const ownerId = await getOwnerUserId();
   const existing = await prisma.purchase.findFirst({
-    where: { id, userId: ownerId },
+    where: { id, userId: ownerId, deletedAt: null },
     include: { attachments: true },
   });
   if (!existing) return { success: false as const, error: "فاتورة الشراء غير موجودة." };
 
-  // Delete DB rows first; then best-effort delete files.
-  await prisma.$transaction(async (tx) => {
-    await tx.purchaseAttachment.deleteMany({ where: { purchaseId: id, userId: ownerId } });
-    await tx.purchaseItem.deleteMany({ where: { purchaseId: id } });
-    await tx.purchase.delete({ where: { id } });
+  await prisma.purchase.update({ where: { id }, data: { deletedAt: new Date() } });
+  return { success: true as const, data: { deleted: true } };
+}
+
+export async function getDeletedPurchases(params?: { limit?: number }) {
+  const ownerId = await getOwnerUserId();
+  const limit = params?.limit ?? 200;
+  const rows = await prisma.purchase.findMany({
+    where: { userId: ownerId, deletedAt: { not: null } },
+    include: { client: true, items: { orderBy: { sortOrder: "asc" } }, attachments: true },
+    orderBy: { deletedAt: "desc" },
+    take: limit,
   });
+  return { success: true as const, data: rows };
+}
 
-  for (const att of existing.attachments ?? []) {
-    const storageKey = (att as unknown as { storageKey?: string | null }).storageKey;
-    if (!storageKey) continue;
-    try {
-      await unlink(fsPathForStorageKey(storageKey));
-    } catch {
-      /* ignore */
-    }
-  }
-
+export async function restorePurchaseFromTrash(id: string) {
+  const ownerId = await getOwnerUserId();
+  const row = await prisma.purchase.findFirst({ where: { id, userId: ownerId } });
+  if (!row) return { success: false as const, error: "المدفوعات غير موجودة." };
+  if (!row.deletedAt) return { success: true as const };
+  await prisma.purchase.update({ where: { id }, data: { deletedAt: null } });
   return { success: true as const };
 }
 

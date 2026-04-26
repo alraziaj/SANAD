@@ -223,6 +223,8 @@ model Purchase {
   notes          String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+  /** Soft-delete: visible in «المحذوفات» tab when set. */
+  deletedAt      DateTime?
 
   user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   client      Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
@@ -233,6 +235,7 @@ model Purchase {
   @@index([issueDate])
   @@index([createdAt])
   @@index([clientId])
+  @@index([deletedAt])
 }
 
 model Invoice {
@@ -283,6 +286,8 @@ model Invoice {
   receiverPhone     String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
+  /** Soft-delete: visible in «المحذوفات» tab when set. */
+  deletedAt     DateTime?
 
   client             Client        @relation(fields: [clientId], references: [id])
   user               User          @relation(fields: [userId], references: [id])
@@ -302,6 +307,7 @@ model Invoice {
   @@index([createdAt])
   @@index([tripId])
   @@index([storeId])
+  @@index([deletedAt])
 }
 
 model PurchaseItem {
@@ -485,6 +491,8 @@ model Quote {
   convertedToInvoiceId String?     @unique
   createdAt            DateTime    @default(now())
   updatedAt            DateTime    @updatedAt
+  /** Soft-delete: visible in «المحذوفات» tab when set. */
+  deletedAt            DateTime?
 
   client             Client     @relation(fields: [clientId], references: [id])
   user               User       @relation(fields: [userId], references: [id])
@@ -495,6 +503,7 @@ model Quote {
   @@index([userId])
   @@index([status])
   @@index([createdAt])
+  @@index([deletedAt])
 }
 
 model QuoteItem {

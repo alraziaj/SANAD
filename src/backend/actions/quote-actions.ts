@@ -59,7 +59,7 @@ export async function getQuotes(params?: {
   const limit = params?.limit || 10;
   const skip = (page - 1) * limit;
 
-  const where: Record<string, unknown> = { userId: ownerId };
+  const where: Record<string, unknown> = { userId: ownerId, deletedAt: null };
   if (params?.status) where.status = params.status;
   if (params?.clientId) where.clientId = params.clientId;
 
@@ -84,7 +84,7 @@ export async function getQuote(id: string) {
   const ownerId = await getOwnerUserId();
 
   const quote = await prisma.quote.findFirst({
-    where: { id, userId: ownerId },
+    where: { id, userId: ownerId, deletedAt: null },
     include: {
       client: true,
       items: { orderBy: { sortOrder: "asc" } },
@@ -265,7 +265,7 @@ export async function deleteQuote(id: string) {
   const ownerId = await getOwnerUserId();
 
   const quote = await prisma.quote.findFirst({
-    where: { id, userId: ownerId },
+    where: { id, userId: ownerId, deletedAt: null },
   });
   if (!quote) {
     return { success: false as const, error: "Quote not found" };
@@ -279,12 +279,33 @@ export async function deleteQuote(id: string) {
   }
 
   try {
-    await prisma.quote.delete({ where: { id } });
+    await prisma.quote.update({ where: { id }, data: { deletedAt: new Date() } });
     return { success: true as const, data: { deleted: true } };
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Failed to delete quote";
     return { success: false as const, error: msg };
   }
+}
+
+export async function getDeletedQuotes(params?: { limit?: number }) {
+  const ownerId = await getOwnerUserId();
+  const limit = params?.limit ?? 200;
+  const rows = await prisma.quote.findMany({
+    where: { userId: ownerId, deletedAt: { not: null } },
+    include: { client: true },
+    orderBy: { deletedAt: "desc" },
+    take: limit,
+  });
+  return { success: true as const, data: rows };
+}
+
+export async function restoreQuoteFromTrash(id: string) {
+  const ownerId = await getOwnerUserId();
+  const row = await prisma.quote.findFirst({ where: { id, userId: ownerId } });
+  if (!row) return { success: false as const, error: "عرض السعر غير موجود." };
+  if (!row.deletedAt) return { success: true as const };
+  await prisma.quote.update({ where: { id }, data: { deletedAt: null } });
+  return { success: true as const };
 }
 
 export async function sendQuote(id: string) {
@@ -336,7 +357,9 @@ export async function convertToInvoice(quoteId: string) {
     return { success: false as const, error: "Quote has already been converted" };
   }
 
-  const invoiceNumber = await generateNumber("invoice", { currency: quote.currency });
+  // Converted quotes should create a draft invoice first (DINV),
+  // so it stays editable until fully paid, then can be confirmed to get a final INV number.
+  const invoiceNumber = await generateNumber("draftInvoice", { currency: quote.currency });
   const dueDate = new Date();
   dueDate.setDate(dueDate.getDate() + 30);
 
@@ -358,8 +381,9 @@ export async function convertToInvoice(quoteId: string) {
         invoiceNumber,
         client: { connect: { id: quote.clientId } },
         user: { connect: { id: ownerId } },
-        status: InvoiceStatus.SENT,
+        status: InvoiceStatus.DRAFT,
         isInternational: quote.isInternational ?? false,
+        // Keep as draft; issueDate will be set when confirming (sendInvoice).
         issueDate: new Date(),
         dueDate,
         subtotal: quote.subtotal,

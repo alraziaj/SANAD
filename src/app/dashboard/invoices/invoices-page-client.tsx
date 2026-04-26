@@ -292,6 +292,9 @@ export function InvoicesPageClient({
   const [filterCurrency, setFilterCurrency] = useState("");
   const [filterClientId, setFilterClientId] = useState("");
   const [filterDocType, setFilterDocType] = useState<"" | "STANDARD" | "STORAGE" | "SHIPPING">("");
+  const [filterStatusGroup, setFilterStatusGroup] = useState<"" | "PAID" | "OVERDUE" | "CANCELLED" | "COLLECTING">(
+    "",
+  );
   const [filterSearch, setFilterSearch] = useState("");
   const [filtersVisible, setFiltersVisible] = useState(true);
   const toggleFilters = useCallback(() => {
@@ -300,6 +303,7 @@ export function InvoicesPageClient({
         setFilterCurrency("");
         setFilterClientId("");
         setFilterDocType("");
+        setFilterStatusGroup("");
         setFilterSearch("");
         setListScope("all");
       }
@@ -611,6 +615,19 @@ export function InvoicesPageClient({
         return dt === filterDocType;
       });
     }
+    if (filterStatusGroup) {
+      result = result.filter((inv) => {
+        if (filterStatusGroup === "PAID") return inv.status === InvoiceStatus.PAID;
+        if (filterStatusGroup === "OVERDUE") return inv.status === InvoiceStatus.OVERDUE;
+        if (filterStatusGroup === "CANCELLED") return inv.status === InvoiceStatus.CANCELLED;
+        // COLLECTING: anything in-progress but not paid/archived
+        return (
+          inv.status === InvoiceStatus.SENT ||
+          inv.status === InvoiceStatus.VIEWED ||
+          inv.status === InvoiceStatus.PARTIALLY_PAID
+        );
+      });
+    }
     if (filterSearch.trim()) {
       const q = normalizeArabic(filterSearch.trim());
       result = result.filter(
@@ -621,7 +638,7 @@ export function InvoicesPageClient({
       );
     }
     return result;
-  }, [filterCurrency, filterClientId, filterDocType, filterSearch, employeeInvoices]);
+  }, [filterCurrency, filterClientId, filterDocType, filterStatusGroup, filterSearch, employeeInvoices]);
 
   const bulkFilteredInvoices = useMemo(() => {
     if (!bulkClientId) return [];
@@ -1648,6 +1665,25 @@ export function InvoicesPageClient({
             <option value="STANDARD">عادية</option>
             <option value="SHIPPING">شحن</option>
             <option value="STORAGE">تخزين</option>
+          </select>
+
+          {/* الحالة */}
+          <select
+            value={filterStatusGroup}
+            onChange={(e) =>
+              setFilterStatusGroup(
+                e.target.value === "PAID" || e.target.value === "OVERDUE" || e.target.value === "CANCELLED" || e.target.value === "COLLECTING"
+                  ? (e.target.value as typeof filterStatusGroup)
+                  : "",
+              )
+            }
+            className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto"
+          >
+            <option value="">الحالة: الكل</option>
+            <option value="PAID">مدفوع</option>
+            <option value="OVERDUE">متأخر</option>
+            <option value="CANCELLED">مؤرشف</option>
+            <option value="COLLECTING">قيد التحصيل</option>
           </select>
 
           {/* البحث */}

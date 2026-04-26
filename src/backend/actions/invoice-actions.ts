@@ -55,7 +55,7 @@ export async function getInvoices(params?: {
   const limit = params?.limit || 10;
   const skip = (page - 1) * limit;
 
-  const where: Record<string, unknown> = { userId: ownerId };
+  const where: Record<string, unknown> = { userId: ownerId, deletedAt: null };
   if (params?.status) where.status = params.status;
   if (params?.clientId) where.clientId = params.clientId;
   if (params?.from || params?.to) {
@@ -96,6 +96,27 @@ export async function getInvoices(params?: {
       page,
     },
   };
+}
+
+export async function getDeletedInvoices(params?: { limit?: number }) {
+  const ownerId = await getOwnerUserId();
+  const limit = params?.limit ?? 200;
+  const rows = await prisma.invoice.findMany({
+    where: { userId: ownerId, deletedAt: { not: null } },
+    include: { client: true, _count: { select: { attachments: true } } },
+    orderBy: { deletedAt: "desc" },
+    take: limit,
+  });
+  return { success: true as const, data: rows };
+}
+
+export async function restoreInvoiceFromTrash(id: string) {
+  const ownerId = await getOwnerUserId();
+  const row = await prisma.invoice.findFirst({ where: { id, userId: ownerId } });
+  if (!row) return { success: false as const, error: "الفاتورة غير موجودة." };
+  if (!row.deletedAt) return { success: true as const };
+  await prisma.invoice.update({ where: { id }, data: { deletedAt: null } });
+  return { success: true as const };
 }
 
 /** فواتير مع رحلة مرتبطة (صفحة الشحنات / اللوجستيات). */
@@ -271,7 +292,7 @@ export async function getInvoice(id: string) {
   const ownerId = await getOwnerUserId();
 
   const invoice = await prisma.invoice.findFirst({
-    where: { id, userId: ownerId },
+    where: { id, userId: ownerId, deletedAt: null },
     include: {
       client: true,
       items: { orderBy: { sortOrder: "asc" } },
@@ -436,7 +457,7 @@ export async function updateInvoice(id: string, data: unknown) {
   const ownerId = await getOwnerUserId();
 
   const existingInv = await prisma.invoice.findFirst({
-    where: { id, userId: ownerId },
+    where: { id, userId: ownerId, deletedAt: null },
   });
   if (!existingInv) {
     return { success: false as const, error: "Invoice not found" };
@@ -445,6 +466,13 @@ export async function updateInvoice(id: string, data: unknown) {
     return {
       success: false as const,
       error: "يمكن تعديل بنود الفاتورة والحقول الأساسية في حالة المسودة فقط.",
+    };
+  }
+  // Draft invoices remain editable while collecting payments, but lock edits once fully paid.
+  if (existingInv.amountPaid >= existingInv.total - 1e-4) {
+    return {
+      success: false as const,
+      error: "لا يمكن تعديل الفاتورة بعد سدادها بالكامل. قم بتأكيدها لإصدار الرقم النهائي.",
     };
   }
 
@@ -598,7 +626,7 @@ export async function deleteInvoice(id: string) {
   const ownerId = await getOwnerUserId();
 
   const invoice = await prisma.invoice.findFirst({
-    where: { id, userId: ownerId },
+    where: { id, userId: ownerId, deletedAt: null },
   });
   if (!invoice) {
     return { success: false as const, error: "Invoice not found" };
@@ -609,7 +637,7 @@ export async function deleteInvoice(id: string) {
   }
 
   try {
-    await prisma.invoice.delete({ where: { id } });
+    await prisma.invoice.update({ where: { id }, data: { deletedAt: new Date() } });
     return { success: true as const, data: { deleted: true } };
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Failed to delete invoice";
