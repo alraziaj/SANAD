@@ -6,10 +6,11 @@ import { Toaster } from "sonner";
 export function DashboardToaster() {
   return (
     <Toaster
-      position="top-right"
+      position="top-center"
       richColors
       closeButton
       dir="rtl"
+      style={{ zIndex: 2147483647 }}
       toastOptions={{
         classNames: {
           toast: "font-sans text-sm",
