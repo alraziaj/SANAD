@@ -1,7 +1,9 @@
 import { prisma } from "@/backend/prisma";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { OrderImageGallery } from "./order-image-gallery";
+import { getDashboardAccess } from "@/backend/auth-utils";
+import { UserRole } from "@/generated/prisma/client";
 
 /** Display-only helper for the cargo description: brand the `|` separator and insert
  *  a line break wherever Arabic and Latin scripts collide with no whitespace between them
@@ -37,6 +39,14 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function PublicOrderViewPage({ params }: Params) {
   const { orderId } = await params;
+
+  const access = await getDashboardAccess();
+  if (!access) {
+    redirect(`/login?redirect=${encodeURIComponent(`/o/${orderId}`)}`);
+  }
+  if (access.role !== UserRole.ADMIN) {
+    redirect("/dashboard");
+  }
 
   const order = await prisma.websiteOrderRequest.findUnique({
     where: { id: orderId },

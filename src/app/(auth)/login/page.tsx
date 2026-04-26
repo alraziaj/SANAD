@@ -4,8 +4,16 @@ import { signIn, useSession } from "@/frontend/auth-client";
 import { useLocale } from "@/i18n/locale-context";
 import { LoadingOverlay } from "@/components/ui/loading-overlay";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+
+/** Only allow same-site relative paths (must start with `/` and not `//` or `/\`). */
+function safeRedirect(raw: string | null): string {
+  if (!raw) return "/dashboard";
+  if (!raw.startsWith("/")) return "/dashboard";
+  if (raw.startsWith("//") || raw.startsWith("/\\")) return "/dashboard";
+  return raw;
+}
 
 function messageFromAuthError(error: unknown): string | null {
   if (!error || typeof error !== "object") return null;
@@ -23,6 +31,11 @@ export default function LoginPage() {
   const { messages: m } = useLocale();
   const a = m.auth.login;
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectTo = useMemo(
+    () => safeRedirect(searchParams.get("redirect")),
+    [searchParams],
+  );
   const { data: session, isPending: sessionLoading } = useSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -31,9 +44,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!sessionLoading && session) {
-      router.replace("/dashboard");
+      router.replace(redirectTo);
     }
-  }, [session, sessionLoading, router]);
+  }, [session, sessionLoading, router, redirectTo]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -46,7 +59,7 @@ export default function LoginPage() {
         setLoading(false);
         return;
       }
-      router.push("/dashboard");
+      router.push(redirectTo);
       router.refresh();
     } catch {
       setError(a.unexpected);
