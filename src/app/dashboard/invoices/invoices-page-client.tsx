@@ -321,7 +321,32 @@ export function InvoicesPageClient({
   }
 
   useEffect(() => {
-    saveHsMemo(loadHsMemo());
+    // Load local memo first, then hydrate from historical DB items (once per browser).
+    const local = loadHsMemo();
+    saveHsMemo(local);
+
+    fetch("/api/invoices/hs-catalog", { credentials: "include" })
+      .then((r) => r.json())
+      .then((j: unknown) => {
+        const parsed = j as { success?: boolean; data?: Array<{ description?: string; hsCode?: string }> };
+        if (!parsed?.success || !Array.isArray(parsed.data)) return;
+
+        const merged: HsMemoState = { byDesc: { ...(local.byDesc ?? {}) } };
+        for (const it of parsed.data) {
+          const desc = String(it.description ?? "").trim();
+          const hs = normHs(String(it.hsCode ?? ""));
+          if (!desc || !hs) continue;
+          const key = normDescKey(desc);
+          const entry = merged.byDesc[key] ?? { desc, hsCodes: [], lastHs: undefined };
+          const hsCodes = Array.isArray(entry.hsCodes) ? [...entry.hsCodes] : [];
+          if (!hsCodes.includes(hs)) hsCodes.push(hs);
+          // Keep lastHs as-is if it exists; otherwise use this.
+          merged.byDesc[key] = { desc: entry.desc || desc, hsCodes: hsCodes.slice(0, 30), lastHs: entry.lastHs ?? hs };
+        }
+
+        saveHsMemo(merged);
+      })
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
