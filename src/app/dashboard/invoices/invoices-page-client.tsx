@@ -18,6 +18,7 @@ import { InvoiceStatus } from "@/generated/prisma/enums";
 import { ConfirmLockActionDialog } from "@/components/dashboard/confirm-lock-action-dialog";
 import { InvoiceEmailPreviewDialog } from "@/components/dashboard/invoice-email-preview-dialog";
 import { InvoiceWhatsAppPreviewDialog } from "@/components/dashboard/invoice-whatsapp-preview-dialog";
+import { ReceiptWhatsAppPreviewDialog } from "@/components/dashboard/receipt-whatsapp-preview-dialog";
 import { InvoiceBulkDialog } from "@/components/dashboard/invoice-bulk-dialog";
 import { AccountStatementDialog } from "@/components/dashboard/account-statement-dialog";
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
@@ -286,6 +287,81 @@ export function InvoicesPageClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
+
+  type HsMemoState = {
+    byDesc: Record<string, { desc: string; hsCodes: string[]; lastHs?: string }>;
+  };
+  const HS_MEMO_KEY = "hs-memo:v1";
+  const [hsMemo, setHsMemo] = useState<HsMemoState>({ byDesc: {} });
+
+  function normDescKey(raw: string): string {
+    return raw.trim().toLowerCase();
+  }
+  function normHs(raw: string): string {
+    return raw.trim();
+  }
+  function loadHsMemo(): HsMemoState {
+    try {
+      const raw = typeof window !== "undefined" ? window.localStorage.getItem(HS_MEMO_KEY) : null;
+      if (!raw) return { byDesc: {} };
+      const parsed = JSON.parse(raw) as HsMemoState;
+      if (!parsed || typeof parsed !== "object" || !parsed.byDesc || typeof parsed.byDesc !== "object") return { byDesc: {} };
+      return parsed;
+    } catch {
+      return { byDesc: {} };
+    }
+  }
+  function saveHsMemo(next: HsMemoState) {
+    setHsMemo(next);
+    try {
+      if (typeof window !== "undefined") window.localStorage.setItem(HS_MEMO_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  }
+
+  useEffect(() => {
+    saveHsMemo(loadHsMemo());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function rememberHsPairs(items: Array<{ description: string; hsCode?: string | null }>) {
+    const cur = hsMemo.byDesc;
+    const updated: HsMemoState = { byDesc: { ...cur } };
+    let changed = false;
+    for (const it of items) {
+      const desc = String(it.description ?? "").trim();
+      const hs = normHs(String(it.hsCode ?? ""));
+      if (!desc || !hs) continue;
+      const key = normDescKey(desc);
+      const entry = updated.byDesc[key] ?? { desc, hsCodes: [], lastHs: undefined };
+      const hsCodes = Array.isArray(entry.hsCodes) ? [...entry.hsCodes] : [];
+      if (!hsCodes.includes(hs)) hsCodes.unshift(hs);
+      // keep small, most-recent-first
+      const nextEntry = { desc: entry.desc || desc, hsCodes: hsCodes.slice(0, 30), lastHs: hs };
+      updated.byDesc[key] = nextEntry;
+      changed = true;
+    }
+    if (changed) saveHsMemo(updated);
+  }
+
+  const hsDescriptionOptions = useMemo(() => {
+    return Object.values(hsMemo.byDesc)
+      .map((e) => e.desc)
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b, "ar"));
+  }, [hsMemo.byDesc]);
+
+  const hsAllCodeOptions = useMemo(() => {
+    const s = new Set<string>();
+    for (const e of Object.values(hsMemo.byDesc)) {
+      for (const c of e.hsCodes ?? []) {
+        const x = String(c ?? "").trim();
+        if (x) s.add(x);
+      }
+    }
+    return Array.from(s).sort((a, b) => a.localeCompare(b, "en"));
+  }, [hsMemo.byDesc]);
   const { setRight: setTopbarRight } = useDashboardTopbarActions();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [invoices, setInvoices] = useState(initialInvoices);
@@ -353,6 +429,9 @@ export function InvoicesPageClient({
   const [bulkDownloading, setBulkDownloading] = useState(false);
   const [emailSending, setEmailSending] = useState(false);
   const [whatsappPreview, setWhatsappPreview] = useState<null | { inv: InvoiceListRow }>(null);
+  const [receiptWhatsappPreview, setReceiptWhatsappPreview] = useState<
+    null | { inv: InvoiceListRow; kind: "sender" | "receiver" }
+  >(null);
   const [clientId, setClientId] = useState(() => generalClientId || "");
   const [clientSearch, setClientSearch] = useState("");
   const [isInternational, setIsInternational] = useState(false);
@@ -1071,6 +1150,7 @@ export function InvoicesPageClient({
           return;
         }
         toast.success("تم حفظ تعديلات الفاتورة");
+        rememberHsPairs(built.payload.items);
       } else {
         const r = await createInvoice(built.payload);
         if (!r.success) {
@@ -1078,6 +1158,7 @@ export function InvoicesPageClient({
           return;
         }
         toast.success("تم حفظ الفاتورة");
+        rememberHsPairs(built.payload.items);
       }
       setAddOpen(false);
       setAddSaveConfirmOpen(false);
@@ -1272,6 +1353,12 @@ export function InvoicesPageClient({
     setWhatsappPreview({ inv });
   }
 
+  function requestReceiptWhatsApp(inv: InvoiceListRow, kind: "sender" | "receiver") {
+    const docType = ((inv as unknown as { docType?: string }).docType ?? "STANDARD") as string;
+    if (docType !== "SHIPPING") return;
+    setReceiptWhatsappPreview({ inv, kind });
+  }
+
   function handleWhatsAppSend(payload: { phone: string; message: string }) {
     if (!whatsappPreview) return;
     const digits = payload.phone.replace(/\D+/g, "");
@@ -1284,6 +1371,20 @@ export function InvoicesPageClient({
       window.open(url, "_blank", "noopener,noreferrer");
     }
     setWhatsappPreview(null);
+  }
+
+  function handleReceiptWhatsAppSend(payload: { phone: string; message: string }) {
+    if (!receiptWhatsappPreview) return;
+    const digits = payload.phone.replace(/\D+/g, "");
+    if (!digits) {
+      toast.error("أدخل رقم واتساب صحيح");
+      return;
+    }
+    const url = `https://wa.me/${digits}?text=${encodeURIComponent(payload.message)}`;
+    if (typeof window !== "undefined") {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+    setReceiptWhatsappPreview(null);
   }
 
   function requestDownloadPdf(inv: InvoiceListRow) {
@@ -1982,6 +2083,36 @@ export function InvoicesPageClient({
                             onClick: () => requestWhatsApp(inv),
                             disabled: rowDisabled,
                           },
+                          ...(((inv as unknown as { docType?: string }).docType ?? "STANDARD") === "SHIPPING"
+                            ? [
+                                {
+                                  id: "wa-sender",
+                                  label: "إرسال مستند المرسل",
+                                  icon: (
+                                    <MessageCircle
+                                      className={`${invoiceActionIcon} text-emerald-600`}
+                                      strokeWidth={2.25}
+                                      aria-hidden
+                                    />
+                                  ),
+                                  onClick: () => requestReceiptWhatsApp(inv, "sender"),
+                                  disabled: rowDisabled,
+                                },
+                                {
+                                  id: "wa-receiver",
+                                  label: "إرسال مستند المستلم",
+                                  icon: (
+                                    <MessageCircle
+                                      className={`${invoiceActionIcon} text-emerald-600`}
+                                      strokeWidth={2.25}
+                                      aria-hidden
+                                    />
+                                  ),
+                                  onClick: () => requestReceiptWhatsApp(inv, "receiver"),
+                                  disabled: rowDisabled,
+                                },
+                              ]
+                            : []),
                           {
                             id: "pdf",
                             label: "تحميل PDF",
@@ -2203,6 +2334,36 @@ export function InvoicesPageClient({
                               onClick: () => requestWhatsApp(inv),
                               disabled: rowDisabled,
                             },
+                            ...(((inv as unknown as { docType?: string }).docType ?? "STANDARD") === "SHIPPING"
+                              ? [
+                                  {
+                                    id: "wa-sender",
+                                    label: "إرسال مستند المرسل",
+                                    icon: (
+                                      <MessageCircle
+                                        className={`${invoiceActionIcon} text-emerald-600`}
+                                        strokeWidth={2.25}
+                                        aria-hidden
+                                      />
+                                    ),
+                                    onClick: () => requestReceiptWhatsApp(inv, "sender"),
+                                    disabled: rowDisabled,
+                                  },
+                                  {
+                                    id: "wa-receiver",
+                                    label: "إرسال مستند المستلم",
+                                    icon: (
+                                      <MessageCircle
+                                        className={`${invoiceActionIcon} text-emerald-600`}
+                                        strokeWidth={2.25}
+                                        aria-hidden
+                                      />
+                                    ),
+                                    onClick: () => requestReceiptWhatsApp(inv, "receiver"),
+                                    disabled: rowDisabled,
+                                  },
+                                ]
+                              : []),
                             {
                               id: "pdf",
                               label: "تحميل PDF",
@@ -3185,7 +3346,14 @@ export function InvoicesPageClient({
                                       onChange={(e) => {
                                         const v = e.target.value;
                                         setLines((prev) =>
-                                          prev.map((x) => (x.key === line.key ? { ...x, description: v } : x)),
+                                          prev.map((x) => {
+                                            if (x.key !== line.key) return x;
+                                            const nextDesc = v;
+                                            const key = normDescKey(nextDesc);
+                                            const lastHs = hsMemo.byDesc[key]?.lastHs;
+                                            const shouldAutofill = isInternational && !x.hsCode.trim() && Boolean(lastHs);
+                                            return shouldAutofill ? { ...x, description: nextDesc, hsCode: lastHs! } : { ...x, description: nextDesc };
+                                          }),
                                         );
                                       }}
                                       onKeyDown={(e) =>
@@ -3193,6 +3361,7 @@ export function InvoicesPageClient({
                                       }
                                       className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
                                       placeholder="وصف البند"
+                                      list="invoice-hs-desc-list"
                                     />
                                   </td>
                         {isInternational ? (
@@ -3214,7 +3383,13 @@ export function InvoicesPageClient({
                                           className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
                                           placeholder="8544.42"
                                           dir="ltr"
+                                          list={`invoice-hs-code-${line.key}`}
                                         />
+                                        <datalist id={`invoice-hs-code-${line.key}`}>
+                                          {(hsMemo.byDesc[normDescKey(line.description)]?.hsCodes ?? hsAllCodeOptions).map((c) => (
+                                            <option key={c} value={c} />
+                                          ))}
+                                        </datalist>
                                       </td>
                                       <td className="px-2 py-1.5">
                                         <input
@@ -3368,6 +3543,11 @@ export function InvoicesPageClient({
                               </tfoot>
                             ) : null}
                           </table>
+                          <datalist id="invoice-hs-desc-list">
+                            {hsDescriptionOptions.map((d) => (
+                              <option key={d} value={d} />
+                            ))}
+                          </datalist>
 
                           <div className="space-y-3 p-3 sm:hidden">
                             {lines.map((line, idx) => (
@@ -3403,13 +3583,19 @@ export function InvoicesPageClient({
                                       onChange={(e) => {
                                         const v = e.target.value;
                                         setLines((prev) =>
-                                          prev.map((x) =>
-                                            x.key === line.key ? { ...x, description: v } : x,
-                                          ),
+                                          prev.map((x) => {
+                                            if (x.key !== line.key) return x;
+                                            const nextDesc = v;
+                                            const key = normDescKey(nextDesc);
+                                            const lastHs = hsMemo.byDesc[key]?.lastHs;
+                                            const shouldAutofill = isInternational && !x.hsCode.trim() && Boolean(lastHs);
+                                            return shouldAutofill ? { ...x, description: nextDesc, hsCode: lastHs! } : { ...x, description: nextDesc };
+                                          }),
                                         );
                                       }}
                                       placeholder="وصف البند"
                                       className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                                      list="invoice-hs-desc-list"
                                     />
                                   </div>
                                   <div>
@@ -3488,7 +3674,13 @@ export function InvoicesPageClient({
                                         placeholder="8544.42"
                                         className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
                                         dir="ltr"
+                                        list={`invoice-hs-code-${line.key}`}
                                       />
+                                      <datalist id={`invoice-hs-code-${line.key}`}>
+                                        {(hsMemo.byDesc[normDescKey(line.description)]?.hsCodes ?? hsAllCodeOptions).map((c) => (
+                                          <option key={c} value={c} />
+                                        ))}
+                                      </datalist>
                                     </div>
                                     <div>
                                       <label className="mb-1 block text-xs font-medium text-gray-700">
@@ -4097,6 +4289,33 @@ export function InvoicesPageClient({
             previewUrl={`${typeof window !== "undefined" ? window.location.origin : ""}/invoice-view/${whatsappPreview.inv.id}`}
             onCancel={() => setWhatsappPreview(null)}
             onSend={handleWhatsAppSend}
+          />
+        );
+      })() : null}
+
+      {receiptWhatsappPreview ? (() => {
+        const inv = receiptWhatsappPreview.inv;
+        const kind = receiptWhatsappPreview.kind;
+        const senderPhone = ((inv as unknown as { senderPhone?: string | null }).senderPhone ?? "").trim();
+        const receiverPhone = ((inv as unknown as { receiverPhone?: string | null }).receiverPhone ?? "").trim();
+        const receiverName = ((inv as unknown as { receiverName?: string | null }).receiverName ?? "").trim();
+        const name = kind === "receiver" ? receiverName || "المستلم" : inv.client.name;
+        const phone = kind === "receiver" ? receiverPhone : senderPhone;
+        const phoneIsSaved = Boolean(phone);
+        const origin = typeof window !== "undefined" ? window.location.origin : "";
+        const previewUrl = `${origin}/api/public/invoices/${inv.id}/receipts/pdf?kind=${kind}`;
+        return (
+          <ReceiptWhatsAppPreviewDialog
+            open
+            titleAr={kind === "sender" ? "إرسال سند المرسل" : "إرسال سند المستلم"}
+            titleEn={kind === "sender" ? "Send Sender Receipt" : "Send Receiver Receipt"}
+            personName={name}
+            personPhone={phone}
+            phoneIsSaved={phoneIsSaved}
+            invoiceNumber={inv.invoiceNumber}
+            previewUrl={previewUrl}
+            onCancel={() => setReceiptWhatsappPreview(null)}
+            onSend={handleReceiptWhatsAppSend}
           />
         );
       })() : null}
