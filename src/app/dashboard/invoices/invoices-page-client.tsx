@@ -3,6 +3,7 @@
 import {
   applyInvoiceUpdate,
   createInvoice,
+  deleteInvoice,
   getInvoices,
   sendInvoice,
   setInvoiceSettlementStatus,
@@ -393,7 +394,7 @@ export function InvoicesPageClient({
 
   const [rowBusy, setRowBusy] = useState<{
     id: string;
-    kind: "send" | "download" | "downloadPo" | "archive";
+    kind: "send" | "download" | "downloadPo" | "archive" | "delete";
   } | null>(null);
 
   const [editTarget, setEditTarget] = useState<InvoiceListRow | null>(null);
@@ -1519,7 +1520,29 @@ export function InvoicesPageClient({
     }
   }
 
-  // حذف الفاتورة من الواجهة أزيل حسب الطلب.
+  async function handleDeleteInvoice(inv: InvoiceListRow) {
+    if (inv.status !== InvoiceStatus.DRAFT) {
+      toast.error("يمكن حذف الفواتير المسودة فقط");
+      return;
+    }
+    if ((inv.amountPaid ?? 0) >= (inv.total ?? 0) - 1e-4) {
+      toast.error("لا يمكن حذف فاتورة مدفوعة بالكامل");
+      return;
+    }
+    if (!window.confirm(`حذف الفاتورة «${inv.invoiceNumber}»؟ سيتم نقلها إلى سلة المحذوفات.`)) return;
+    setRowBusy({ id: inv.id, kind: "delete" });
+    try {
+      const r = await deleteInvoice(inv.id);
+      if (!r.success) {
+        toast.error(invoiceUiErrorMessage(r.error));
+        return;
+      }
+      toast.success("تم حذف الفاتورة");
+      await refreshList(listScope);
+    } finally {
+      setRowBusy(null);
+    }
+  }
 
   const lineTotals = lines.map((l) => {
     const q = parseFloat(l.quantity);
@@ -1825,7 +1848,8 @@ export function InvoicesPageClient({
                 const busyDl = rowBusy?.id === inv.id && rowBusy?.kind === "download";
                 const busyPo = rowBusy?.id === inv.id && rowBusy?.kind === "downloadPo";
                 const busyArch = rowBusy?.id === inv.id && rowBusy?.kind === "archive";
-                const rowDisabled = busySend || busyDl || busyPo || busyArch;
+                const busyDel = rowBusy?.id === inv.id && rowBusy?.kind === "delete";
+                const rowDisabled = busySend || busyDl || busyPo || busyArch || busyDel;
                 const archived = inv.status === InvoiceStatus.CANCELLED;
                 const paid = inv.status === InvoiceStatus.PAID;
                 return (
@@ -2021,6 +2045,18 @@ export function InvoicesPageClient({
                             onClick: () => void handleArchive(inv),
                             disabled: paid || rowDisabled,
                           },
+                          {
+                            id: "delete",
+                            label: "حذف",
+                            icon: busyDel ? (
+                              <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                            ) : (
+                              <Trash2 className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
+                            ),
+                            onClick: () => void handleDeleteInvoice(inv),
+                            disabled: rowDisabled || archived || inv.status !== InvoiceStatus.DRAFT || isFullyPaid(inv),
+                            danger: true,
+                          },
                         ]}
                       />
                     </div>
@@ -2063,7 +2099,8 @@ export function InvoicesPageClient({
                 const busyDl = rowBusy?.id === inv.id && rowBusy?.kind === "download";
                 const busyPo = rowBusy?.id === inv.id && rowBusy?.kind === "downloadPo";
                 const busyArch = rowBusy?.id === inv.id && rowBusy?.kind === "archive";
-                const rowDisabled = busySend || busyDl || busyPo || busyArch;
+                const busyDel = rowBusy?.id === inv.id && rowBusy?.kind === "delete";
+                const rowDisabled = busySend || busyDl || busyPo || busyArch || busyDel;
                 const archived = inv.status === InvoiceStatus.CANCELLED;
                 const paid = inv.status === InvoiceStatus.PAID;
                 return (
@@ -2228,6 +2265,18 @@ export function InvoicesPageClient({
                               ),
                               onClick: () => void handleArchive(inv),
                               disabled: paid || rowDisabled,
+                            },
+                            {
+                              id: "delete",
+                              label: "حذف",
+                              icon: busyDel ? (
+                                <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
+                              ) : (
+                                <Trash2 className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
+                              ),
+                              onClick: () => void handleDeleteInvoice(inv),
+                              disabled: rowDisabled || archived || inv.status !== InvoiceStatus.DRAFT || isFullyPaid(inv),
+                              danger: true,
                             },
                           ]}
                         />

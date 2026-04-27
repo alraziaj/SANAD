@@ -481,12 +481,12 @@ export async function updateInvoice(id: string, data: unknown) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  /** لا نغيّر تاريخ الإصدار من نموذج التعديل — يُحدَّد عند الإرسال. */
+  /** يسمح بتعديل تاريخ الإصدار للفواتير المسودة (غير المدفوعة بالكامل). */
   const {
     items,
     taxRate: parsedTaxRate,
     notes: parsedNotes,
-    issueDate: _omitIssue,
+    issueDate: parsedIssueDate,
     storeId: incomingStoreId,
     discountVat,
     ...invoiceRest
@@ -590,6 +590,7 @@ export async function updateInvoice(id: string, data: unknown) {
     return tx.invoice.update({
       where: { id },
       data: {
+        ...(parsedIssueDate ? { issueDate: parsedIssueDate } : {}),
         ...invoiceScalarRest,
         client: { connect: { id: clientId } },
         store: storeRes.storeId ? { connect: { id: storeRes.storeId } } : { disconnect: true },
