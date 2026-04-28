@@ -15,7 +15,7 @@
 | Charts | Recharts (shadcn Charts) | 2.x |
 | PDF | @react-pdf/renderer | Latest |
 | Forms | React Hook Form + Zod | Latest |
-## Getting Started
+## Getting Startedd
 ```bash
 ###
 # 1. Init project
