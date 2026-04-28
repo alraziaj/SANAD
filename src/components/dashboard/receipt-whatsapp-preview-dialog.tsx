@@ -207,19 +207,19 @@ export function ReceiptWhatsAppPreviewDialog({
             />
           </div>
         </div>
-        <div className="mt-6 flex flex-wrap justify-end gap-2">
+        <div className="mt-6 flex flex-nowrap items-center justify-end gap-2">
           {previewUrl ? (
             <a
               href={previewUrl}
               download={`${invoiceNumber}-${isAr ? "سند" : "receipt"}.pdf`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 sm:gap-1.5 sm:px-4 sm:text-sm"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
+                width="14"
+                height="14"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -227,6 +227,7 @@ export function ReceiptWhatsAppPreviewDialog({
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 aria-hidden="true"
+                className="hidden sm:inline-block"
               >
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                 <polyline points="7 10 12 15 17 10" />
@@ -237,7 +238,7 @@ export function ReceiptWhatsAppPreviewDialog({
           ) : null}
           <button
             type="button"
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+            className="whitespace-nowrap rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 sm:px-4 sm:text-sm"
             onClick={() => void copyMessageToClipboard(message)}
           >
             {t.copy}
@@ -245,7 +246,7 @@ export function ReceiptWhatsAppPreviewDialog({
           <button
             type="button"
             disabled={Boolean(phoneError)}
-            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="whitespace-nowrap rounded-lg bg-emerald-600 px-2.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:text-sm"
             onClick={() => {
               setPhoneTouched(true);
               if (phoneError) return;
