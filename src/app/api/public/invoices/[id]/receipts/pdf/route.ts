@@ -70,6 +70,7 @@ export async function GET(request: NextRequest, context: Params) {
         settings,
         zatcaQrDataUri,
         ibanQrDataUri,
+        includeShippingReceipts: true,
       }) as React.ReactElement<React.ComponentProps<typeof Document>>,
     );
 

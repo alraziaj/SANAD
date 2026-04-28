@@ -43,6 +43,8 @@ type Props = {
   noteQrs?: NoteQrEntry[];
   /** Generate a Purchase Order view from the invoice data. */
   variant?: "invoice" | "purchaseOrder";
+  /** Append shipping receipts (sender/receiver) to the PDF. Default: false. */
+  includeShippingReceipts?: boolean;
 };
 
 const receiptStyles = StyleSheet.create({
@@ -291,6 +293,7 @@ export function InvoicePdfTemplate({
   draft = false,
   noteQrs,
   variant = "invoice",
+  includeShippingReceipts = false,
 }: Props) {
   const isPurchaseOrder = variant === "purchaseOrder";
   const isSaudi = (invoice.currency ?? "").toUpperCase() === "SAR";
@@ -1066,7 +1069,7 @@ export function InvoicePdfTemplate({
       </Page>
 
       {/* Shipping-only attachments: Sender/Receiver receipts (landscape, compact) */}
-      {variant === "invoice" && docType === "SHIPPING" ? (
+      {includeShippingReceipts && variant === "invoice" && docType === "SHIPPING" ? (
         <>
           <Page size="A4" orientation="landscape" style={receiptStyles.page}>
             <View style={receiptStyles.headerRow}>
