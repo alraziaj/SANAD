@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { FileDown, FileSpreadsheet, FileText, FolderDown, Loader2, X } from "lucide-react";
+import { Archive, FileDown, FileSpreadsheet, FileText, FolderDown, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { DashboardStatsPayload } from "@/backend/actions/stats-actions";
 import { StatsExcelExportDialog } from "@/components/dashboard/stats-excel-export-dialog";
 import { AccountStatementDialog } from "@/components/dashboard/account-statement-dialog";
+import { ZatcaWizardDialog } from "@/components/dashboard/zatca-wizard-dialog";
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -39,6 +40,8 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
   const [paymentsDocsSuppliersLoading, setPaymentsDocsSuppliersLoading] = useState(false);
 
   const [acctStmtOpen, setAcctStmtOpen] = useState(false);
+
+  const [zatcaOpen, setZatcaOpen] = useState(false);
 
   const availableCurrencies = useMemo(() => {
     const s = new Set<string>(initialStats.availableCurrencies || []);
@@ -217,6 +220,19 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
           <div className="flex h-full flex-col justify-between">
             <FileDown className="h-6 w-6 text-white/90" aria-hidden />
             <div className="text-xs font-extrabold leading-snug tracking-tight text-white">كشف حساب</div>
+          </div>
+          <div className="pointer-events-none absolute -left-10 -top-10 h-24 w-24 rounded-full bg-white/15 blur-md transition group-hover:bg-white/20" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setZatcaOpen(true)}
+          className="group relative h-28 w-44 overflow-hidden rounded-lg bg-teal-700 p-3 text-right shadow-md transition hover:bg-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-400 sm:h-24 sm:w-40"
+          aria-label="تحميل متطلبات الهيئة"
+        >
+          <div className="flex h-full flex-col justify-between">
+            <Archive className="h-6 w-6 text-white/90" aria-hidden />
+            <div className="text-xs font-extrabold leading-snug tracking-tight text-white">تحميل متطلبات الهيئة</div>
           </div>
           <div className="pointer-events-none absolute -left-10 -top-10 h-24 w-24 rounded-full bg-white/15 blur-md transition group-hover:bg-white/20" />
         </button>
@@ -439,6 +455,12 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
           </div>
         </div>
       ) : null}
+
+      <ZatcaWizardDialog
+        open={zatcaOpen}
+        onClose={() => setZatcaOpen(false)}
+        availableCurrencies={availableCurrencies}
+      />
 
       <AccountStatementDialog
         open={acctStmtOpen}

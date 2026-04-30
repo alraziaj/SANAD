@@ -158,7 +158,7 @@ export const sharedStyles = StyleSheet.create({
     paddingRight: 6,
   },
   companyNameKsaHeader: {
-    fontSize: 15,
+    fontSize: 12,
     fontWeight: "bold",
     color: colors.primary,
     marginBottom: 3,

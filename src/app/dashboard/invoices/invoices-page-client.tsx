@@ -19,6 +19,7 @@ import { ConfirmLockActionDialog } from "@/components/dashboard/confirm-lock-act
 import { InvoiceEmailPreviewDialog } from "@/components/dashboard/invoice-email-preview-dialog";
 import { InvoiceWhatsAppPreviewDialog } from "@/components/dashboard/invoice-whatsapp-preview-dialog";
 import { ReceiptWhatsAppPreviewDialog } from "@/components/dashboard/receipt-whatsapp-preview-dialog";
+import { PaymentReceiptDialog } from "@/components/dashboard/payment-receipt-dialog";
 import { InvoiceBulkDialog } from "@/components/dashboard/invoice-bulk-dialog";
 import { AccountStatementDialog } from "@/components/dashboard/account-statement-dialog";
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
@@ -36,13 +37,13 @@ import {
   Archive,
   Eye,
   FileDown,
+  FileText,
   Loader2,
   Mail,
   MessageCircle,
   Paperclip,
   Pencil,
   Plus,
-  Receipt,
   RefreshCw,
   Search,
   Send,
@@ -532,6 +533,8 @@ export function InvoicesPageClient({
   const [adjustmentIssueDate, setAdjustmentIssueDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [adjustmentLines, setAdjustmentLines] = useState<AdjustmentLineDraft[]>([]);
   const [adjustmentSaving, setAdjustmentSaving] = useState(false);
+
+  const [paymentReceiptTarget, setPaymentReceiptTarget] = useState<InvoiceListRow | null>(null);
 
   const invoiceActionIcon = "h-5 w-5 shrink-0";
 
@@ -1759,7 +1762,7 @@ export function InvoicesPageClient({
           />
 
           <span className="relative inline-flex size-9 items-center justify-center rounded-xl bg-brand-light text-white shadow-sm" aria-hidden>
-            <Receipt className="h-5 w-5" strokeWidth={2.25} />
+            <FileText className="h-5 w-5" strokeWidth={2.25} />
           </span>
           <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
             <Plus className="h-4 w-4 text-brand-light" strokeWidth={2.75} aria-hidden />
@@ -2078,6 +2081,19 @@ export function InvoicesPageClient({
                             disabled: archived || rowDisabled,
                           },
                           {
+                            id: "add-payment",
+                            label: "سند قبض",
+                            icon: (
+                              <FileText
+                                className={invoiceActionIcon}
+                                strokeWidth={2.25}
+                                aria-hidden
+                              />
+                            ),
+                            onClick: () => setPaymentReceiptTarget(inv),
+                            disabled: archived || rowDisabled,
+                          },
+                          {
                             id: "attachments",
                             label: "مستندات مرافقة",
                             icon: <Paperclip className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
@@ -2326,6 +2342,19 @@ export function InvoicesPageClient({
                               label: "تحديث",
                               icon: <RefreshCw className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
                               onClick: () => openEdit(inv),
+                              disabled: archived || rowDisabled,
+                            },
+                            {
+                              id: "add-payment",
+                              label: "سند قبض",
+                              icon: (
+                                <FileText
+                                  className={invoiceActionIcon}
+                                  strokeWidth={2.25}
+                                  aria-hidden
+                                />
+                              ),
+                              onClick: () => setPaymentReceiptTarget(inv),
                               disabled: archived || rowDisabled,
                             },
                             {
@@ -4359,6 +4388,23 @@ export function InvoicesPageClient({
         onClose={() => setAcctStmtOpen(false)}
         clients={clients}
       />
+
+      {paymentReceiptTarget ? (
+        <PaymentReceiptDialog
+          invoice={{
+            id: paymentReceiptTarget.id,
+            invoiceNumber: paymentReceiptTarget.invoiceNumber,
+            total: paymentReceiptTarget.total,
+            amountPaid: paymentReceiptTarget.amountPaid,
+            currency: paymentReceiptTarget.currency,
+            client: {
+              name: paymentReceiptTarget.client.name,
+              company: paymentReceiptTarget.client.company,
+            },
+          }}
+          onClose={() => setPaymentReceiptTarget(null)}
+        />
+      ) : null}
     </div>
   );
 }
