@@ -91,6 +91,7 @@ model User {
   invoiceAttachments InvoiceAttachment[]
   purchases     Purchase[]
   purchaseAttachments PurchaseAttachment[]
+  purchaseOrders PurchaseOrder[]
   creditNotes     CreditNote[]
   debitNotes      DebitNote[]
   paymentReceipts PaymentReceipt[]
@@ -734,6 +735,54 @@ model WebsiteOrderRequest {
   @@index([status])
 }
 
+/** طلب شراء — وثيقة تُرسَل إلى مورد خارجي لطلب البضائع. */
+model PurchaseOrder {
+  id                String   @id @default(cuid())
+  poNumber          String   @unique
+  userId            String
+  /** SAUDI | BAHRAIN | CUSTOM */
+  companyType       String   @default("SAUDI")
+  /** اسم الشركة عند companyType = CUSTOM */
+  customCompanyName String?
+  supplierName      String
+  supplierPhone     String?
+  supplierEmail     String?
+  supplierAddress   String?
+  supplierContact   String?
+  currency          String   @default("SAR")
+  issueDate         DateTime @default(now())
+  taxRate           Float    @default(0)
+  subtotal          Float    @default(0)
+  taxAmount         Float    @default(0)
+  total             Float    @default(0)
+  notes             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  deletedAt         DateTime?
+
+  user  User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items PurchaseOrderItem[]
+
+  @@index([userId])
+  @@index([issueDate])
+  @@index([createdAt])
+  @@index([deletedAt])
+}
+
+model PurchaseOrderItem {
+  id              String  @id @default(cuid())
+  purchaseOrderId String
+  description     String
+  quantity        Float
+  unitPrice       Float?
+  total           Float   @default(0)
+  sortOrder       Int     @default(0)
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+  @@index([purchaseOrderId])
+}
+
 model CompanySettings {
   id                 String   @id @default(cuid())
   name               String   @default("My Company")
@@ -756,6 +805,7 @@ model CompanySettings {
   shipmentPrefix     String   @default("SHP")
   tripPrefix         String   @default("TRP")
   receiptPrefix      String   @default("RCP")
+  purchaseOrderPrefix String  @default("PO")
   nextInvoiceNumber  Int      @default(1)
   nextDraftInvoiceNumber Int  @default(1)
   nextPurchaseNumber Int      @default(1)
@@ -774,6 +824,7 @@ model CompanySettings {
   nextShipmentNumber Int      @default(1)
   nextTripNumber     Int      @default(1)
   nextReceiptNumber  Int      @default(1)
+  nextPurchaseOrderNumberByTag Json @default("{}")
   defaultCurrency    String   @default("USD")
   defaultTaxRate     Float    @default(0)
   /** Default tax rate per currency code (e.g. { "SAR": 15, "BHD": 0 }). */

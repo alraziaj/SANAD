@@ -11,7 +11,8 @@ type NumberType =
   | "debitNote"
   | "shipment"
   | "trip"
-  | "receipt";
+  | "receipt"
+  | "purchaseOrder";
 
 function normalizeTagFromCurrency(currency: string | null | undefined): string {
   const c = (currency ?? "").trim().toUpperCase();
@@ -154,6 +155,22 @@ export async function generateNumber(
         nextNumber = current.nextReceiptNumber;
         updateData.nextReceiptNumber = nextNumber + 1;
         break;
+      case "purchaseOrder":
+        prefix = (current as unknown as { purchaseOrderPrefix?: string }).purchaseOrderPrefix ?? "PO";
+        if (opts?.currency) {
+          const tag = normalizeTagFromCurrency(opts.currency);
+          const mapRaw = (current as unknown as { nextPurchaseOrderNumberByTag?: unknown }).nextPurchaseOrderNumberByTag;
+          const map =
+            mapRaw && typeof mapRaw === "object" && !Array.isArray(mapRaw)
+              ? (mapRaw as Record<string, unknown>)
+              : {};
+          const cur = Number(map[tag]);
+          nextNumber = Number.isFinite(cur) && cur > 0 ? cur : 1;
+          updateJson.nextPurchaseOrderNumberByTag = { ...map, [tag]: nextNumber + 1 };
+          break;
+        }
+        nextNumber = 1;
+        break;
     }
 
     await tx.companySettings.update({
@@ -171,7 +188,8 @@ export async function generateNumber(
         type === "quote" ||
         type === "purchase" ||
         type === "creditNote" ||
-        type === "debitNote") &&
+        type === "debitNote" ||
+        type === "purchaseOrder") &&
       opts?.currency
     ) {
       const tag = normalizeTagFromCurrency(opts.currency);
@@ -194,6 +212,7 @@ export async function generateNumber(
     shipment: "SHP",
     trip: "TRP",
     receipt: "RCP",
+    purchaseOrder: "PO",
   } as const;
   if (
     (type === "invoice" ||
@@ -201,7 +220,8 @@ export async function generateNumber(
       type === "quote" ||
       type === "purchase" ||
       type === "creditNote" ||
-      type === "debitNote") &&
+      type === "debitNote" ||
+      type === "purchaseOrder") &&
     opts?.currency
   ) {
     const tag = normalizeTagFromCurrency(opts.currency);

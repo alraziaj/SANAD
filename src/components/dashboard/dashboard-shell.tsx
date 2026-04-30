@@ -37,6 +37,7 @@ type NavItem = {
     | "quotations"
     | "invoices"
     | "purchases"
+    | "purchase-orders"
     | "notes"
     | "shipments"
     | "stores"
@@ -51,6 +52,7 @@ const NAV: readonly NavItem[] = [
   { href: "/dashboard/quotations", label: "عروض الأسعار", icon: FileSpreadsheet, gate: "quotations" },
   { href: "/dashboard/invoices", label: "الفواتير", icon: FileText, gate: "invoices" },
   { href: "/dashboard/purchases", label: "المدفوعات", icon: FileText, gate: "purchases" },
+  { href: "/dashboard/purchase-orders", label: "طلبات الشراء", icon: ClipboardList, gate: "purchase-orders" },
   { href: "/dashboard/notes", label: "إشعار دائن/مدين", icon: ArrowLeftRight, gate: "notes" },
   { href: "/dashboard/shipments", label: "الشحنات", icon: Truck, gate: "shipments" },
   { href: "/dashboard/stores", label: "المستودعات", icon: Warehouse, gate: "stores" },
