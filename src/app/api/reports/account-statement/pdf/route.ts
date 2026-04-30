@@ -64,6 +64,8 @@ export async function GET(request: NextRequest) {
     const to = parseDateParam(sp.get("to"));
     const statusParam = (sp.get("status") ?? "all").trim();
     const statusFilter: "all" | "paid" = statusParam === "paid" ? "paid" : "all";
+    const docTypeRaw = (sp.get("docType") ?? "all").trim().toUpperCase();
+    const docType = ["STANDARD", "STORAGE", "SHIPPING"].includes(docTypeRaw) ? docTypeRaw : "all";
 
     if (!from || !to) {
       return NextResponse.json({ error: "اختر الفترة (من / إلى)." }, { status: 400 });
@@ -90,6 +92,7 @@ export async function GET(request: NextRequest) {
         issueDate: { gte: start, lte: end },
         ...(clientId ? { clientId } : {}),
         ...(currencyParam ? { currency: currencyParam } : {}),
+        ...(docType !== "all" ? { docType } : {}),
         ...statusWhere,
       },
       include: {

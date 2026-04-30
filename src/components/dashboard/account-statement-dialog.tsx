@@ -80,6 +80,7 @@ export function AccountStatementDialog({
   const [currency, setCurrency] = useState<string>("");
   const [currencyOptions, setCurrencyOptions] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<"all" | "paid">("all");
+  const [docType, setDocType] = useState<"all" | "STANDARD" | "STORAGE" | "SHIPPING">("all");
   const [step, setStep] = useState<Step>("filter");
 
   const [clientTouched, setClientTouched] = useState(false);
@@ -116,6 +117,7 @@ export function AccountStatementDialog({
       setCurrency("");
       setCurrencyOptions([]);
       setStatusFilter("all");
+      setDocType("all");
       setStep("filter");
       setSearchResult(null);
       setInvoiceCount(null);
@@ -158,11 +160,10 @@ export function AccountStatementDialog({
     if (!clientId || !from || !to || new Date(from) > new Date(to)) {
       setInvoiceCount(null);
       setCurrencyOptions([]);
-      setCurrency("");
       return;
     }
     setCountLoading(true);
-    const qs = new URLSearchParams({ from, to, status: statusFilter });
+    const qs = new URLSearchParams({ from, to, status: statusFilter, docType });
     if (clientId) qs.set("clientId", clientId);
     let cancelled = false;
     fetch(`/api/reports/account-statement/search?${qs.toString()}`, { credentials: "include" })
@@ -172,15 +173,14 @@ export function AccountStatementDialog({
         setInvoiceCount(data.error ? null : (data.count ?? 0));
         const opts = Array.isArray(data.currencies) ? data.currencies.filter(Boolean) : [];
         setCurrencyOptions(opts);
-        setCurrency((prev) => {
-          if (prev && opts.includes(prev)) return prev;
-          return opts[0] ?? "";
-        });
+        // Auto-select the first derived currency if user hasn't picked one yet.
+        // We never override an existing choice — even when it's not in the derived list.
+        setCurrency((prev) => (prev ? prev : (opts[0] ?? "")));
       })
       .catch(() => { if (!cancelled) setInvoiceCount(null); })
       .finally(() => { if (!cancelled) setCountLoading(false); });
     return () => { cancelled = true; };
-  }, [open, step, from, to, clientId, statusFilter]);
+  }, [open, step, from, to, clientId, statusFilter, docType]);
 
   // ─── Actions ─────────────────────────────────────────────────────────────
 
@@ -192,7 +192,7 @@ export function AccountStatementDialog({
     if (new Date(from) > new Date(to)) { toast.error("تاريخ (إلى) يجب أن يكون بعد (من)."); return; }
     setBusy(true);
     try {
-      const qs = new URLSearchParams({ from, to, status: statusFilter });
+      const qs = new URLSearchParams({ from, to, status: statusFilter, docType });
       if (clientId) qs.set("clientId", clientId);
       qs.set("currency", currency);
       const res = await fetch(`/api/reports/account-statement/pdf?${qs.toString()}`, { credentials: "include" });
@@ -223,7 +223,7 @@ export function AccountStatementDialog({
     if (new Date(from) > new Date(to)) { toast.error("تاريخ (إلى) يجب أن يكون بعد (من)."); return; }
     setBusy(true);
     try {
-      const qs = new URLSearchParams({ from, to, status: statusFilter, clientId, currency });
+      const qs = new URLSearchParams({ from, to, status: statusFilter, clientId, currency, docType });
       const res = await fetch(`/api/reports/account-statement/search?${qs.toString()}`, { credentials: "include" });
       const data = (await res.json()) as SearchResult & { error?: string };
       if (!res.ok || data.error) { toast.error(data.error ?? "تعذر البحث."); return; }
@@ -360,7 +360,6 @@ export function AccountStatementDialog({
                   value={clientId}
                   onChange={(e) => {
                     setClientId(e.target.value);
-                    setCurrency("");
                     setCurrencyOptions([]);
                   }}
                   disabled={busy || loadingClients}
@@ -378,32 +377,44 @@ export function AccountStatementDialog({
                 )}
               </div>
 
-              {/* Currency (derived from client invoices) */}
-              {clientId ? (
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-gray-800">العملة</label>
-                  <select
-                    value={currency}
-                    onChange={(e) => setCurrency(e.target.value)}
-                    disabled={busy || countLoading || currencyOptions.length === 0}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:opacity-60"
-                  >
-                    {currencyOptions.length === 0 ? (
-                      <option value="" disabled>
-                        {countLoading ? "جاري التحميل…" : "لا توجد عملات لهذا العميل ضمن الفترة"}
-                      </option>
-                    ) : null}
-                    {currencyOptions.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="mt-1 text-[11px] text-gray-500">
-                    يتم عرض بيانات الشركة في الهيدر حسب العملة (SAR للسعودية، BHD للبحرين).
-                  </p>
-                </div>
-              ) : null}
+              {/* Currency — always visible. Standard list + any extra currency this client uses. */}
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-gray-800">
+                  العملة <span className="text-red-600">*</span>
+                </label>
+                <select
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                  disabled={busy}
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:opacity-60"
+                >
+                  <option value="" disabled>— اختر العملة —</option>
+                  {Array.from(new Set(["SAR", "BHD", "USD", ...currencyOptions, ...(currency ? [currency] : [])])).map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[11px] text-gray-500">
+                  يتم عرض بيانات الشركة في الهيدر حسب العملة (SAR للسعودية، BHD للبحرين).
+                </p>
+              </div>
+
+              {/* Invoice type */}
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-gray-800">نوع الفاتورة</label>
+                <select
+                  value={docType}
+                  onChange={(e) => setDocType(e.target.value as typeof docType)}
+                  disabled={busy}
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:opacity-60"
+                >
+                  <option value="all">الكل</option>
+                  <option value="STANDARD">قياسية</option>
+                  <option value="STORAGE">تخزين</option>
+                  <option value="SHIPPING">شحن</option>
+                </select>
+              </div>
 
               {/* Date range */}
               <div className="grid grid-cols-2 gap-3">
@@ -571,12 +582,12 @@ export function AccountStatementDialog({
         {/* Footer */}
         <div className="border-t border-gray-100 px-6 py-4">
           {step === "filter" && (
-            <div className="flex flex-wrap justify-end gap-2">
+            <div className="flex flex-nowrap items-center justify-end gap-1.5 overflow-x-auto">
               <button
                 type="button"
                 disabled={busy}
                 onClick={onClose}
-                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                className="shrink-0 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
               >
                 إلغاء
               </button>
@@ -584,7 +595,7 @@ export function AccountStatementDialog({
                 type="button"
                 disabled={actionsDisabled}
                 onClick={() => void fetchAndGoTo("whatsapp")}
-                className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <MessageCircle className="size-4" aria-hidden />}
                 واتساب
@@ -593,19 +604,19 @@ export function AccountStatementDialog({
                 type="button"
                 disabled={actionsDisabled}
                 onClick={() => void fetchAndGoTo("email")}
-                className="inline-flex items-center gap-2 rounded-lg border border-brand-light bg-white px-4 py-2 text-sm font-semibold text-brand-light hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-brand-light bg-white px-3 py-2 text-sm font-semibold text-brand-light hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Mail className="size-4" aria-hidden />}
-                بريد إلكتروني
+                بريد
               </button>
               <button
                 type="button"
                 disabled={actionsDisabled}
                 onClick={() => void handleDownloadPdf()}
-                className="inline-flex items-center gap-2 rounded-lg bg-brand-light px-4 py-2 text-sm font-semibold text-white hover:bg-brand-accent disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-brand-light px-3 py-2 text-sm font-semibold text-white hover:bg-brand-accent disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <FileDown className="size-4" aria-hidden />}
-                تنزيل PDF
+                PDF
               </button>
             </div>
           )}
