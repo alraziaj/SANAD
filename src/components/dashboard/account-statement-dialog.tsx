@@ -410,7 +410,7 @@ export function AccountStatementDialog({
                   className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:opacity-60"
                 >
                   <option value="all">الكل</option>
-                  <option value="STANDARD">قياسية</option>
+                  <option value="STANDARD">عادية</option>
                   <option value="STORAGE">تخزين</option>
                   <option value="SHIPPING">شحن</option>
                 </select>
