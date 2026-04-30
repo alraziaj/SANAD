@@ -10,7 +10,8 @@ type NumberType =
   | "creditNote"
   | "debitNote"
   | "shipment"
-  | "trip";
+  | "trip"
+  | "receipt";
 
 function normalizeTagFromCurrency(currency: string | null | undefined): string {
   const c = (currency ?? "").trim().toUpperCase();
@@ -148,6 +149,11 @@ export async function generateNumber(
         nextNumber = current.nextTripNumber;
         updateData.nextTripNumber = nextNumber + 1;
         break;
+      case "receipt":
+        prefix = current.receiptPrefix;
+        nextNumber = current.nextReceiptNumber;
+        updateData.nextReceiptNumber = nextNumber + 1;
+        break;
     }
 
     await tx.companySettings.update({
@@ -187,6 +193,7 @@ export async function generateNumber(
     debitNote: "DN",
     shipment: "SHP",
     trip: "TRP",
+    receipt: "RCP",
   } as const;
   if (
     (type === "invoice" ||

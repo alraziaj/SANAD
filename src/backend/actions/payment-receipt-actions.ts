@@ -1,0 +1,122 @@
+"use server";
+
+import { prisma } from "@/backend/prisma";
+import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
+import { generateNumber } from "./numbering";
+import { InvoiceStatus } from "@/generated/prisma";
+
+export type PaymentMethod = "CASH" | "BANK_TRANSFER" | "CHECK" | "CARD" | "OTHER";
+
+export async function createPaymentReceipt(
+  invoiceId: string,
+  data: {
+    amount: number;
+    paymentMethod: PaymentMethod;
+    transactionRef?: string;
+    paymentDate: string;
+    notes?: string;
+  },
+) {
+  await requireSession();
+  const ownerId = await getOwnerUserId();
+
+  if (!Number.isFinite(data.amount) || data.amount <= 0) {
+    return { success: false as const, error: "Payment amount must be positive" };
+  }
+
+  const invoice = await prisma.invoice.findUnique({
+    where: { id: invoiceId },
+    include: { client: true },
+  });
+
+  if (!invoice) return { success: false as const, error: "Invoice not found" };
+  if (invoice.userId !== ownerId) return { success: false as const, error: "Unauthorized" };
+  if (invoice.status === InvoiceStatus.CANCELLED) {
+    return { success: false as const, error: "Cannot record payment on archived invoice" };
+  }
+  if (invoice.status === InvoiceStatus.PAID || invoice.amountPaid >= invoice.total - 1e-4) {
+    return { success: false as const, error: "Invoice is already fully paid" };
+  }
+
+  const remaining = Math.max(0, invoice.total - invoice.amountPaid);
+  if (data.amount > remaining + 1e-4) {
+    return { success: false as const, error: "Payment exceeds remaining balance" };
+  }
+
+  const paymentDate = new Date(data.paymentDate);
+  if (Number.isNaN(paymentDate.getTime())) {
+    return { success: false as const, error: "Invalid payment date" };
+  }
+
+  const receiptNumber = await generateNumber("receipt");
+  const newAmountPaid = invoice.amountPaid + data.amount;
+  const newStatus =
+    invoice.status === InvoiceStatus.DRAFT
+      ? InvoiceStatus.DRAFT
+      : newAmountPaid >= invoice.total - 1e-4
+        ? InvoiceStatus.PAID
+        : InvoiceStatus.PARTIALLY_PAID;
+
+  const receipt = await prisma.$transaction(async (tx) => {
+    await tx.invoice.update({
+      where: { id: invoiceId },
+      data: { amountPaid: newAmountPaid, status: newStatus },
+    });
+
+    return tx.paymentReceipt.create({
+      data: {
+        receiptNumber,
+        invoiceId,
+        clientId: invoice.clientId,
+        userId: ownerId,
+        amount: data.amount,
+        currency: invoice.currency,
+        paymentMethod: data.paymentMethod,
+        transactionRef: data.transactionRef?.trim() || null,
+        paymentDate,
+        notes: data.notes?.trim() || null,
+      },
+    });
+  });
+
+  return { success: true as const, data: receipt };
+}
+
+export async function getPaymentReceipts(invoiceId: string) {
+  await requireSession();
+  const ownerId = await getOwnerUserId();
+
+  const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId } });
+  if (!invoice || invoice.userId !== ownerId) {
+    return { success: false as const, error: "Invoice not found" };
+  }
+
+  const receipts = await prisma.paymentReceipt.findMany({
+    where: { invoiceId },
+    orderBy: { paymentDate: "desc" },
+  });
+
+  return { success: true as const, data: receipts };
+}
+
+export async function getPaymentReceiptForPdf(id: string) {
+  await requireSession();
+  const ownerId = await getOwnerUserId();
+
+  const receipt = await prisma.paymentReceipt.findUnique({
+    where: { id },
+    include: {
+      invoice: {
+        include: { client: true },
+      },
+      client: true,
+    },
+  });
+
+  if (!receipt) return { success: false as const, error: "Receipt not found" };
+  if (receipt.userId !== ownerId) return { success: false as const, error: "Unauthorized" };
+
+  const settings = await prisma.companySettings.findFirst();
+
+  return { success: true as const, data: { receipt, settings } };
+}

@@ -279,6 +279,9 @@ export async function GET(request: NextRequest) {
       : m === "CARD" ? "بطاقة"
       : "أخرى";
 
+    const bankReceiptInvoiceIds = new Set(paymentReceipts.map((r: any) => r.invoiceId));
+
+    // تحصيلات من سندات القبض الفعلية
     for (const rcpt of paymentReceipts) {
       const clientName = rcpt.client?.company?.trim() || rcpt.client?.name || "عميل";
       const ref = rcpt.transactionRef
@@ -293,6 +296,23 @@ export async function GET(request: NextRequest) {
         credit: 0,
       });
     }
+
+    // تحصيلات من الفواتير المدفوعة التي ليس لها سند قبض (fallback)
+    for (const inv of invoices) {
+      const paid = safeMoney(inv.amountPaid);
+      if (paid <= 0 || bankReceiptInvoiceIds.has(inv.id)) continue;
+      const clientName = inv.client?.company?.trim() || inv.client?.name || "عميل";
+      allTxns.push({
+        date: inv.issueDate,
+        ref: String(inv.invoiceNumber),
+        method: "غير محدد",
+        details: `تحصيل — ${clientName}`,
+        debit: paid,
+        credit: 0,
+      });
+    }
+
+    // مدفوعات من فواتير الشراء
     for (const p of purchases) {
       const total = safeMoney(p.total);
       allTxns.push({

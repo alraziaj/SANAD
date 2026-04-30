@@ -91,8 +91,9 @@ model User {
   invoiceAttachments InvoiceAttachment[]
   purchases     Purchase[]
   purchaseAttachments PurchaseAttachment[]
-  creditNotes   CreditNote[]
-  debitNotes    DebitNote[]
+  creditNotes     CreditNote[]
+  debitNotes      DebitNote[]
+  paymentReceipts PaymentReceipt[]
 
   @@index([adminId])
 }
@@ -197,10 +198,11 @@ model Client {
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
 
-  invoices  Invoice[]
-  quotes    Quote[]
-  shipments Shipment[]
-  purchases Purchase[]
+  invoices        Invoice[]
+  quotes          Quote[]
+  shipments       Shipment[]
+  purchases       Purchase[]
+  paymentReceipts PaymentReceipt[]
 }
 
 model Purchase {
@@ -299,6 +301,7 @@ model Invoice {
   attachments        InvoiceAttachment[]
   creditNotes        CreditNote[]
   debitNotes         DebitNote[]
+  paymentReceipts    PaymentReceipt[]
 
   @@index([clientId])
   @@index([userId])
@@ -443,6 +446,34 @@ model InvoiceInstallment {
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([invoiceId])
+}
+
+/** سند قبض — يُنشأ تلقائيًا عند تسجيل أي دفعة على فاتورة. */
+model PaymentReceipt {
+  id             String   @id @default(cuid())
+  receiptNumber  String   @unique
+  invoiceId      String
+  clientId       String
+  userId         String
+  amount         Float
+  currency       String   @default("USD")
+  /** CASH | BANK_TRANSFER | CHECK | CARD | OTHER */
+  paymentMethod  String   @default("BANK_TRANSFER")
+  transactionRef String?
+  paymentDate    DateTime @default(now())
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  client  Client  @relation(fields: [clientId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@index([invoiceId])
+  @@index([clientId])
+  @@index([userId])
+  @@index([paymentDate])
+  @@index([createdAt])
 }
 
 model Quote {
@@ -724,6 +755,7 @@ model CompanySettings {
   quotePrefix        String   @default("QT")
   shipmentPrefix     String   @default("SHP")
   tripPrefix         String   @default("TRP")
+  receiptPrefix      String   @default("RCP")
   nextInvoiceNumber  Int      @default(1)
   nextDraftInvoiceNumber Int  @default(1)
   nextPurchaseNumber Int      @default(1)
@@ -741,6 +773,7 @@ model CompanySettings {
   nextQuoteNumberByTag   Json @default("{}")
   nextShipmentNumber Int      @default(1)
   nextTripNumber     Int      @default(1)
+  nextReceiptNumber  Int      @default(1)
   defaultCurrency    String   @default("USD")
   defaultTaxRate     Float    @default(0)
   /** Default tax rate per currency code (e.g. { "SAR": 15, "BHD": 0 }). */
