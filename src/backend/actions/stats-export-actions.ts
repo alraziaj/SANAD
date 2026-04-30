@@ -12,6 +12,7 @@ import * as XLSX from "xlsx";
 
 const exportSchema = z.object({
   currency: z.string(),
+  docType: z.enum(["ALL", "STANDARD", "STORAGE", "SHIPPING"]).default("ALL"),
   clientMode: z.enum(["all", "one"]),
   clientId: z.string().optional(),
   periodMode: z.enum(["all", "range"]),
@@ -46,7 +47,7 @@ export async function exportStatsReportExcel(raw: unknown) {
     return { success: false as const, error: "بيانات التصدير غير صالحة." };
   }
 
-  const { currency, clientMode, clientId, periodMode, preset, from, to } = parsed.data;
+  const { currency, docType, clientMode, clientId, periodMode, preset, from, to } = parsed.data;
 
   if (clientMode === "one") {
     const id = clientId?.trim();
@@ -87,6 +88,7 @@ export async function exportStatsReportExcel(raw: unknown) {
     ...(dateWhereInvoice ? { issueDate: dateWhereInvoice } : {}),
     ...(currencyNorm !== "ALL" ? { currency: currencyNorm } : {}),
     ...(clientMode === "one" && clientId?.trim() ? { clientId: clientId.trim() } : {}),
+    ...(docType !== "ALL" ? { docType } : {}),
   };
 
   const quoteWhere = {
@@ -127,19 +129,38 @@ export async function exportStatsReportExcel(raw: unknown) {
 
   const clientNote = clientMode === "all" ? "جميع العملاء" : `عميل محدد`;
 
+  const docTypeNoteMap: Record<string, string> = {
+    ALL: "جميع الأنواع",
+    STANDARD: "فاتورة عادية",
+    STORAGE: "فاتورة تخزين",
+    SHIPPING: "فاتورة شحن",
+  };
+  const docTypeNote = docTypeNoteMap[docType] ?? docType;
+
   const metaRows = [
     ["تقرير لوحة الإحصائيات"],
     ["الفترة", rangeLabel],
     ["العملاء", clientNote],
     ["العملة", currencyNote],
+    ["نوع الفاتورة", docTypeNote],
     ["تاريخ التصدير", format(new Date(), "yyyy-MM-dd HH:mm")],
     [],
   ];
 
+  const DOC_TYPE_AR: Record<string, string> = {
+    STANDARD: "فاتورة عادية",
+    STORAGE: "فاتورة تخزين",
+    SHIPPING: "فاتورة شحن",
+  };
+
   const invoiceRows = invoices.map((inv) => {
     const remaining = (inv.total ?? 0) - (inv.amountPaid ?? 0);
+    const docTypeRaw = (inv as unknown as { docType?: string }).docType ?? "STANDARD";
+    const docTypeAr = DOC_TYPE_AR[docTypeRaw] ?? docTypeRaw;
+    const scope = inv.isInternational ? "دولية" : "محلية";
     return {
       "رقم الفاتورة": inv.invoiceNumber,
+      "نوع الفاتورة": `${docTypeAr} — ${scope}`,
       "تاريخ الإصدار": format(inv.issueDate, "yyyy-MM-dd"),
       "العميل": inv.client.name,
       "الشركة": inv.client.company?.trim() ?? "",

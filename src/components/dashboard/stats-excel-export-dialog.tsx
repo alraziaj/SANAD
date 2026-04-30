@@ -51,6 +51,7 @@ export function StatsExcelExportDialog({
   defaultCustomTo,
 }: Props) {
   const [currency, setCurrency] = useState(defaultCurrency);
+  const [docType, setDocType] = useState<"ALL" | "STANDARD" | "STORAGE" | "SHIPPING">("ALL");
   const [clientMode, setClientMode] = useState<"all" | "one">("all");
   const [clientId, setClientId] = useState("");
   const [periodMode, setPeriodMode] = useState<"all" | "range">("range");
@@ -80,6 +81,7 @@ export function StatsExcelExportDialog({
     setCustomFrom(defaultCustomFrom);
     setCustomTo(defaultCustomTo);
     setPeriodMode("range");
+    setDocType("ALL");
     setClientMode("all");
     setClientId("");
     void loadClients();
@@ -90,6 +92,7 @@ export function StatsExcelExportDialog({
     try {
       const r = await exportStatsReportExcel({
         currency,
+        docType,
         clientMode,
         clientId: clientMode === "one" ? clientId : undefined,
         periodMode,
@@ -167,6 +170,21 @@ export function StatsExcelExportDialog({
                   {c}
                 </option>
               ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-gray-800">نوع الفاتورة</label>
+            <select
+              value={docType}
+              onChange={(e) => setDocType(e.target.value as typeof docType)}
+              disabled={exporting}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+            >
+              <option value="ALL">جميع الأنواع</option>
+              <option value="STANDARD">فاتورة عادية</option>
+              <option value="STORAGE">فاتورة تخزين</option>
+              <option value="SHIPPING">فاتورة شحن</option>
             </select>
           </div>
 
