@@ -35,7 +35,7 @@ npx shadcn@latest add button card input label table dialog sheet select textarea
 #
 ##
 ##
-##
+####
 ##
 # 4. Init database
 npx prisma init
