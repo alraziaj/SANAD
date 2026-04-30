@@ -136,10 +136,20 @@ export async function exportStatsReportExcel(raw: unknown) {
     [],
   ];
 
+  const DOC_TYPE_AR: Record<string, string> = {
+    STANDARD: "فاتورة عادية",
+    STORAGE: "فاتورة تخزين",
+    SHIPPING: "فاتورة شحن",
+  };
+
   const invoiceRows = invoices.map((inv) => {
     const remaining = (inv.total ?? 0) - (inv.amountPaid ?? 0);
+    const docTypeRaw = (inv as unknown as { docType?: string }).docType ?? "STANDARD";
+    const docTypeAr = DOC_TYPE_AR[docTypeRaw] ?? docTypeRaw;
+    const scope = inv.isInternational ? "دولية" : "محلية";
     return {
       "رقم الفاتورة": inv.invoiceNumber,
+      "نوع الفاتورة": `${docTypeAr} — ${scope}`,
       "تاريخ الإصدار": format(inv.issueDate, "yyyy-MM-dd"),
       "العميل": inv.client.name,
       "الشركة": inv.client.company?.trim() ?? "",
