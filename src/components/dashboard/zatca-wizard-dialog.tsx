@@ -114,17 +114,12 @@ type Props = {
   demo?: boolean;
 };
 
-const COMPANIES = [
-  { currency: "SAR", labelAr: "مؤسسة التميز لاين", labelSub: "السعودية" },
-  { currency: "BHD", labelAr: "التميز للتجارة والخدمات", labelSub: "البحرين" },
-] as const;
-
 export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: Props) {
   const [page, setPage] = useState(0);
   const initialPeriod = defaultPeriod();
   const [from, setFrom] = useState(initialPeriod.from);
   const [to, setTo] = useState(initialPeriod.to);
-  const [currency, setCurrency] = useState<"SAR" | "BHD">("SAR");
+  const currency = "SAR";
   const [busy, setBusy] = useState(false);
   // رصيد أول المدة — يُدخله المستخدم يدوياً لميزان المراجعة والذمم
   const [openingBalance, setOpeningBalance] = useState("");
@@ -248,28 +243,6 @@ export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: 
           >
             <X className="size-5" />
           </button>
-        </div>
-
-        {/* ── Company selector ── */}
-        <div className="flex gap-2 border-b border-gray-100 bg-gray-50 px-4 py-3">
-          {COMPANIES.map((co) => (
-            <button
-              key={co.currency}
-              type="button"
-              disabled={busy}
-              onClick={() => setCurrency(co.currency)}
-              className={`flex flex-1 flex-col items-center rounded-xl border px-3 py-2 text-xs transition focus:outline-none ${
-                currency === co.currency
-                  ? "border-brand-light bg-brand-light text-white shadow-sm"
-                  : "border-gray-200 bg-white text-gray-700 hover:border-brand-light"
-              }`}
-            >
-              <span className="font-bold">{co.labelSub}</span>
-              <span className={`mt-0.5 text-[10px] ${currency === co.currency ? "text-teal-100" : "text-gray-400"}`}>
-                {co.labelAr} · {co.currency}
-              </span>
-            </button>
-          ))}
         </div>
 
         {/* ── Period settings (compact bar) ── */}
