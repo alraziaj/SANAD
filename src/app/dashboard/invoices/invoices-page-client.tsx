@@ -4403,6 +4403,23 @@ export function InvoicesPageClient({
             },
           }}
           onClose={() => setPaymentReceiptTarget(null)}
+          onPaymentSaved={(newAmountPaid) => {
+            setInvoices((prev) =>
+              prev.map((inv) => {
+                if (inv.id !== paymentReceiptTarget.id) return inv;
+                const fullyPaid = newAmountPaid >= inv.total - 1e-4;
+                return {
+                  ...inv,
+                  amountPaid: newAmountPaid,
+                  status: fullyPaid
+                    ? InvoiceStatus.PAID
+                    : inv.status === InvoiceStatus.PAID
+                      ? InvoiceStatus.PARTIALLY_PAID
+                      : inv.status,
+                };
+              }),
+            );
+          }}
         />
       ) : null}
     </div>

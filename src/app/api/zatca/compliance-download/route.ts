@@ -145,6 +145,9 @@ export async function GET(request: NextRequest) {
     const toStr = (sp.get("to") ?? "2026-03-31").trim();
     const currency = (sp.get("currency") ?? "SAR").trim().toUpperCase();
     const reportParam = (sp.get("report") ?? "").trim().toLowerCase();
+    const openingBalanceRaw = sp.get("openingBalance") ?? "";
+    const openingBalance = openingBalanceRaw ? Number(openingBalanceRaw) : 0;
+    const hasOpeningBalance = Number.isFinite(openingBalance) && openingBalance !== 0;
 
     const start = new Date(fromStr);
     start.setHours(0, 0, 0, 0);
@@ -233,7 +236,7 @@ export async function GET(request: NextRequest) {
           "ضريبة القيمة المضافة": fmt(tax),
           "إجمالي الفاتورة": fmt(safeMoney(p.total)),
           "اسم المورد": p.supplierName ?? "",
-          "رقم التسجيل بضريبة القيمة المضافة": "⚠️ أدخل يدوياً",
+          "رقم التسجيل بضريبة القيمة المضافة": (p.supplierTaxId as string | null | undefined)?.trim() || "—",
           "نوعية المشتريات": type,
           "كمية المشتريات": fmt(qty),
           "العملة": currency,
@@ -245,7 +248,7 @@ export async function GET(request: NextRequest) {
       {
         "رقم الفاتورة": "", "تاريخ الفاتورة": "", "قيمة المشتريات": "",
         "ضريبة القيمة المضافة": "", "إجمالي الفاتورة": "", "اسم المورد": "",
-        "رقم التسجيل بضريبة القيمة المضافة": "⚠️ أدخل يدوياً", "نوعية المشتريات": "",
+        "رقم التسجيل بضريبة القيمة المضافة": "", "نوعية المشتريات": "",
         "كمية المشتريات": "", "العملة": "",
       },
     ], [18, 16, 18, 22, 18, 25, 30, 18, 16, 10]);
@@ -269,7 +272,7 @@ export async function GET(request: NextRequest) {
           "إجمالي الفاتورة": fmt(safeMoney(inv.total)),
           "اسم العميل": clientName,
           "رقم التسجيل بضريبة القيمة المضافة": inv.client?.taxId ?? "",
-          "نوعية المبيعات": "خدمات / بضاعة",
+          "نوعية المبيعات": inv.docType === "STORAGE" ? "تخزين" : inv.docType === "SHIPPING" ? "شحن" : "خدمات / بضاعة",
           "كمية المبيعات": fmt(qty),
           "العملة": currency,
           "حالة الفاتورة": inv.status,
@@ -360,18 +363,30 @@ export async function GET(request: NextRequest) {
       },
     ];
 
-    // إضافة صف تنبيه: رصيد أول المدة لا يمكن استرداده تلقائياً من النظام
-    const trialBalanceWithNote = [
-      {
-        "الحساب": "⚠️ تنبيه: رصيد أول المدة",
-        "رصيد أول المدة": "غير متاح من النظام",
-        "إجمالي الحركة المدينة": "—",
-        "إجمالي الحركة الدائنة": "—",
-        "رصيد اخر المدة": "—",
-        "ملاحظات": "يُرجى إدخال أرصدة أول المدة من السجلات المحاسبية يدوياً",
-      },
-      ...trialBalanceRows,
-    ];
+    // رصيد أول المدة — يُمرَّر من المستخدم أو يبقى صفراً
+    const trialBalanceWithNote = hasOpeningBalance
+      ? [
+          {
+            "الحساب": "رصيد أول المدة (مُدخَل)",
+            "رصيد أول المدة": fmt(openingBalance),
+            "إجمالي الحركة المدينة": "—",
+            "إجمالي الحركة الدائنة": "—",
+            "رصيد اخر المدة": fmt(openingBalance),
+            "ملاحظات": "رصيد مُدخَل يدوياً",
+          },
+          ...trialBalanceRows,
+        ]
+      : [
+          {
+            "الحساب": "⚠️ رصيد أول المدة",
+            "رصيد أول المدة": "أدخل يدوياً من النظام المحاسبي",
+            "إجمالي الحركة المدينة": "—",
+            "إجمالي الحركة الدائنة": "—",
+            "رصيد اخر المدة": "—",
+            "ملاحظات": "أدخل رصيد أول المدة في معالج الهيئة قبل التنزيل",
+          },
+          ...trialBalanceRows,
+        ];
 
     const tbWb = XLSX.utils.book_new();
     const tbWs = makeSheet(trialBalanceWithNote, [38, 22, 26, 26, 20, 42]);
@@ -433,7 +448,7 @@ export async function GET(request: NextRequest) {
     const arSummaryRows = Array.from(clientMap.values()).map((c) => ({
       "اسم العميل":              c.name,
       "رقم التسجيل الضريبي":    c.taxId || "—",
-      "رصيد أول المدة":         "أدخل يدوياً",
+      "رصيد أول المدة":         hasOpeningBalance ? fmt(openingBalance / Math.max(1, clientMap.size)) : "أدخل يدوياً",
       "الحركة المدينة (فواتير)": fmt(c.debit),
       "الحركة الدائنة (تحصيلات)": fmt(c.credit),
       "رصيد اخر المدة":          fmt(Math.max(0, c.debit - c.credit)),

@@ -66,7 +66,74 @@ export function NotesPageClient({
         {loadError ? <p className="mt-2 text-sm text-red-600">{loadError}</p> : null}
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
+      {/* Mobile cards */}
+      <div className="flex flex-col gap-3 sm:hidden">
+        {rows.length === 0 ? (
+          <p className="rounded-xl border border-gray-200 bg-white px-4 py-12 text-center text-sm text-gray-500 shadow-sm">
+            لا توجد إشعارات بعد. أنشئ إشعاراً من قائمة الفواتير بعد تأكيد الفاتورة والدفع الكامل.
+          </p>
+        ) : (
+          rows.map(({ kind, row }) => {
+            const num =
+              kind === "credit"
+                ? (row as CN).creditNoteNumber
+                : (row as DN).debitNoteNumber;
+            const pdfKey = `${kind}:${row.id}`;
+            const loading = busyPdf === pdfKey;
+            return (
+              <div key={`${kind}-${row.id}`} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  {kind === "credit" ? (
+                    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                      إشعار دائن
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                      إشعار مدين
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void downloadPdf(kind, row.id)}
+                    disabled={loading || busyPdf !== null}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-brand-light/40 bg-brand-light/10 px-2.5 py-1.5 text-xs font-semibold text-brand-dark hover:bg-brand-light/20 disabled:opacity-50"
+                  >
+                    {loading ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <FileDown className="size-3.5" aria-hidden />}
+                    PDF
+                  </button>
+                </div>
+                <div className="space-y-1.5 text-sm">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-gray-500">الرقم</span>
+                    <span className="font-medium text-brand-dark">{num}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-gray-500">التاريخ</span>
+                    <span className="text-gray-700">{formatDate(row.issueDate)}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-gray-500">الفاتورة الأصلية</span>
+                    <span className="text-gray-700">{row.invoice.invoiceNumber}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-gray-500">العميل</span>
+                    <span className="text-gray-700">{row.invoice.client?.name ?? "—"}</span>
+                  </div>
+                  <div className="flex justify-between gap-2 border-t border-gray-100 pt-1.5">
+                    <span className="font-semibold text-gray-700">الإجمالي</span>
+                    <span className="tabular-nums font-semibold text-gray-900">
+                      {formatDecimal(row.total, 2)} {row.currency}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop table */}
+      <div className="hidden overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm sm:block">
         <table className="min-w-full divide-y divide-gray-100 text-sm">
           <thead className="bg-gray-50/90">
             <tr>

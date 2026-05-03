@@ -153,7 +153,7 @@ export async function createPurchase(data: unknown) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  const { notes, totalAmount, taxableInputMode, taxableAmount, nonVatLines, clientId, ...rest } = parsed.data;
+  const { notes, totalAmount, taxableInputMode, taxableAmount, nonVatLines, clientId, supplierTaxId, ...rest } = parsed.data;
   const computed = computePurchaseTotals({
     taxRate: rest.taxRate,
     taxableInputMode: taxableInputMode as "INCLUSIVE_TOTAL" | "VAT_ONLY" | "NON_TAX_INVOICE" | undefined,
@@ -169,6 +169,7 @@ export async function createPurchase(data: unknown) {
       user: { connect: { id: ownerId } },
       purchaseNumber,
       supplierName: rest.supplierName.trim(),
+      supplierTaxId: supplierTaxId?.trim() || null,
       client: clientId ? { connect: { id: clientId } } : undefined,
       issueDate: rest.issueDate,
       currency: rest.currency,
@@ -197,7 +198,7 @@ export async function updatePurchase(id: string, data: unknown) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  const { notes, totalAmount, taxableInputMode, taxableAmount, nonVatLines, clientId, ...rest } = parsed.data;
+  const { notes, totalAmount, taxableInputMode, taxableAmount, nonVatLines, clientId, supplierTaxId, ...rest } = parsed.data;
   const computed = computePurchaseTotals({
     taxRate: rest.taxRate,
     taxableInputMode: taxableInputMode as "INCLUSIVE_TOTAL" | "VAT_ONLY" | "NON_TAX_INVOICE" | undefined,
@@ -212,6 +213,7 @@ export async function updatePurchase(id: string, data: unknown) {
       where: { id },
       data: {
         supplierName: rest.supplierName.trim(),
+        supplierTaxId: supplierTaxId?.trim() || null,
         clientId: clientId ? clientId : null,
         issueDate: rest.issueDate,
         currency: rest.currency,

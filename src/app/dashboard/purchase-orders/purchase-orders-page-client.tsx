@@ -11,12 +11,12 @@ import { QUOTE_CURRENCY_OPTIONS as CURRENCIES } from "@/frontend/constants/quote
 import { formatDate, formatDecimal } from "@/frontend/format";
 import {
   Building2,
+  ClipboardList,
   FileDown,
   Globe,
   Loader2,
   Pencil,
   Plus,
-  Search,
   Trash2,
   X,
 } from "lucide-react";
@@ -109,11 +109,10 @@ function fmtMoney(n: number, cur: string) {
 type Props = { initialPurchaseOrders: PoRow[] };
 
 export function PurchaseOrdersPageClient({ initialPurchaseOrders }: Props) {
-  const { setRight: setTopbarRight } = useDashboardTopbarActions();
+  useDashboardTopbarActions();
 
   const [pos, setPos] = useState<PoRow[]>(initialPurchaseOrders);
-  const [filterSearch, setFilterSearch] = useState("");
-  const [filtersVisible, setFiltersVisible] = useState(true);
+  const [rowBusy, setRowBusy] = useState<{ id: string; kind: "download" } | null>(null);
 
   // ── Unified create/edit modal ──────────────────────────────────────────────
   const [modalOpen, setModalOpen] = useState(false);
@@ -137,7 +136,6 @@ export function PurchaseOrdersPageClient({ initialPurchaseOrders }: Props) {
   // Delete
   const [deleteTarget, setDeleteTarget] = useState<PoRow | null>(null);
   const [deleteSaving, setDeleteSaving] = useState(false);
-  const [rowBusy, setRowBusy] = useState<{ id: string; kind: "download" } | null>(null);
 
   // Lock body scroll when modal is open
   useEffect(() => {
@@ -146,31 +144,28 @@ export function PurchaseOrdersPageClient({ initialPurchaseOrders }: Props) {
     return () => { document.documentElement.style.overflow = ""; };
   }, [modalOpen]);
 
-  const toggleFilters = useCallback(() => {
-    setFiltersVisible((v) => {
-      if (v) setFilterSearch("");
-      return !v;
-    });
-  }, []);
-
-  useEffect(() => {
-    setTopbarRight(
-      <button
-        type="button"
-        className="inline-flex size-11 items-center justify-center rounded-xl bg-white/10 text-white shadow-sm ring-1 ring-white/15 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
-        onClick={toggleFilters}
-        aria-label={filtersVisible ? "إخفاء البحث" : "إظهار البحث"}
-      >
-        <Search className="h-5 w-5" aria-hidden />
-      </button>,
-    );
-    return () => setTopbarRight(null);
-  }, [filtersVisible, setTopbarRight, toggleFilters]);
-
   const refreshList = useCallback(async () => {
     const r = await getPurchaseOrders({ limit: 200 });
     if (r.success) setPos(r.data.data as PoRow[]);
   }, []);
+
+  async function downloadPdf(po: PoRow) {
+    setRowBusy({ id: po.id, kind: "download" });
+    try {
+      const res = await fetch(`/api/purchase-orders/${po.id}/pdf`, { credentials: "include" });
+      if (!res.ok) { toast.error("تعذر تنزيل ملف PDF"); return; }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${po.poNumber}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch { toast.error("تعذر تنزيل ملف PDF"); }
+    finally { setRowBusy(null); }
+  }
 
   // ── Open / close ──────────────────────────────────────────────────────────
   function openNew() {
@@ -209,8 +204,7 @@ export function PurchaseOrdersPageClient({ initialPurchaseOrders }: Props) {
             key: it.id,
             description: it.description,
             quantity: String(it.quantity),
-            unitPrice:
-              it.unitPrice !== null && it.unitPrice !== undefined ? String(it.unitPrice) : "",
+            unitPrice: it.unitPrice !== null && it.unitPrice !== undefined ? String(it.unitPrice) : "",
           }))
         : [newLine()],
     );
@@ -293,25 +287,6 @@ export function PurchaseOrdersPageClient({ initialPurchaseOrders }: Props) {
     }
   }
 
-  // ── PDF ───────────────────────────────────────────────────────────────────
-  async function downloadPdf(po: PoRow) {
-    setRowBusy({ id: po.id, kind: "download" });
-    try {
-      const res = await fetch(`/api/purchase-orders/${po.id}/pdf`, { credentials: "include" });
-      if (!res.ok) { toast.error("تعذر تنزيل ملف PDF"); return; }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${po.poNumber}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch { toast.error("تعذر تنزيل ملف PDF"); }
-    finally { setRowBusy(null); }
-  }
-
   // ── Line items ────────────────────────────────────────────────────────────
   function updateLine(key: string, field: keyof PoLine, value: string) {
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, [field]: value } : l)));
@@ -336,17 +311,6 @@ export function PurchaseOrdersPageClient({ initialPurchaseOrders }: Props) {
   }
 
   // ── Derived ───────────────────────────────────────────────────────────────
-  const filtered = filterSearch.trim()
-    ? pos.filter((p) => {
-        const q = filterSearch.toLowerCase();
-        return (
-          p.poNumber.toLowerCase().includes(q) ||
-          p.supplierName.toLowerCase().includes(q) ||
-          (p.customCompanyName ?? "").toLowerCase().includes(q)
-        );
-      })
-    : pos;
-
   const subtotalPrev = computeSubtotal(lines);
   const taxRateNum = parseFloat(taxRate) || 0;
   const taxAmtPrev = (subtotalPrev * taxRateNum) / 100;
@@ -358,115 +322,131 @@ export function PurchaseOrdersPageClient({ initialPurchaseOrders }: Props) {
     <div className="space-y-6" dir="rtl">
 
       {/* Page header */}
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-brand-dark">طلبات الشراء</h1>
-          <p className="mt-0.5 text-sm text-gray-500">إصدار وإدارة أوامر الشراء</p>
         </div>
         <button
           type="button"
           onClick={openNew}
-          className="inline-flex items-center gap-2 rounded-xl bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-dark"
+          className="inline-flex items-center gap-2 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
         >
-          <Plus className="h-4 w-4" aria-hidden />
-          طلب شراء
+          <span className="inline-flex size-9 items-center justify-center rounded-xl bg-brand-light text-white shadow-sm" aria-hidden>
+            <ClipboardList className="h-4 w-4" strokeWidth={2.25} />
+          </span>
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Plus className="h-4 w-4 text-brand-light" strokeWidth={2.75} aria-hidden />
+            طلب شراء جديد
+          </span>
         </button>
       </div>
 
-      {/* Search */}
-      {filtersVisible && (
-        <div className="flex items-center gap-3">
-          <div className="relative max-w-xs flex-1">
-            <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden />
-            <input
-              type="text"
-              placeholder="بحث بالرقم أو المورد..."
-              value={filterSearch}
-              onChange={(e) => setFilterSearch(e.target.value)}
-              className="block w-full rounded-lg border border-gray-200 bg-white py-2 pe-9 ps-3 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-dark"
-            />
-          </div>
+      {/* ── Purchase orders list ── */}
+      {pos.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-gray-200 bg-white py-20 text-gray-400">
+          <ClipboardList className="h-10 w-10 opacity-40" />
+          <p className="text-sm font-medium">لا توجد طلبات شراء بعد</p>
         </div>
-      )}
-
-      {/* Table */}
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-        {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-20 text-gray-400">
-            <Building2 className="h-10 w-10 opacity-40" />
-            <p className="text-sm font-medium">لا توجد طلبات شراء</p>
-            <button
-              type="button"
-              onClick={openNew}
-              className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-brand-dark px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-light"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              إنشاء طلب شراء
-            </button>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px] text-sm">
-              <thead>
-                <tr className="border-b border-gray-100 bg-gray-50 text-xs font-semibold text-gray-500">
-                  <th className="py-3 pe-4 ps-4 text-start">رقم الطلب</th>
-                  <th className="py-3 text-start">الشركة</th>
-                  <th className="py-3 text-start">المورد</th>
-                  <th className="py-3 text-start">التاريخ</th>
-                  <th className="py-3 text-start">العملة</th>
-                  <th className="py-3 text-end">الإجمالي</th>
-                  <th className="py-3 pe-4 text-end">إجراءات</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {filtered.map((po) => {
-                  const busy = rowBusy?.id === po.id;
-                  return (
-                    <tr key={po.id} className="hover:bg-gray-50">
-                      <td className="py-3 pe-4 ps-4 font-mono text-xs font-semibold text-brand-dark">
-                        {po.poNumber}
-                      </td>
-                      <td className="py-3 text-gray-700">
-                        <span className="inline-flex items-center gap-1.5">
-                          {po.companyType === "CUSTOM"
-                            ? <Globe className="h-3.5 w-3.5 shrink-0 text-gray-400" />
-                            : <Building2 className="h-3.5 w-3.5 shrink-0 text-brand-dark/60" />}
-                          <span className="max-w-[160px] truncate">
-                            {companyLabel(po.companyType, po.customCompanyName)}
+      ) : (
+        <>
+          {/* Desktop table */}
+          <div className="hidden overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm sm:block">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[700px] text-sm">
+                <thead>
+                  <tr className="border-b border-gray-100 bg-gray-50 text-xs font-semibold text-gray-500">
+                    <th className="py-3 pe-4 ps-4 text-start">رقم الطلب</th>
+                    <th className="py-3 text-start">الشركة</th>
+                    <th className="py-3 text-start">المورد</th>
+                    <th className="py-3 text-start">التاريخ</th>
+                    <th className="py-3 text-start">العملة</th>
+                    <th className="py-3 text-end">الإجمالي</th>
+                    <th className="py-3 pe-4 text-end">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {pos.map((po) => {
+                    const busy = rowBusy?.id === po.id;
+                    return (
+                      <tr key={po.id} className="hover:bg-gray-50">
+                        <td className="py-3 pe-4 ps-4 font-mono text-xs font-semibold text-brand-dark">{po.poNumber}</td>
+                        <td className="py-3 text-gray-700">
+                          <span className="inline-flex items-center gap-1.5">
+                            {po.companyType === "CUSTOM"
+                              ? <Globe className="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                              : <Building2 className="h-3.5 w-3.5 shrink-0 text-brand-dark/60" />}
+                            <span className="max-w-[160px] truncate">{companyLabel(po.companyType, po.customCompanyName)}</span>
                           </span>
-                        </span>
-                      </td>
-                      <td className="py-3 font-medium text-gray-800">{po.supplierName}</td>
-                      <td className="py-3 text-xs text-gray-500">{formatDate(po.issueDate)}</td>
-                      <td className="py-3 text-xs text-gray-500">{po.currency}</td>
-                      <td className="py-3 text-end font-semibold text-gray-800">
-                        {po.total > 0 ? fmtMoney(po.total, po.currency) : "—"}
-                      </td>
-                      <td className="py-3 pe-4">
-                        <div className="flex items-center justify-end gap-1">
-                          <button type="button" onClick={() => void downloadPdf(po)} disabled={busy}
-                            title="تنزيل PDF"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-brand-dark disabled:opacity-50">
-                            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-                          </button>
-                          <button type="button" onClick={() => openEdit(po)} title="تعديل"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-brand-dark">
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                          <button type="button" onClick={() => setDeleteTarget(po)} title="حذف"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600">
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+                        <td className="py-3 font-medium text-gray-800">{po.supplierName}</td>
+                        <td className="py-3 text-xs text-gray-500">{formatDate(po.issueDate)}</td>
+                        <td className="py-3 text-xs text-gray-500">{po.currency}</td>
+                        <td className="py-3 text-end font-semibold text-gray-800">
+                          {po.total > 0 ? fmtMoney(po.total, po.currency) : "—"}
+                        </td>
+                        <td className="py-3 pe-4">
+                          <div className="flex items-center justify-end gap-1">
+                            <button type="button" onClick={() => void downloadPdf(po)} disabled={busy} title="تنزيل PDF"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-brand-dark disabled:opacity-50">
+                              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                            </button>
+                            <button type="button" onClick={() => openEdit(po)} title="تعديل"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-brand-dark">
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button type="button" onClick={() => setDeleteTarget(po)} title="حذف"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600">
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-        )}
-      </div>
+
+          {/* Mobile cards */}
+          <div className="space-y-3 sm:hidden">
+            {pos.map((po) => {
+              const busy = rowBusy?.id === po.id;
+              return (
+                <div key={po.id} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                  <div className="mb-3 flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-mono text-xs font-bold text-brand-dark">{po.poNumber}</p>
+                      <p className="mt-0.5 truncate text-sm font-semibold text-gray-800">{po.supplierName}</p>
+                      <p className="mt-0.5 truncate text-xs text-gray-500">{companyLabel(po.companyType, po.customCompanyName)}</p>
+                    </div>
+                    <div className="shrink-0 text-end">
+                      <p className="text-sm font-bold text-brand-dark">
+                        {po.total > 0 ? fmtMoney(po.total, po.currency) : "—"}
+                      </p>
+                      <p className="mt-0.5 text-xs text-gray-400">{formatDate(po.issueDate)}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-end gap-1 border-t border-gray-100 pt-2">
+                    <button type="button" onClick={() => void downloadPdf(po)} disabled={busy} title="تنزيل PDF"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-brand-dark disabled:opacity-50">
+                      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                    </button>
+                    <button type="button" onClick={() => openEdit(po)} title="تعديل"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-brand-dark">
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button type="button" onClick={() => setDeleteTarget(po)} title="حذف"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
 
       {/* ══════════════════════════════════════════════════════════════════════
           Single unified popup — create & edit
@@ -502,7 +482,7 @@ export function PurchaseOrdersPageClient({ initialPurchaseOrders }: Props) {
 
                 {/* ① Company selection */}
                 <div>
-                  <p className="mb-3 text-sm font-bold text-brand-dark">الشركة المُصدِرة</p>
+                  <p className="mb-3 text-sm font-bold text-brand-dark">طلب شراء من :</p>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     {/* Saudi */}
                     <button type="button" onClick={() => handleCompanyChange("SAUDI")}
@@ -629,63 +609,192 @@ export function PurchaseOrdersPageClient({ initialPurchaseOrders }: Props) {
 
                 {/* ④ Line items */}
                 <div>
-                  <div className="mb-3 flex items-center justify-between">
-                    <p className="text-sm font-bold text-brand-dark">البنود</p>
-                    <button type="button" onClick={addLine}
-                      className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50">
-                      <Plus className="h-3 w-3" /> إضافة بند
-                    </button>
+                  <p className="mb-3 text-sm font-bold text-brand-dark">البنود</p>
+
+                  <div className="w-full min-w-0 max-w-full overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-inner">
+                    {/* Desktop table */}
+                    <table className="hidden w-full min-w-0 table-fixed border-collapse text-sm [&_td]:break-words [&_th]:break-words sm:table">
+                      <thead>
+                        <tr className="border-b border-gray-200 bg-gray-50 text-xs font-semibold text-gray-700">
+                          <th className="w-10 whitespace-nowrap px-2 py-2.5 text-center">#</th>
+                          <th className="min-w-0 px-2 py-2.5 text-right">الوصف</th>
+                          <th className="w-28 whitespace-nowrap px-2 py-2.5 text-center">سعر الوحدة</th>
+                          <th className="w-24 whitespace-nowrap px-2 py-2.5 text-center">الكمية</th>
+                          <th className="w-32 whitespace-nowrap px-2 py-2.5 text-center">إجمالي البند</th>
+                          <th className="w-10 px-1 py-2.5 text-center" aria-label="حذف" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {lines.map((line, idx) => {
+                          const qty = parseFloat(line.quantity) || 0;
+                          const price = line.unitPrice.trim() ? parseFloat(line.unitPrice) || 0 : null;
+                          const lineTotal = price !== null ? qty * price : null;
+                          return (
+                            <tr
+                              key={line.key}
+                              className="border-b border-gray-100 align-middle transition-colors odd:bg-white even:bg-gray-50/40 hover:bg-brand-light/[0.04]"
+                            >
+                              <td className="px-2 py-1.5 text-center text-xs font-medium text-gray-500">{idx + 1}</td>
+                              <td className="px-2 py-1.5">
+                                <input
+                                  value={line.description}
+                                  onChange={(e) => updateLine(line.key, "description", e.target.value)}
+                                  onKeyDown={(e) => handleLineEnter(e, "description", idx)}
+                                  data-po-col="description"
+                                  data-po-row={idx}
+                                  placeholder="وصف البند"
+                                  className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                                />
+                              </td>
+                              <td className="px-2 py-1.5">
+                                <input
+                                  type="number"
+                                  inputMode="decimal"
+                                  min={0}
+                                  step="any"
+                                  value={line.unitPrice}
+                                  onChange={(e) => updateLine(line.key, "unitPrice", e.target.value)}
+                                  onKeyDown={(e) => handleLineEnter(e, "unitPrice", idx)}
+                                  data-po-col="unitPrice"
+                                  data-po-row={idx}
+                                  placeholder="—"
+                                  className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm tabular-nums placeholder:text-gray-300 focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                                  dir="ltr"
+                                />
+                              </td>
+                              <td className="px-2 py-1.5">
+                                <input
+                                  type="number"
+                                  inputMode="decimal"
+                                  min={0}
+                                  step="any"
+                                  value={line.quantity}
+                                  onChange={(e) => updateLine(line.key, "quantity", e.target.value)}
+                                  onKeyDown={(e) => handleLineEnter(e, "quantity", idx)}
+                                  data-po-col="quantity"
+                                  data-po-row={idx}
+                                  className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                                  dir="ltr"
+                                />
+                              </td>
+                              <td className="px-2 py-1.5">
+                                <div
+                                  className="rounded-md border border-gray-200 bg-gray-100/80 px-2 py-1.5 text-center text-sm tabular-nums text-gray-900"
+                                  dir="ltr"
+                                >
+                                  {lineTotal !== null ? (
+                                    <>{formatDecimal(lineTotal, 2)} <span className="text-xs text-gray-600">{currency}</span></>
+                                  ) : (
+                                    <span className="text-gray-300">—</span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-1 py-1.5 text-center">
+                                {lines.length > 1 ? (
+                                  <button
+                                    type="button"
+                                    className="inline-flex rounded-md p-1.5 text-red-600 hover:bg-red-50"
+                                    title="حذف السطر"
+                                    aria-label="حذف السطر"
+                                    onClick={() => removeLine(line.key)}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                ) : (
+                                  <span className="inline-block w-8 text-center text-gray-300">—</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+
+                    {/* Mobile cards */}
+                    <div className="space-y-3 p-3 sm:hidden">
+                      {lines.map((line, idx) => {
+                        const qty = parseFloat(line.quantity) || 0;
+                        const price = line.unitPrice.trim() ? parseFloat(line.unitPrice) || 0 : null;
+                        const lineTotal = price !== null ? qty * price : null;
+                        return (
+                          <div key={line.key} className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
+                            <div className="mb-2 flex items-center justify-between">
+                              <span className="text-xs font-semibold text-gray-500">بند #{idx + 1}</span>
+                              {lines.length > 1 ? (
+                                <button
+                                  type="button"
+                                  className="inline-flex rounded-md p-1.5 text-red-600 hover:bg-red-50"
+                                  aria-label="حذف السطر"
+                                  title="حذف السطر"
+                                  onClick={() => removeLine(line.key)}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              ) : null}
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div className="col-span-2">
+                                <label className="mb-1 block text-xs font-medium text-gray-700">الوصف</label>
+                                <input
+                                  value={line.description}
+                                  onChange={(e) => updateLine(line.key, "description", e.target.value)}
+                                  placeholder="وصف البند"
+                                  className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-xs font-medium text-gray-700">سعر الوحدة</label>
+                                <input
+                                  type="number"
+                                  inputMode="decimal"
+                                  min={0}
+                                  step="any"
+                                  value={line.unitPrice}
+                                  onChange={(e) => updateLine(line.key, "unitPrice", e.target.value)}
+                                  placeholder="—"
+                                  className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm tabular-nums placeholder:text-gray-300 focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                                  dir="ltr"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-xs font-medium text-gray-700">الكمية</label>
+                                <input
+                                  type="number"
+                                  inputMode="decimal"
+                                  min={0}
+                                  step="any"
+                                  value={line.quantity}
+                                  onChange={(e) => updateLine(line.key, "quantity", e.target.value)}
+                                  className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm tabular-nums focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
+                                  dir="ltr"
+                                />
+                              </div>
+                              {lineTotal !== null ? (
+                                <div className="col-span-2">
+                                  <label className="mb-1 block text-xs font-medium text-gray-700">إجمالي البند</label>
+                                  <div
+                                    className="rounded-md border border-gray-200 bg-gray-100/80 px-2 py-1.5 text-center text-sm tabular-nums text-gray-900"
+                                    dir="ltr"
+                                  >
+                                    {formatDecimal(lineTotal, 2)}{" "}
+                                    <span className="text-xs text-gray-600">{currency}</span>
+                                  </div>
+                                </div>
+                              ) : null}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  {/* Column headers */}
-                  <div className="mb-1 hidden grid-cols-[1fr_72px_112px_28px] gap-2 text-[11px] font-semibold text-gray-400 sm:grid">
-                    <span>الوصف</span>
-                    <span className="text-center">الكمية</span>
-                    <span className="text-center">السعر (اختياري)</span>
-                    <span />
-                  </div>
-
-                  <div className="space-y-2">
-                    {lines.map((line, idx) => (
-                      <div key={line.key} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_72px_112px_28px]">
-                        <input
-                          type="text"
-                          value={line.description}
-                          onChange={(e) => updateLine(line.key, "description", e.target.value)}
-                          placeholder={`البند ${idx + 1}`}
-                          data-po-col="description"
-                          data-po-row={idx}
-                          onKeyDown={(e) => handleLineEnter(e, "description", idx)}
-                          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-dark"
-                        />
-                        <input
-                          type="number"
-                          value={line.quantity}
-                          onChange={(e) => updateLine(line.key, "quantity", e.target.value)}
-                          min="0" step="1" placeholder="1"
-                          data-po-col="quantity"
-                          data-po-row={idx}
-                          onKeyDown={(e) => handleLineEnter(e, "quantity", idx)}
-                          className="rounded-lg border border-gray-300 px-2 py-2 text-center text-sm focus:border-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-dark"
-                        />
-                        <input
-                          type="number"
-                          value={line.unitPrice}
-                          onChange={(e) => updateLine(line.key, "unitPrice", e.target.value)}
-                          min="0" step="0.01" placeholder="—"
-                          data-po-col="unitPrice"
-                          data-po-row={idx}
-                          onKeyDown={(e) => handleLineEnter(e, "unitPrice", idx)}
-                          className="rounded-lg border border-gray-300 px-2 py-2 text-center text-sm placeholder:text-gray-300 focus:border-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-dark"
-                        />
-                        <button type="button" onClick={() => removeLine(line.key)}
-                          disabled={lines.length <= 1}
-                          className="inline-flex h-9 w-7 items-center justify-center rounded-lg text-gray-300 hover:bg-red-50 hover:text-red-500 disabled:pointer-events-none">
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={addLine}
+                    className="mt-2 text-sm font-medium text-brand-light hover:underline"
+                  >
+                    + إضافة بند
+                  </button>
 
                   {/* Totals preview */}
                   {hasAnyPrice && (

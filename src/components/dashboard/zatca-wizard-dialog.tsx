@@ -114,16 +114,24 @@ type Props = {
   demo?: boolean;
 };
 
+const COMPANIES = [
+  { currency: "SAR", labelAr: "مؤسسة التميز لاين", labelSub: "السعودية" },
+  { currency: "BHD", labelAr: "التميز للتجارة والخدمات", labelSub: "البحرين" },
+] as const;
+
 export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: Props) {
   const [page, setPage] = useState(0);
   const initialPeriod = defaultPeriod();
   const [from, setFrom] = useState(initialPeriod.from);
   const [to, setTo] = useState(initialPeriod.to);
-  const [currency, setCurrency] = useState("SAR");
+  const [currency, setCurrency] = useState<"SAR" | "BHD">("SAR");
   const [busy, setBusy] = useState(false);
+  // رصيد أول المدة — يُدخله المستخدم يدوياً لميزان المراجعة والذمم
+  const [openingBalance, setOpeningBalance] = useState("");
 
   const total = REQUIREMENTS.length;
   const req = REQUIREMENTS[page]!;
+  const needsOpeningBalance = req.id === "trial-balance" || req.id === "receivables";
 
   async function handleDownload() {
     if (!from || !to) { toast.error("اختر الفترة (من / إلى)."); return; }
@@ -132,6 +140,8 @@ export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: 
     try {
       const params: Record<string, string> = { from, to, currency, report: req.id };
       if (demo) params.demo = "1";
+      const ob = openingBalance.trim().replace(",", ".");
+      if (ob && Number.isFinite(Number(ob))) params.openingBalance = ob;
       const qs = new URLSearchParams(params);
       const res = await fetch(`/api/zatca/compliance-download?${qs.toString()}`, { credentials: "include" });
       if (!res.ok) {
@@ -156,6 +166,8 @@ export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: 
     try {
       const params: Record<string, string> = { from, to, currency };
       if (demo) params.demo = "1";
+      const ob = openingBalance.trim().replace(",", ".");
+      if (ob && Number.isFinite(Number(ob))) params.openingBalance = ob;
       const qs = new URLSearchParams(params);
       const res = await fetch(`/api/zatca/compliance-download?${qs.toString()}`, { credentials: "include" });
       if (!res.ok) {
@@ -200,18 +212,18 @@ export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: 
         onClick={() => setPage((p) => Math.min(p + 1, total - 1))}
         disabled={isLast || busy}
         aria-label="التالي"
-        className="absolute left-4 top-1/2 z-20 hidden -translate-y-1/2 rounded-full bg-white p-3 shadow-lg transition hover:bg-teal-50 disabled:opacity-30 sm:left-8 sm:block"
+        className="absolute left-4 top-1/2 z-20 hidden -translate-y-1/2 rounded-full bg-white p-3 shadow-lg transition hover:bg-blue-50 disabled:opacity-30 sm:left-8 sm:block"
       >
-        <ChevronLeft className="size-6 text-teal-700" />
+        <ChevronLeft className="size-6 text-brand-dark" />
       </button>
       <button
         type="button"
         onClick={() => setPage((p) => Math.max(p - 1, 0))}
         disabled={isFirst || busy}
         aria-label="السابق"
-        className="absolute right-4 top-1/2 z-20 hidden -translate-y-1/2 rounded-full bg-white p-3 shadow-lg transition hover:bg-teal-50 disabled:opacity-30 sm:right-8 sm:block"
+        className="absolute right-4 top-1/2 z-20 hidden -translate-y-1/2 rounded-full bg-white p-3 shadow-lg transition hover:bg-blue-50 disabled:opacity-30 sm:right-8 sm:block"
       >
-        <ChevronRight className="size-6 text-teal-700" />
+        <ChevronRight className="size-6 text-brand-dark" />
       </button>
 
       {/* Card */}
@@ -221,9 +233,9 @@ export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: 
         onMouseDown={(e) => e.stopPropagation()}
       >
         {/* ── Header ── */}
-        <div className="flex items-center justify-between border-b border-gray-100 bg-teal-700 px-5 py-4 text-white">
+        <div className="flex items-center justify-between border-b border-gray-100 bg-brand-dark px-5 py-4 text-white">
           <div>
-            <p className="text-xs font-medium text-teal-200">متطلبات هيئة الزكاة والضريبة والجمارك</p>
+            <p className="text-xs font-medium text-blue-200">متطلبات هيئة الزكاة والضريبة والجمارك</p>
             <p className="mt-0.5 text-sm font-bold">
               {page + 1} من {total}
             </p>
@@ -231,16 +243,38 @@ export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: 
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 hover:bg-teal-600"
+            className="rounded-lg p-1.5 hover:bg-brand-light"
             aria-label="إغلاق"
           >
             <X className="size-5" />
           </button>
         </div>
 
+        {/* ── Company selector ── */}
+        <div className="flex gap-2 border-b border-gray-100 bg-gray-50 px-4 py-3">
+          {COMPANIES.map((co) => (
+            <button
+              key={co.currency}
+              type="button"
+              disabled={busy}
+              onClick={() => setCurrency(co.currency)}
+              className={`flex flex-1 flex-col items-center rounded-xl border px-3 py-2 text-xs transition focus:outline-none ${
+                currency === co.currency
+                  ? "border-brand-light bg-brand-light text-white shadow-sm"
+                  : "border-gray-200 bg-white text-gray-700 hover:border-brand-light"
+              }`}
+            >
+              <span className="font-bold">{co.labelSub}</span>
+              <span className={`mt-0.5 text-[10px] ${currency === co.currency ? "text-teal-100" : "text-gray-400"}`}>
+                {co.labelAr} · {co.currency}
+              </span>
+            </button>
+          ))}
+        </div>
+
         {/* ── Period settings (compact bar) ── */}
         <div className="grid grid-cols-2 gap-2 border-b border-gray-100 bg-gray-50 px-3 py-2.5 text-xs sm:flex sm:flex-wrap sm:items-center sm:gap-3 sm:px-5">
-          <span className="col-span-2 font-medium text-gray-500 sm:col-auto">الإعدادات:</span>
+          <span className="col-span-2 font-medium text-gray-500 sm:col-auto">الفترة:</span>
           <label className="flex items-center gap-1 text-gray-700">
             من
             <input
@@ -248,7 +282,7 @@ export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: 
               value={from}
               onChange={(e) => setFrom(e.target.value)}
               disabled={busy}
-              className="min-w-0 flex-1 rounded border border-gray-300 px-1.5 py-1 text-xs focus:border-teal-500 focus:outline-none sm:flex-none"
+              className="min-w-0 flex-1 rounded border border-gray-300 px-1.5 py-1 text-xs focus:border-brand-light focus:outline-none sm:flex-none"
               dir="ltr"
             />
           </label>
@@ -259,22 +293,9 @@ export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: 
               value={to}
               onChange={(e) => setTo(e.target.value)}
               disabled={busy}
-              className="min-w-0 flex-1 rounded border border-gray-300 px-1.5 py-1 text-xs focus:border-teal-500 focus:outline-none sm:flex-none"
+              className="min-w-0 flex-1 rounded border border-gray-300 px-1.5 py-1 text-xs focus:border-brand-light focus:outline-none sm:flex-none"
               dir="ltr"
             />
-          </label>
-          <label className="col-span-2 flex items-center gap-1 text-gray-700 sm:col-auto">
-            العملة
-            <select
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
-              disabled={busy}
-              className="min-w-0 flex-1 rounded border border-gray-300 px-1.5 py-1 text-xs focus:border-teal-500 focus:outline-none sm:flex-none"
-            >
-              {availableCurrencies.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
           </label>
         </div>
 
@@ -283,7 +304,7 @@ export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: 
           {/* Requirement number + format badge */}
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
             <div className="flex items-start gap-2 sm:items-center sm:gap-3">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-teal-700 text-base font-bold text-white sm:size-10">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-dark text-base font-bold text-white sm:size-10">
                 {req.num}
               </span>
               <h2 className="text-sm font-bold leading-snug text-gray-900">{req.title}</h2>
@@ -321,6 +342,29 @@ export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: 
             </div>
           </div>
 
+          {/* رصيد أول المدة — يظهر فقط في ميزان المراجعة والذمم */}
+          {needsOpeningBalance && (
+            <div className="mt-4 rounded-xl border border-brand-dark/20 bg-blue-50 p-3">
+              <label className="mb-1.5 block text-xs font-semibold text-brand-dark">
+                رصيد أول المدة (اختياري)
+              </label>
+              <p className="mb-2 text-[11px] text-gray-500">
+                أدخل الرصيد الإجمالي المرحَّل من الفترة السابقة. لا يمكن استرداده تلقائياً من النظام.
+              </p>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="any"
+                value={openingBalance}
+                onChange={(e) => setOpeningBalance(e.target.value)}
+                disabled={busy}
+                placeholder="0.00"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:opacity-60"
+                dir="ltr"
+              />
+            </div>
+          )}
+
         </div>
 
         {/* ── Footer: download + dots ── */}
@@ -329,7 +373,7 @@ export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: 
             type="button"
             onClick={() => void handleDownload()}
             disabled={busy}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-2 py-2.5 text-xs font-bold text-white transition hover:bg-teal-800 disabled:opacity-60 sm:text-sm"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-dark px-2 py-2.5 text-xs font-bold text-white transition hover:bg-brand-accent disabled:opacity-60 sm:text-sm"
           >
             {busy ? (
               <Loader2 className="size-4 animate-spin" />
@@ -345,7 +389,7 @@ export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: 
             type="button"
             onClick={() => void handleDownloadAll()}
             disabled={busy}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-teal-700 bg-white py-2.5 text-xs font-bold text-teal-700 transition hover:bg-teal-50 disabled:opacity-60 sm:text-sm"
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-brand-dark bg-white py-2.5 text-xs font-bold text-brand-dark transition hover:bg-blue-50 disabled:opacity-60 sm:text-sm"
           >
             <Archive className="size-4" />
             تنزيل جميع المتطلبات في ملف ZIP واحد
@@ -358,7 +402,7 @@ export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: 
               onClick={() => setPage((p) => Math.max(p - 1, 0))}
               disabled={isFirst || busy}
               aria-label="السابق"
-              className="rounded-full bg-gray-100 p-1.5 text-teal-700 transition hover:bg-teal-50 disabled:opacity-30 sm:hidden"
+              className="rounded-full bg-gray-100 p-1.5 text-brand-dark transition hover:bg-blue-50 disabled:opacity-30 sm:hidden"
             >
               <ChevronRight className="size-4" />
             </button>
@@ -371,7 +415,7 @@ export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: 
                   onClick={() => setPage(i)}
                   className={`rounded-full transition-all ${
                     i === page
-                      ? "h-2 w-5 bg-teal-700"
+                      ? "h-2 w-5 bg-brand-dark"
                       : "size-2 bg-gray-300 hover:bg-gray-400"
                   }`}
                   aria-label={`الصفحة ${i + 1}`}
@@ -384,7 +428,7 @@ export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: 
               onClick={() => setPage((p) => Math.min(p + 1, total - 1))}
               disabled={isLast || busy}
               aria-label="التالي"
-              className="rounded-full bg-gray-100 p-1.5 text-teal-700 transition hover:bg-teal-50 disabled:opacity-30 sm:hidden"
+              className="rounded-full bg-gray-100 p-1.5 text-brand-dark transition hover:bg-blue-50 disabled:opacity-30 sm:hidden"
             >
               <ChevronLeft className="size-4" />
             </button>

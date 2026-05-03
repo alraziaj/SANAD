@@ -8,6 +8,7 @@ const purchaseNonVatLineSchema = z.object({
 export const purchaseSchema = z.object({
   clientId: z.string().optional().nullable(),
   supplierName: z.string().min(1, "اسم الجهة مطلوب"),
+  supplierTaxId: z.string().optional().nullable(),
   issueDate: z.string().or(z.date()).transform((val) => new Date(val)),
   currency: z.string().min(1),
   paymentType: z

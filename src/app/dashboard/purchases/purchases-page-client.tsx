@@ -94,6 +94,7 @@ export function PurchasesPageClient({
   const [quickAddClientSaving, setQuickAddClientSaving] = useState(false);
 
   const [supplierName, setSupplierName] = useState("");
+  const [supplierTaxId, setSupplierTaxId] = useState("");
   const [issueDate, setIssueDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [currency, setCurrency] = useState<string>(() => defaultCurrency || CURRENCIES[0].code);
   const [taxRate, setTaxRate] = useState(() => {
@@ -262,6 +263,7 @@ export function PurchasesPageClient({
     setQuickAddClientOpen(false);
     setQuickAddClientName("");
     setSupplierName("");
+    setSupplierTaxId("");
     setIssueDate(new Date().toISOString().slice(0, 10));
     setCurrency(defaultCurrency || CURRENCIES[0].code);
     const code = (defaultCurrency ?? "").trim().toUpperCase();
@@ -286,6 +288,7 @@ export function PurchasesPageClient({
   function openEdit(p: PurchaseWithRelations) {
     setClientId((p as unknown as { clientId?: string | null }).clientId ?? generalClientId ?? "");
     setSupplierName(p.supplierName ?? "");
+    setSupplierTaxId((p as unknown as { supplierTaxId?: string | null }).supplierTaxId ?? "");
     setIssueDate(new Date(p.issueDate).toISOString().slice(0, 10));
     setCurrency(p.currency ?? defaultCurrency);
     setTaxRate(String(Number.isFinite(p.taxRate) ? p.taxRate : 0));
@@ -357,6 +360,7 @@ export function PurchasesPageClient({
       const payload = {
         clientId: clientId || null,
         supplierName: sup,
+        supplierTaxId: supplierTaxId.trim() || null,
         issueDate: new Date(issueDate).toISOString(),
         currency: String(currency ?? "").trim().toUpperCase(),
         paymentType,
@@ -862,6 +866,19 @@ export function PurchasesPageClient({
                                 <option key={n} value={n} />
                               ))}
                             </datalist>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-sm font-medium text-gray-700">
+                              الرقم الضريبي للمورد
+                              <span className="mr-1 text-xs font-normal text-gray-400">(مطلوب لمتطلبات الهيئة)</span>
+                            </label>
+                            <input
+                              value={supplierTaxId}
+                              onChange={(e) => setSupplierTaxId(e.target.value)}
+                              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                              placeholder="مثال: 300123456700003"
+                              dir="ltr"
+                            />
                           </div>
                           <div>
                             <label className="mb-1 block text-sm font-medium text-gray-700">التاريخ</label>

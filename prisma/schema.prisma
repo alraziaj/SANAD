@@ -211,6 +211,8 @@ model Purchase {
   purchaseNumber String   @unique
   userId         String
   supplierName   String
+  /** رقم التسجيل الضريبي للمورد — مطلوب لمتطلبات هيئة الزكاة والضريبة */
+  supplierTaxId  String?
   /** Optional client this payment belongs to. */
   clientId       String?
   issueDate      DateTime @default(now())

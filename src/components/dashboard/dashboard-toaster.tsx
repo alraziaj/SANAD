@@ -13,7 +13,7 @@ export function DashboardToaster() {
       style={{ zIndex: 2147483647 }}
       toastOptions={{
         classNames: {
-          toast: "font-sans text-sm",
+          toast: "font-sans text-sm !max-w-[calc(100vw-2rem)]",
         },
       }}
     />

@@ -21,14 +21,11 @@ function downloadBlob(blob: Blob, filename: string) {
 
 export function HomePageClient({ initialStats }: { initialStats: DashboardStatsPayload }) {
   const [excelOpen, setExcelOpen] = useState(false);
-  const [taxOpen, setTaxOpen] = useState(false);
+  const [taxOpen, setTaxOpen] = useState<"SAR" | "BHD" | false>(false);
   const [taxFrom, setTaxFrom] = useState(() => initialStats.range.startIso.slice(0, 10));
   const [taxTo, setTaxTo] = useState(() => initialStats.range.endIso.slice(0, 10));
   const [taxInvoicesScope, setTaxInvoicesScope] = useState<"ALL" | "PAID_ONLY">("ALL");
-  const [taxCurrency, setTaxCurrency] = useState<string>(() => {
-    const prefers = initialStats.availableCurrencies?.[0];
-    return prefers || "SAR";
-  });
+  const taxCurrency = taxOpen || "SAR";
   const [taxBusy, setTaxBusy] = useState(false);
 
   const [paymentsDocsOpen, setPaymentsDocsOpen] = useState(false);
@@ -174,13 +171,32 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
       <div className="flex flex-wrap items-start gap-3">
         <button
           type="button"
-          onClick={() => setTaxOpen(true)}
+          onClick={() => setTaxOpen("SAR")}
           className="group relative h-28 w-44 overflow-hidden rounded-lg bg-sky-600 p-3 text-right shadow-md transition hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-300 sm:h-24 sm:w-40"
-          aria-label="إصدار تقرير ضريبي"
+          aria-label="تقرير ضريبي - السعودية"
         >
           <div className="flex h-full flex-col justify-between">
             <FileText className="h-6 w-6 text-white/90" aria-hidden />
-            <div className="text-xs font-extrabold leading-snug tracking-tight text-white">إصدار تقرير ضريبي</div>
+            <div>
+              <div className="text-xs font-extrabold leading-snug tracking-tight text-white">تقرير ضريبي</div>
+              <div className="mt-0.5 text-[10px] font-semibold text-sky-200">السعودية · SAR</div>
+            </div>
+          </div>
+          <div className="pointer-events-none absolute -left-10 -top-10 h-24 w-24 rounded-full bg-white/15 blur-md transition group-hover:bg-white/20" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTaxOpen("BHD")}
+          className="group relative h-28 w-44 overflow-hidden rounded-lg bg-sky-700 p-3 text-right shadow-md transition hover:bg-sky-800 focus:outline-none focus:ring-2 focus:ring-sky-300 sm:h-24 sm:w-40"
+          aria-label="تقرير ضريبي - البحرين"
+        >
+          <div className="flex h-full flex-col justify-between">
+            <FileText className="h-6 w-6 text-white/90" aria-hidden />
+            <div>
+              <div className="text-xs font-extrabold leading-snug tracking-tight text-white">تقرير ضريبي</div>
+              <div className="mt-0.5 text-[10px] font-semibold text-sky-200">البحرين · BHD</div>
+            </div>
           </div>
           <div className="pointer-events-none absolute -left-10 -top-10 h-24 w-24 rounded-full bg-white/15 blur-md transition group-hover:bg-white/20" />
         </button>
@@ -227,7 +243,7 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
         <button
           type="button"
           onClick={() => setZatcaOpen(true)}
-          className="group relative h-28 w-44 overflow-hidden rounded-lg bg-teal-700 p-3 text-right shadow-md transition hover:bg-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-400 sm:h-24 sm:w-40"
+          className="group relative h-28 w-44 overflow-hidden rounded-lg bg-brand-dark p-3 text-right shadow-md transition hover:bg-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-light sm:h-24 sm:w-40"
           aria-label="تحميل متطلبات الهيئة"
         >
           <div className="flex h-full flex-col justify-between">
@@ -248,7 +264,7 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
         defaultCustomTo={initialStats.range.endIso.slice(0, 10)}
       />
 
-      {taxOpen ? (
+      {taxOpen !== false ? (
         <div
           className="fixed inset-0 z-[2147483647] flex items-center justify-center p-4"
           role="dialog"
@@ -270,10 +286,11 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 id="tax-report-title" className="text-lg font-bold text-brand-dark">
-                  إصدار تقرير ضريبي
+                  تقرير ضريبي —{" "}
+                  {taxOpen === "SAR" ? "مؤسسة التميز لاين · السعودية" : "التميز للتجارة · البحرين"}
                 </h2>
                 <p className="mt-1 text-sm text-gray-600">
-                  اختر الفترة والعملة لتوليد ملف PDF يحتوي على ضريبة المخرجات/المدخلات والرصيد النهائي.
+                  اختر الفترة لتوليد ملف PDF لضريبة المخرجات/المدخلات والرصيد النهائي.
                 </p>
               </div>
               <button
@@ -322,18 +339,12 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
               </div>
               <div className="sm:col-span-2">
                 <label className="mb-1.5 block text-sm font-medium text-gray-800">العملة</label>
-                <select
-                  value={taxCurrency}
-                  onChange={(e) => setTaxCurrency(e.target.value)}
-                  disabled={taxBusy}
-                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-                >
-                  {availableCurrencies.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-700">
+                  {taxOpen}
+                  <span className="text-xs font-normal text-gray-400">
+                    — {taxOpen === "SAR" ? "المملكة العربية السعودية" : "مملكة البحرين"}
+                  </span>
+                </div>
               </div>
             </div>
 
