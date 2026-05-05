@@ -7,6 +7,7 @@ import {
   getPurchaseOrders,
 } from "@/backend/actions/purchase-order-actions";
 import { useDashboardTopbarActions } from "@/components/dashboard/dashboard-topbar-actions";
+import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES } from "@/frontend/constants/quote-currencies";
 import { formatDate, formatDecimal } from "@/frontend/format";
 import {
@@ -329,12 +330,26 @@ export function PurchaseOrdersPageClient({ initialPurchaseOrders }: Props) {
         <button
           type="button"
           onClick={openNew}
-          className="inline-flex items-center gap-2 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
+          className="group relative inline-flex items-center gap-3 overflow-hidden rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-brand-dark shadow-sm transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-light/35 focus-visible:ring-offset-2"
         >
-          <span className="inline-flex size-9 items-center justify-center rounded-xl bg-brand-light text-white shadow-sm" aria-hidden>
-            <ClipboardList className="h-4 w-4" strokeWidth={2.25} />
+          <span className="pointer-events-none absolute inset-y-0 start-0 w-12 bg-gray-50" aria-hidden />
+          <span
+            className="pointer-events-none absolute inset-y-2 start-11 border-e border-dashed border-gray-300"
+            aria-hidden
+          />
+          <span
+            className="pointer-events-none absolute start-11 top-0 size-4 -translate-y-1/2 rounded-full bg-gray-50 ring-1 ring-gray-200"
+            aria-hidden
+          />
+          <span
+            className="pointer-events-none absolute start-11 bottom-0 size-4 translate-y-1/2 rounded-full bg-gray-50 ring-1 ring-gray-200"
+            aria-hidden
+          />
+
+          <span className="relative inline-flex size-9 items-center justify-center rounded-xl bg-brand-light text-white shadow-sm" aria-hidden>
+            <ClipboardList className="h-5 w-5" strokeWidth={2.25} />
           </span>
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
             <Plus className="h-4 w-4 text-brand-light" strokeWidth={2.75} aria-hidden />
             طلب شراء جديد
           </span>
@@ -385,19 +400,35 @@ export function PurchaseOrdersPageClient({ initialPurchaseOrders }: Props) {
                           {po.total > 0 ? fmtMoney(po.total, po.currency) : "—"}
                         </td>
                         <td className="py-3 pe-4">
-                          <div className="flex items-center justify-end gap-1">
-                            <button type="button" onClick={() => void downloadPdf(po)} disabled={busy} title="تنزيل PDF"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-brand-dark disabled:opacity-50">
-                              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-                            </button>
-                            <button type="button" onClick={() => openEdit(po)} title="تعديل"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-brand-dark">
-                              <Pencil className="h-4 w-4" />
-                            </button>
-                            <button type="button" onClick={() => setDeleteTarget(po)} title="حذف"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600">
-                              <Trash2 className="h-4 w-4" />
-                            </button>
+                          <div className="flex items-center justify-end">
+                            <DashboardActionsMenu
+                              items={[
+                                {
+                                  id: "download",
+                                  label: busy ? "جاري التنزيل…" : "تنزيل PDF",
+                                  icon: busy ? (
+                                    <Loader2 className="h-5 w-5 animate-spin" strokeWidth={2.25} aria-hidden />
+                                  ) : (
+                                    <FileDown className="h-5 w-5" strokeWidth={2.25} aria-hidden />
+                                  ),
+                                  onClick: () => void downloadPdf(po),
+                                  disabled: busy,
+                                },
+                                {
+                                  id: "edit",
+                                  label: "تعديل",
+                                  icon: <Pencil className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
+                                  onClick: () => openEdit(po),
+                                },
+                                {
+                                  id: "delete",
+                                  label: "حذف",
+                                  icon: <Trash2 className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
+                                  danger: true,
+                                  onClick: () => setDeleteTarget(po),
+                                },
+                              ]}
+                            />
                           </div>
                         </td>
                       </tr>
@@ -427,19 +458,35 @@ export function PurchaseOrdersPageClient({ initialPurchaseOrders }: Props) {
                       <p className="mt-0.5 text-xs text-gray-400">{formatDate(po.issueDate)}</p>
                     </div>
                   </div>
-                  <div className="flex items-center justify-end gap-1 border-t border-gray-100 pt-2">
-                    <button type="button" onClick={() => void downloadPdf(po)} disabled={busy} title="تنزيل PDF"
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-brand-dark disabled:opacity-50">
-                      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-                    </button>
-                    <button type="button" onClick={() => openEdit(po)} title="تعديل"
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-brand-dark">
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <button type="button" onClick={() => setDeleteTarget(po)} title="حذف"
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600">
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                  <div className="flex items-center justify-end border-t border-gray-100 pt-2">
+                    <DashboardActionsMenu
+                      items={[
+                        {
+                          id: "download",
+                          label: busy ? "جاري التنزيل…" : "تنزيل PDF",
+                          icon: busy ? (
+                            <Loader2 className="h-5 w-5 animate-spin" strokeWidth={2.25} aria-hidden />
+                          ) : (
+                            <FileDown className="h-5 w-5" strokeWidth={2.25} aria-hidden />
+                          ),
+                          onClick: () => void downloadPdf(po),
+                          disabled: busy,
+                        },
+                        {
+                          id: "edit",
+                          label: "تعديل",
+                          icon: <Pencil className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
+                          onClick: () => openEdit(po),
+                        },
+                        {
+                          id: "delete",
+                          label: "حذف",
+                          icon: <Trash2 className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
+                          danger: true,
+                          onClick: () => setDeleteTarget(po),
+                        },
+                      ]}
+                    />
                   </div>
                 </div>
               );
