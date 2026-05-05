@@ -169,6 +169,7 @@ export const ar = {
         validate: "تحقق من البيانات.",
         server: "خطأ في الخادم.",
         network: "تعذر الاتصال بالخادم. تحقق من الشبكة.",
+        imageRejected: "تم تجاهل بعض الملفات. يجب أن تكون صور JPEG أو PNG أو WebP وألا يزيد حجم كل صورة عن 4 ميجابايت.",
       },
       selectPlaceholder: "— اختر —",
       clientKinds: [

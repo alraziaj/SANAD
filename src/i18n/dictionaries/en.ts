@@ -173,6 +173,7 @@ export const en: Messages = {
         validate: "Please check your input.",
         server: "Server error.",
         network: "Could not reach the server. Check your connection.",
+        imageRejected: "Some files were ignored. Images must be JPEG, PNG or WebP and no larger than 4 MB each.",
       },
       selectPlaceholder: "— Select —",
       clientKinds: [

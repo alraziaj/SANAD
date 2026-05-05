@@ -24,7 +24,7 @@ function orderImagesPrefix(): string {
 
 export function s3ObjectKeyForStorageKey(storageKey: string): string {
   const p = orderImagesPrefix();
-  const key = storageKey.replace(/^\/+/, "").replace(/\\/g, "");
+  const key = storageKey.replace(/^\/+/, "").replace(/\\/g, "/");
   return `${p}/${key}`;
 }
 

@@ -1277,11 +1277,6 @@ export function PurchasesPageClient({
                   className="sr-only"
                   tabIndex={-1}
                   onChange={(e) => void uploadAttachmentFiles(e.target.files)}
-                  disabled={
-                    attachmentsBusy ||
-                    attachmentsLoading ||
-                    attachmentRows.length >= PURCHASE_ATTACHMENT_MAX_PER_PURCHASE
-                  }
                 />
                 <div className="mt-4 flex flex-wrap gap-2">
                   <button

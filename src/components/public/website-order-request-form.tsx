@@ -345,16 +345,23 @@ export function WebsiteOrderRequestForm() {
 
   const onPickImages = (list: FileList | null) => {
     if (!list?.length) return;
+    const picked = Array.from(list);
     const next: File[] = [];
-    for (const f of Array.from(list)) {
+    let rejected = 0;
+    for (const f of picked) {
       if (next.length >= MAX_IMAGES) break;
-      if (f.size > MAX_IMAGE_BYTES) continue;
       const t = f.type.toLowerCase();
-      if (!["image/jpeg", "image/png", "image/webp"].includes(t)) continue;
+      const okType = ["image/jpeg", "image/png", "image/webp"].includes(t);
+      const okSize = f.size > 0 && f.size <= MAX_IMAGE_BYTES;
+      if (!okType || !okSize) {
+        rejected += 1;
+        continue;
+      }
       next.push(f);
     }
     setImageFiles(next);
     if (fileInputRef.current) fileInputRef.current.value = "";
+    setFormError(rejected > 0 ? page.errors.imageRejected : null);
   };
 
   const fieldClass =
