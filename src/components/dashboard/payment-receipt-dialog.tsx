@@ -68,18 +68,23 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
   const [currentAmountPaid, setCurrentAmountPaid] = useState(invoice.amountPaid);
   const remaining = Math.max(0, invoice.total - currentAmountPaid);
 
+  const [receipts, setReceipts] = useState<ExistingReceipt[]>([]);
+  const [receiptsLoading, setReceiptsLoading] = useState(true);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  const receiptedSum = receipts.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  const undocumented = Math.max(0, currentAmountPaid - receiptedSum);
+  const cap = Math.max(0, undocumented + remaining);
+  const isDocumentingOnly = undocumented > 1e-4 && remaining <= 1e-4;
+
   const [amount, setAmount] = useState(
-    remaining > 0 ? String(Math.round(remaining * 100) / 100) : "",
+    cap > 0 ? String(Math.round(cap * 100) / 100) : "",
   );
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("BANK_TRANSFER");
   const [transactionRef, setTransactionRef] = useState("");
   const [paymentDate, setPaymentDate] = useState(todayStr());
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
-
-  const [receipts, setReceipts] = useState<ExistingReceipt[]>([]);
-  const [receiptsLoading, setReceiptsLoading] = useState(true);
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -135,7 +140,8 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
       const saveData = (await saveRes.json()) as { success: boolean; data?: { id: string } };
       const receiptId = saveData.data?.id;
 
-      const newAmountPaid = currentAmountPaid + parsedAmount;
+      const newPaymentPortion = Math.max(0, parsedAmount - undocumented);
+      const newAmountPaid = currentAmountPaid + newPaymentPortion;
       setCurrentAmountPaid(newAmountPaid);
       onPaymentSaved?.(newAmountPaid);
 
@@ -170,13 +176,10 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
       toast.success("تم حفظ سند القبض وتنزيله");
 
       // Reset form for next payment
-      const newRemaining = Math.max(0, invoice.total - newAmountPaid);
-      setAmount(newRemaining > 0 ? String(Math.round(newRemaining * 100) / 100) : "");
+      setAmount("");
       setTransactionRef("");
       setNotes("");
       setPaymentDate(todayStr());
-
-      if (newRemaining <= 0) onClose();
     } finally {
       setSaving(false);
     }
@@ -209,7 +212,7 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
     }
   }
 
-  const isFullyPaid = remaining <= 0;
+  const canCreate = cap > 1e-4;
 
   return (
     <div
@@ -313,12 +316,21 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
           )}
 
           {/* New payment form */}
-          {!isFullyPaid && (
+          {canCreate && (
             <form id="receipt-form" onSubmit={(e) => void handleSaveAndDownload(e)}>
               <div className="space-y-4 px-6 py-4">
                 <p className="text-xs font-semibold text-gray-500">
-                  {receipts.length > 0 ? "دفعة جديدة" : "تسجيل الدفعة"}
+                  {isDocumentingOnly
+                    ? "توثيق دفعة سابقة"
+                    : receipts.length > 0
+                      ? "دفعة جديدة"
+                      : "تسجيل الدفعة"}
                 </p>
+                {isDocumentingOnly && (
+                  <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    الفاتورة مدفوعة بالكامل، لكن يوجد {fmtMoney(undocumented, invoice.currency)} لم يُوثَّق بعد بسند قبض. يمكنك إنشاء سند الآن.
+                  </p>
+                )}
 
                 {/* Amount */}
                 <div>
@@ -403,7 +415,7 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
 
         {/* Footer */}
         <div className="flex shrink-0 gap-3 border-t border-gray-100 px-6 py-4">
-          {!isFullyPaid ? (
+          {canCreate ? (
             <button
               type="submit"
               form="receipt-form"
@@ -418,7 +430,7 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
             </button>
           ) : (
             <div className="flex-1 rounded-lg bg-green-50 px-4 py-2.5 text-center text-sm font-medium text-green-700">
-              الفاتورة مدفوعة بالكامل
+              الفاتورة مدفوعة وكل المبالغ موثَّقة بسندات قبض
             </div>
           )}
           <button

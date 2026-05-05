@@ -34,12 +34,20 @@ export async function createPaymentReceipt(
   if (invoice.status === InvoiceStatus.CANCELLED) {
     return { success: false as const, error: "Cannot record payment on archived invoice" };
   }
-  if (invoice.status === InvoiceStatus.PAID || invoice.amountPaid >= invoice.total - 1e-4) {
-    return { success: false as const, error: "Invoice is already fully paid" };
-  }
 
+  const receiptedAgg = await prisma.paymentReceipt.aggregate({
+    where: { invoiceId },
+    _sum: { amount: true },
+  });
+  const receiptedAmount = receiptedAgg._sum.amount ?? 0;
+  const undocumented = Math.max(0, invoice.amountPaid - receiptedAmount);
   const remaining = Math.max(0, invoice.total - invoice.amountPaid);
-  if (data.amount > remaining + 1e-4) {
+  const cap = undocumented + remaining;
+
+  if (cap <= 1e-4) {
+    return { success: false as const, error: "All payments already documented" };
+  }
+  if (data.amount > cap + 1e-4) {
     return { success: false as const, error: "Payment exceeds remaining balance" };
   }
 
@@ -49,7 +57,8 @@ export async function createPaymentReceipt(
   }
 
   const receiptNumber = await generateNumber("receipt");
-  const newAmountPaid = invoice.amountPaid + data.amount;
+  const newPaymentPortion = Math.max(0, data.amount - undocumented);
+  const newAmountPaid = invoice.amountPaid + newPaymentPortion;
   const newStatus =
     invoice.status === InvoiceStatus.DRAFT
       ? InvoiceStatus.DRAFT
@@ -58,10 +67,12 @@ export async function createPaymentReceipt(
         : InvoiceStatus.PARTIALLY_PAID;
 
   const receipt = await prisma.$transaction(async (tx) => {
-    await tx.invoice.update({
-      where: { id: invoiceId },
-      data: { amountPaid: newAmountPaid, status: newStatus },
-    });
+    if (newAmountPaid !== invoice.amountPaid || newStatus !== invoice.status) {
+      await tx.invoice.update({
+        where: { id: invoiceId },
+        data: { amountPaid: newAmountPaid, status: newStatus },
+      });
+    }
 
     return tx.paymentReceipt.create({
       data: {

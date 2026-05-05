@@ -13,7 +13,6 @@
     "db:seed": "prisma db seed",
     "seed": "prisma db seed",
     "db:clear-demo": "tsx prisma/clear-demo-transactions.ts",
-    "db:backfill-receipts": "tsx prisma/backfill-payment-receipts.ts",
     "env:init": "node scripts/init-env.mjs"
   },
   "dependencies": {
