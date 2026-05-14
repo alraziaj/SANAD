@@ -217,7 +217,7 @@ model Purchase {
   clientId       String?
   issueDate      DateTime @default(now())
   currency       String   @default("USD")
-  /** Payment type: PURCHASE_INVOICE | CUSTOMS | SALARIES | OTHER */
+  /** Payment type: PURCHASE_INVOICE | CUSTOMS | SALARIES | ELECTRICITY | INSURANCE | RENT | AUTHORITY_FEES | CLEARANCE_FEES | OTHER */
   paymentType    String   @default("PURCHASE_INVOICE")
   /** Entry side: DEBIT (default) or CREDIT */
   entryType      String   @default("DEBIT")

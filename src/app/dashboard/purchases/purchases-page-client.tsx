@@ -23,7 +23,16 @@ type PurchaseWithRelations = Purchase & {
   client?: { id: string; name: string; company: string | null; phone: string | null } | null;
 };
 
-type PaymentType = "PURCHASE_INVOICE" | "CUSTOMS" | "SALARIES" | "ELECTRICITY" | "INSURANCE" | "RENT" | "OTHER";
+type PaymentType =
+  | "PURCHASE_INVOICE"
+  | "CUSTOMS"
+  | "SALARIES"
+  | "ELECTRICITY"
+  | "INSURANCE"
+  | "RENT"
+  | "AUTHORITY_FEES"
+  | "CLEARANCE_FEES"
+  | "OTHER";
 type EntryType = "DEBIT" | "CREDIT";
 
 const PAYMENT_TYPE_AR: Record<PaymentType, string> = {
@@ -33,6 +42,8 @@ const PAYMENT_TYPE_AR: Record<PaymentType, string> = {
   ELECTRICITY: "كهرباء",
   INSURANCE: "تأمين",
   RENT: "إيجار",
+  AUTHORITY_FEES: "رسوم هيئة",
+  CLEARANCE_FEES: "رسوم تخليص",
   OTHER: "أخرى",
 };
 
@@ -301,6 +312,8 @@ export function PurchasesPageClient({
         pt === "ELECTRICITY" ||
         pt === "INSURANCE" ||
         pt === "RENT" ||
+        pt === "AUTHORITY_FEES" ||
+        pt === "CLEARANCE_FEES" ||
         pt === "OTHER"
         ? (pt as PaymentType)
         : "PURCHASE_INVOICE",
@@ -554,6 +567,8 @@ export function PurchasesPageClient({
                 rawType === "ELECTRICITY" ||
                 rawType === "INSURANCE" ||
                 rawType === "RENT" ||
+                rawType === "AUTHORITY_FEES" ||
+                rawType === "CLEARANCE_FEES" ||
                 rawType === "OTHER"
                   ? (rawType as PaymentType)
                   : "PURCHASE_INVOICE";
@@ -663,6 +678,10 @@ export function PurchasesPageClient({
                           "INSURANCE" ||
                         ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
                           "RENT" ||
+                        ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
+                          "AUTHORITY_FEES" ||
+                        ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
+                          "CLEARANCE_FEES" ||
                         ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
                           "OTHER"
                           ? (((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ??

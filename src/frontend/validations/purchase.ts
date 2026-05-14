@@ -12,7 +12,17 @@ export const purchaseSchema = z.object({
   issueDate: z.string().or(z.date()).transform((val) => new Date(val)),
   currency: z.string().min(1),
   paymentType: z
-    .enum(["PURCHASE_INVOICE", "CUSTOMS", "SALARIES", "ELECTRICITY", "INSURANCE", "RENT", "OTHER"])
+    .enum([
+      "PURCHASE_INVOICE",
+      "CUSTOMS",
+      "SALARIES",
+      "ELECTRICITY",
+      "INSURANCE",
+      "RENT",
+      "AUTHORITY_FEES",
+      "CLEARANCE_FEES",
+      "OTHER",
+    ])
     .default("PURCHASE_INVOICE"),
   entryType: z.enum(["DEBIT", "CREDIT"]).default("DEBIT"),
   taxRate: z.number().min(0).max(100).default(0),
