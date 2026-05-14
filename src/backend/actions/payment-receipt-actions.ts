@@ -93,6 +93,128 @@ export async function createPaymentReceipt(
   return { success: true as const, data: receipt };
 }
 
+export async function createPaymentReceiptsBatch(
+  invoiceId: string,
+  items: Array<{
+    amount: number;
+    paymentMethod: PaymentMethod;
+    transactionRef?: string;
+    paymentDate: string;
+    notes?: string;
+  }>,
+) {
+  await requireSession();
+  const ownerId = await getOwnerUserId();
+
+  if (!Array.isArray(items) || items.length === 0) {
+    return { success: false as const, error: "No receipt items provided" };
+  }
+  if (items.length > 20) {
+    return { success: false as const, error: "Too many splits (max 20)" };
+  }
+
+  const parsed: Array<{
+    amount: number;
+    paymentMethod: PaymentMethod;
+    transactionRef: string | null;
+    paymentDate: Date;
+    notes: string | null;
+  }> = [];
+
+  for (const item of items) {
+    if (!Number.isFinite(item.amount) || item.amount <= 0) {
+      return { success: false as const, error: "Each split amount must be positive" };
+    }
+    const paymentDate = new Date(item.paymentDate);
+    if (Number.isNaN(paymentDate.getTime())) {
+      return { success: false as const, error: "Invalid payment date" };
+    }
+    parsed.push({
+      amount: item.amount,
+      paymentMethod: item.paymentMethod,
+      transactionRef: item.transactionRef?.trim() || null,
+      paymentDate,
+      notes: item.notes?.trim() || null,
+    });
+  }
+
+  const invoice = await prisma.invoice.findUnique({
+    where: { id: invoiceId },
+    include: { client: true },
+  });
+
+  if (!invoice) return { success: false as const, error: "Invoice not found" };
+  if (invoice.userId !== ownerId) return { success: false as const, error: "Unauthorized" };
+  if (invoice.status === InvoiceStatus.CANCELLED) {
+    return { success: false as const, error: "Cannot record payment on archived invoice" };
+  }
+
+  const receiptedAgg = await prisma.paymentReceipt.aggregate({
+    where: { invoiceId },
+    _sum: { amount: true },
+  });
+  const receiptedAmount = receiptedAgg._sum.amount ?? 0;
+  const undocumented = Math.max(0, invoice.amountPaid - receiptedAmount);
+  const remaining = Math.max(0, invoice.total - invoice.amountPaid);
+  const cap = undocumented + remaining;
+
+  if (cap <= 1e-4) {
+    return { success: false as const, error: "All payments already documented" };
+  }
+
+  const totalAmount = parsed.reduce((s, p) => s + p.amount, 0);
+  if (totalAmount > cap + 1e-4) {
+    return { success: false as const, error: "Total split exceeds remaining balance" };
+  }
+
+  // generateNumber runs its own transaction; reserve all numbers up front to avoid nesting.
+  const receiptNumbers: string[] = [];
+  for (let i = 0; i < parsed.length; i++) {
+    receiptNumbers.push(await generateNumber("receipt"));
+  }
+
+  const newPaymentPortion = Math.max(0, totalAmount - undocumented);
+  const newAmountPaid = invoice.amountPaid + newPaymentPortion;
+  const newStatus =
+    invoice.status === InvoiceStatus.DRAFT
+      ? InvoiceStatus.DRAFT
+      : newAmountPaid >= invoice.total - 1e-4
+        ? InvoiceStatus.PAID
+        : InvoiceStatus.PARTIALLY_PAID;
+
+  const receipts = await prisma.$transaction(async (tx) => {
+    if (newAmountPaid !== invoice.amountPaid || newStatus !== invoice.status) {
+      await tx.invoice.update({
+        where: { id: invoiceId },
+        data: { amountPaid: newAmountPaid, status: newStatus },
+      });
+    }
+
+    const created = [];
+    for (let i = 0; i < parsed.length; i++) {
+      const p = parsed[i];
+      const r = await tx.paymentReceipt.create({
+        data: {
+          receiptNumber: receiptNumbers[i],
+          invoiceId,
+          clientId: invoice.clientId,
+          userId: ownerId,
+          amount: p.amount,
+          currency: invoice.currency,
+          paymentMethod: p.paymentMethod,
+          transactionRef: p.transactionRef,
+          paymentDate: p.paymentDate,
+          notes: p.notes,
+        },
+      });
+      created.push(r);
+    }
+    return created;
+  });
+
+  return { success: true as const, data: receipts };
+}
+
 export async function getPaymentReceipts(invoiceId: string) {
   await requireSession();
   const ownerId = await getOwnerUserId();

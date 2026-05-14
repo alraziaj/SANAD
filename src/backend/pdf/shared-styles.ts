@@ -9,7 +9,23 @@ import path from "node:path";
  * can fail in some environments and manifest as "Unknown font format".
  */
 function registerArabicFont(): boolean {
-  // Windows machines (your environment) usually have Arial/Tahoma available and they support Arabic.
+  // Prefer the bundled Tajawal — it ships proper Arabic shaping/ligature tables.
+  // Arial on Windows crashes @react-pdf/textkit on certain Arabic letter clusters
+  // (e.g. anything ending in جع, فع, …), so we use Tajawal everywhere by default.
+  const tajawalRegular = path.join(process.cwd(), "public", "fonts", "Tajawal-Regular.ttf");
+  const tajawalBold = path.join(process.cwd(), "public", "fonts", "Tajawal-Bold.ttf");
+  if (fs.existsSync(tajawalRegular)) {
+    Font.register({
+      family: "PdfArabic",
+      fonts: [
+        { src: tajawalRegular, fontWeight: "normal" },
+        ...(fs.existsSync(tajawalBold) ? [{ src: tajawalBold, fontWeight: "bold" as const }] : []),
+      ],
+    });
+    return true;
+  }
+
+  // Last-resort fallback to Windows fonts if the bundled file is missing for some reason.
   if (process.platform === "win32") {
     const winDir = process.env.WINDIR ?? "C:\\Windows";
     const arial = path.join(winDir, "Fonts", "arial.ttf");
@@ -26,7 +42,6 @@ function registerArabicFont(): boolean {
       });
       return true;
     }
-
     if (fs.existsSync(tahoma)) {
       Font.register({
         family: "PdfArabic",
@@ -34,21 +49,6 @@ function registerArabicFont(): boolean {
       });
       return true;
     }
-  }
-
-  // Serverless/Linux (Vercel): use a bundled Arabic-capable font (no network).
-  // (Arial isn't available on Linux and cannot be shipped.)
-  const tajawalRegular = path.join(process.cwd(), "public", "fonts", "Tajawal-Regular.ttf");
-  const tajawalBold = path.join(process.cwd(), "public", "fonts", "Tajawal-Bold.ttf");
-  if (fs.existsSync(tajawalRegular)) {
-    Font.register({
-      family: "PdfArabic",
-      fonts: [
-        { src: tajawalRegular, fontWeight: "normal" },
-        ...(fs.existsSync(tajawalBold) ? [{ src: tajawalBold, fontWeight: "bold" as const }] : []),
-      ],
-    });
-    return true;
   }
 
   return false;

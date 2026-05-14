@@ -34,7 +34,6 @@ type Props = {
 };
 
 const f = StyleSheet.create({
-  // ─── Blue blur panel wrapping the body ────────────────────────────────
   blurOuter: {
     marginTop: 12,
     marginBottom: 18,
@@ -56,12 +55,12 @@ const f = StyleSheet.create({
   fieldRow: {
     flexDirection: "row",
     alignItems: "flex-end",
-    marginBottom: 28,
+    marginBottom: 22,
   },
   fieldRowSplit: {
     flexDirection: "row",
     alignItems: "flex-end",
-    marginBottom: 28,
+    marginBottom: 22,
     gap: 28,
   },
   cell: {
@@ -73,11 +72,12 @@ const f = StyleSheet.create({
   labelEn: {
     fontSize: 11,
     color: colors.text,
+    flexShrink: 0,
   },
   labelEnFixed: {
-    width: 130,
     fontSize: 11,
     color: colors.text,
+    flexShrink: 0,
   },
   valueWrap: {
     flexGrow: 1,
@@ -87,28 +87,67 @@ const f = StyleSheet.create({
     borderBottomColor: colors.text,
     borderStyle: "dotted",
     paddingHorizontal: 6,
+    paddingTop: 14,
+    paddingBottom: 3,
+    minHeight: 16,
+  },
+  valueWrapFilled: {
+    flexGrow: 1,
+    flexBasis: 0,
+    marginHorizontal: 8,
+    paddingHorizontal: 6,
+    paddingTop: 14,
     paddingBottom: 3,
     minHeight: 16,
   },
   valueText: {
     fontSize: 11,
     color: colors.text,
+    textAlign: "center",
   },
   valueAmount: {
-    fontSize: 12,
+    fontSize: 11,
     color: colors.primary,
     fontWeight: "bold",
+    textAlign: "center",
   },
   labelAr: {
     fontSize: 11,
     color: colors.text,
     textAlign: "right",
+    flexShrink: 0,
   },
   labelArFixed: {
-    width: 130,
     fontSize: 11,
     color: colors.text,
     textAlign: "right",
+    flexShrink: 0,
+  },
+  notesWrap: {
+    flexGrow: 1,
+    flexBasis: 0,
+    marginHorizontal: 8,
+    borderBottomWidth: 0.8,
+    borderBottomColor: colors.text,
+    borderStyle: "dotted",
+    paddingHorizontal: 6,
+    paddingTop: 14,
+    paddingBottom: 3,
+    minHeight: 16,
+  },
+  notesWrapFilled: {
+    flexGrow: 1,
+    flexBasis: 0,
+    marginHorizontal: 8,
+    paddingHorizontal: 6,
+    paddingTop: 14,
+    paddingBottom: 3,
+    minHeight: 16,
+  },
+  notesText: {
+    fontSize: 11,
+    color: colors.text,
+    textAlign: "center",
   },
 });
 
@@ -116,7 +155,22 @@ function fmtAmount(n: number, cur: string): string {
   return `${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
 }
 
-export function ReceiptVoucherTemplate({ data, settings }: Props) {
+const METHOD_LABEL_AR: Record<string, string> = {
+  CASH: "نقدًا",
+  BANK_TRANSFER: "تحويل بنكي",
+  CHECK: "شيك",
+  CARD: "بطاقة",
+  OTHER: "أخرى",
+};
+const METHOD_LABEL_EN: Record<string, string> = {
+  CASH: "Cash",
+  BANK_TRANSFER: "Bank Transfer",
+  CHECK: "Check",
+  CARD: "Card",
+  OTHER: "Other",
+};
+
+function ReceiptPageContent({ data, settings }: Props) {
   const cur = (data.currency ?? "USD").toUpperCase();
   const isBahrain = cur === "BHD";
 
@@ -145,94 +199,138 @@ export function ReceiptVoucherTemplate({ data, settings }: Props) {
 
   const nameValue = [client.name, client.company].filter(Boolean).join(" — ");
   const amountValue = fmtAmount(data.amount, cur);
+  const methodEn = METHOD_LABEL_EN[data.paymentMethod] ?? data.paymentMethod;
+  const methodAr = METHOD_LABEL_AR[data.paymentMethod] ?? data.paymentMethod;
+  const methodText = sanitizeForPdfText(`${methodEn} / ${methodAr}`);
+  const notesText = data.notes ? sanitizeForPdfText(data.notes) : "-";
 
+  return (
+    <>
+      {/* Header */}
+      <View style={sharedStyles.headerKsa} fixed>
+        <View style={sharedStyles.headerKsaRow}>
+          <View style={[sharedStyles.headerKsaCompany, { width: "35%" }] as never}>
+            <Text style={sharedStyles.companyNameKsaHeader}>{companyNameAr}</Text>
+            <Text style={sharedStyles.companyDetail}>{companyNameEn}</Text>
+            <Text style={sharedStyles.companyDetail}>{companyAddress}</Text>
+            <Text style={sharedStyles.companyDetail}>{companyPhone}</Text>
+            <Text style={sharedStyles.companyDetail}>{companyEmail}</Text>
+            <Text style={sharedStyles.companyDetail}>{companyCr}</Text>
+            <Text style={sharedStyles.companyDetail}>{companyVat}</Text>
+          </View>
+
+          <View style={[sharedStyles.headerKsaCenter, { width: "30%" }] as never}>
+            {logoSrc ? (
+              /* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf/renderer Image has no alt */
+              <Image
+                src={logoSrc}
+                style={[sharedStyles.logoKsaCenter, { marginLeft: 18 }] as never}
+              />
+            ) : null}
+            <Text style={sharedStyles.taxInvoiceTitleKsaAr}>سند قبض</Text>
+            <Text style={sharedStyles.taxInvoiceTitleKsaEn}>Receipt Voucher</Text>
+            <View style={sharedStyles.titleAccentRuleKsa} />
+          </View>
+
+          <View style={{ width: "35%" }} />
+        </View>
+      </View>
+
+      {/* Body */}
+      <View style={f.blurOuter}>
+        <View style={f.blurPanel}>
+          <View style={f.body}>
+            <View style={f.fieldRowSplit}>
+              <View style={f.cell}>
+                <Text style={f.labelEn}>Invoice #:</Text>
+                <View style={f.valueWrapFilled}>
+                  <Text style={f.valueText}>{sanitizeForPdfText(invoice.invoiceNumber)}</Text>
+                </View>
+                <Text style={f.labelAr}>:رقم الفاتورة</Text>
+              </View>
+              <View style={f.cell}>
+                <Text style={f.labelEn}>Date:</Text>
+                <View style={f.valueWrapFilled}>
+                  <Text style={f.valueText}>{formatDate(data.paymentDate)}</Text>
+                </View>
+                <Text style={f.labelAr}>:التاريخ</Text>
+              </View>
+            </View>
+
+            <View style={f.fieldRow}>
+              <Text style={f.labelEnFixed}>Received From Mr:</Text>
+              <View style={f.valueWrapFilled}>
+                <Text style={f.valueText}>{sanitizeForPdfText(nameValue)}</Text>
+              </View>
+              <Text style={f.labelArFixed}>:استلمنا من السيد</Text>
+            </View>
+
+            <View style={f.fieldRow}>
+              <Text style={f.labelEnFixed}>Amount:</Text>
+              <View style={f.valueWrapFilled}>
+                <Text style={f.valueAmount}>{amountValue}</Text>
+              </View>
+              <Text style={f.labelArFixed}>:مبلغ وقدره</Text>
+            </View>
+
+            <View style={f.fieldRow}>
+              <Text style={f.labelEnFixed}>Method:</Text>
+              <View style={f.valueWrapFilled}>
+                <Text style={f.valueText}>{methodText}</Text>
+              </View>
+              <Text style={f.labelArFixed}>:طريقة الدفع</Text>
+            </View>
+
+            <View style={f.fieldRow}>
+              <Text style={f.labelEnFixed}>Notes:</Text>
+              <View style={data.notes ? f.notesWrapFilled : f.notesWrap}>
+                <Text style={f.notesText}>{data.notes ? notesText : ""}</Text>
+              </View>
+              <Text style={f.labelArFixed}>:ملاحظات</Text>
+            </View>
+
+          </View>
+        </View>
+      </View>
+
+      {/* Footer */}
+      <View style={sharedStyles.footerRow} fixed>
+        <View style={{ flexDirection: "row", flexWrap: "nowrap", alignItems: "baseline" }}>
+          <Text style={sharedStyles.footerLeft}>Receipt #</Text>
+          <Text style={sharedStyles.footerLeft}> | </Text>
+          <Text style={sharedStyles.footerLeft}>رقم السند:</Text>
+          <Text style={sharedStyles.footerLeft}> {sanitizeForPdfText(data.receiptLabel)}</Text>
+        </View>
+        <BiInlineFooter en="Thank you for your business!" ar="شكرًا لتعاملكم معنا" />
+      </View>
+    </>
+  );
+}
+
+export function ReceiptVoucherTemplate({ data, settings }: Props) {
   return (
     <Document>
       <Page size="A4" style={sharedStyles.page}>
-        {/* ─── Header: company info | centered logo + title | balanced empty side ─── */}
-        <View style={sharedStyles.headerKsa} fixed>
-          <View style={sharedStyles.headerKsaRow}>
-            <View style={[sharedStyles.headerKsaCompany, { width: "35%" }] as never}>
-              <Text style={sharedStyles.companyNameKsaHeader}>{companyNameAr}</Text>
-              <Text style={sharedStyles.companyDetail}>{companyNameEn}</Text>
-              <Text style={sharedStyles.companyDetail}>{companyAddress}</Text>
-              <Text style={sharedStyles.companyDetail}>{companyPhone}</Text>
-              <Text style={sharedStyles.companyDetail}>{companyEmail}</Text>
-              <Text style={sharedStyles.companyDetail}>{companyCr}</Text>
-              <Text style={sharedStyles.companyDetail}>{companyVat}</Text>
-            </View>
-
-            <View style={[sharedStyles.headerKsaCenter, { width: "30%" }] as never}>
-              {logoSrc ? (
-                /* eslint-disable-next-line jsx-a11y/alt-text -- @react-pdf/renderer Image has no alt */
-                <Image
-                  src={logoSrc}
-                  style={[sharedStyles.logoKsaCenter, { marginLeft: 18 }] as never}
-                />
-              ) : null}
-              <Text style={sharedStyles.taxInvoiceTitleKsaAr}>سند قبض</Text>
-              <Text style={sharedStyles.taxInvoiceTitleKsaEn}>Receipt Voucher</Text>
-              <View style={sharedStyles.titleAccentRuleKsa} />
-            </View>
-
-            <View style={{ width: "35%" }} />
-          </View>
-        </View>
-
-        {/* ─── Body: 4 voucher fields inside a blue blur box ─── */}
-        <View style={f.blurOuter}>
-          <View style={f.blurPanel}>
-            <View style={f.body}>
-              {/* Invoice # + Date */}
-              <View style={f.fieldRowSplit}>
-                <View style={f.cell}>
-                  <Text style={f.labelEn}>Invoice #:</Text>
-                  <View style={f.valueWrap}>
-                    <Text style={f.valueText}>{sanitizeForPdfText(invoice.invoiceNumber)}</Text>
-                  </View>
-                  <Text style={f.labelAr}>:رقم الفاتورة</Text>
-                </View>
-                <View style={f.cell}>
-                  <Text style={f.labelEn}>Date:</Text>
-                  <View style={f.valueWrap}>
-                    <Text style={f.valueText}>{formatDate(data.paymentDate)}</Text>
-                  </View>
-                  <Text style={f.labelAr}>:التاريخ</Text>
-                </View>
-              </View>
-
-              {/* Received From Mr (name) */}
-              <View style={f.fieldRow}>
-                <Text style={f.labelEnFixed}>Received From Mr:</Text>
-                <View style={f.valueWrap}>
-                  <Text style={f.valueText}>{sanitizeForPdfText(nameValue)}</Text>
-                </View>
-                <Text style={f.labelArFixed}>:استلمنا من السيد</Text>
-              </View>
-
-              {/* Amount */}
-              <View style={f.fieldRow}>
-                <Text style={f.labelEnFixed}>Amount:</Text>
-                <View style={f.valueWrap}>
-                  <Text style={f.valueAmount}>{amountValue}</Text>
-                </View>
-                <Text style={f.labelArFixed}>:مبلغ وقدره</Text>
-              </View>
-            </View>
-          </View>
-        </View>
-
-        {/* ─── Footer (exact copy of invoice template) ─── */}
-        <View style={sharedStyles.footerRow} fixed>
-          <View style={{ flexDirection: "row", flexWrap: "nowrap", alignItems: "baseline" }}>
-            <Text style={sharedStyles.footerLeft}>Receipt #</Text>
-            <Text style={sharedStyles.footerLeft}> | </Text>
-            <Text style={sharedStyles.footerLeft}>رقم السند:</Text>
-            <Text style={sharedStyles.footerLeft}> {sanitizeForPdfText(data.receiptLabel)}</Text>
-          </View>
-          <BiInlineFooter en="Thank you for your business!" ar="شكرًا لتعاملكم معنا" />
-        </View>
+        <ReceiptPageContent data={data} settings={settings} />
       </Page>
+    </Document>
+  );
+}
+
+export function CombinedReceiptVouchersTemplate({
+  items,
+  settings,
+}: {
+  items: ReceiptVoucherData[];
+  settings: CompanySettings | null;
+}) {
+  return (
+    <Document>
+      {items.map((data, idx) => (
+        <Page key={`${data.receiptLabel}-${idx}`} size="A4" style={sharedStyles.page}>
+          <ReceiptPageContent data={data} settings={settings} />
+        </Page>
+      ))}
     </Document>
   );
 }
