@@ -8,7 +8,7 @@ export async function getPurchaseAttachments(purchaseId: string) {
   const ownerId = await getOwnerUserId();
 
   const row = await prisma.purchase.findFirst({
-    where: { id: purchaseId, userId: ownerId },
+    where: { id: purchaseId, userId: ownerId, deletedAt: null },
     select: { id: true },
   });
   if (!row) {

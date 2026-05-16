@@ -173,6 +173,7 @@ export async function getDashboardStats(raw: unknown) {
     userId,
     issueDate: dateWhere,
     status: { not: InvoiceStatus.CANCELLED },
+    deletedAt: null,
   };
 
   const [
@@ -199,7 +200,7 @@ export async function getDashboardStats(raw: unknown) {
     prisma.store.count({ where: { userId } }),
     prisma.quote.groupBy({
       by: ["status"],
-      where: { userId, createdAt: dateWhere },
+      where: { userId, createdAt: dateWhere, deletedAt: null },
       _count: { id: true },
     }),
     prisma.invoice.findMany({
@@ -226,7 +227,7 @@ export async function getDashboardStats(raw: unknown) {
       where: { userId, tripDate: dateWhere },
     }),
     prisma.quote.findMany({
-      where: { userId, createdAt: dateWhere },
+      where: { userId, createdAt: dateWhere, deletedAt: null },
       select: { fromCountry: true, toCountry: true },
     }),
     prisma.invoice.findMany({

@@ -1,6 +1,11 @@
 "use server";
 
 import { prisma } from "@/backend/prisma";
+import {
+  collectActiveInvoiceSequences,
+  lowestUnusedSequence,
+  nextSequenceWithoutGapFill,
+} from "@/backend/invoice-number-allocator";
 
 type NumberType =
   | "invoice"
@@ -23,7 +28,7 @@ function normalizeTagFromCurrency(currency: string | null | undefined): string {
 
 export async function generateNumber(
   type: NumberType,
-  opts?: { currency?: string | null },
+  opts?: { currency?: string | null; /** عند false: الرقم التالي دون ملء فراغ (مثل الاستعادة من المحذوفات). */ fillGaps?: boolean },
 ): Promise<string> {
   const settings = await prisma.$transaction(async (tx) => {
     const current = await tx.companySettings.findFirst();
@@ -48,8 +53,13 @@ export async function generateNumber(
               ? (mapRaw as Record<string, unknown>)
               : {};
           const cur = Number(map[tag]);
-          nextNumber = Number.isFinite(cur) && cur > 0 ? cur : 1;
-          updateJson.nextInvoiceNumberByTag = { ...map, [tag]: nextNumber + 1 };
+          const settingsNext = Number.isFinite(cur) && cur > 0 ? cur : 1;
+          const used = await collectActiveInvoiceSequences(tx, prefix, tag);
+          const fillGaps = opts.fillGaps !== false;
+          nextNumber = fillGaps
+            ? lowestUnusedSequence(used)
+            : nextSequenceWithoutGapFill(used, settingsNext);
+          updateJson.nextInvoiceNumberByTag = { ...map, [tag]: Math.max(settingsNext, nextNumber + 1) };
           break;
         }
         nextNumber = current.nextInvoiceNumber;
@@ -65,8 +75,16 @@ export async function generateNumber(
               ? (mapRaw as Record<string, unknown>)
               : {};
           const cur = Number(map[tag]);
-          nextNumber = Number.isFinite(cur) && cur > 0 ? cur : 1;
-          updateJson.nextDraftInvoiceNumberByTag = { ...map, [tag]: nextNumber + 1 };
+          const settingsNext = Number.isFinite(cur) && cur > 0 ? cur : 1;
+          const used = await collectActiveInvoiceSequences(tx, prefix, tag);
+          const fillGaps = opts.fillGaps !== false;
+          nextNumber = fillGaps
+            ? lowestUnusedSequence(used)
+            : nextSequenceWithoutGapFill(used, settingsNext);
+          updateJson.nextDraftInvoiceNumberByTag = {
+            ...map,
+            [tag]: Math.max(settingsNext, nextNumber + 1),
+          };
           break;
         }
         nextNumber = current.nextDraftInvoiceNumber;

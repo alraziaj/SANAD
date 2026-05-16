@@ -204,6 +204,7 @@ export async function GET(request: NextRequest) {
             userId: ownerId,
             currency,
             paymentDate: { gte: start, lte: end },
+            invoice: { deletedAt: null },
           },
           include: {
             invoice: { select: { invoiceNumber: true, clientId: true } },

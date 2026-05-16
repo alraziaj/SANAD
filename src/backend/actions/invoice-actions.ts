@@ -8,6 +8,7 @@ import {
 } from "@/frontend/validations/shipment-trip";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
+import { canEditConfirmedInvoiceBody } from "@/backend/confirmed-invoice-edit-privilege";
 import { generateNumber } from "./numbering";
 import { InvoiceStatus, ShipmentTripStatus } from "@/generated/prisma";
 import { isSarCurrency } from "@/frontend/sar-zatca-route";
@@ -29,6 +30,7 @@ export async function checkOverdueInvoices() {
   const now = new Date();
   await prisma.invoice.updateMany({
     where: {
+      deletedAt: null,
       dueDate: { lt: now },
       status: { in: [InvoiceStatus.SENT, InvoiceStatus.VIEWED, InvoiceStatus.PARTIALLY_PAID] },
     },
@@ -78,6 +80,8 @@ export async function getInvoices(params?: {
         items: true,
         installments: { orderBy: { sortOrder: "asc" } },
         convertedFromQuote: { select: { id: true, quoteNumber: true } },
+        creditNotes: { select: { creditNoteNumber: true }, orderBy: { createdAt: "asc" } },
+        debitNotes: { select: { debitNoteNumber: true }, orderBy: { createdAt: "asc" } },
         _count: { select: { attachments: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -115,8 +119,18 @@ export async function restoreInvoiceFromTrash(id: string) {
   const row = await prisma.invoice.findFirst({ where: { id, userId: ownerId } });
   if (!row) return { success: false as const, error: "الفاتورة غير موجودة." };
   if (!row.deletedAt) return { success: true as const };
-  await prisma.invoice.update({ where: { id }, data: { deletedAt: null } });
-  return { success: true as const };
+
+  const numberType = row.status === InvoiceStatus.DRAFT ? ("draftInvoice" as const) : ("invoice" as const);
+  const newInvoiceNumber = await generateNumber(numberType, {
+    currency: row.currency,
+    fillGaps: false,
+  });
+
+  await prisma.invoice.update({
+    where: { id },
+    data: { deletedAt: null, invoiceNumber: newInvoiceNumber },
+  });
+  return { success: true as const, data: { invoiceNumber: newInvoiceNumber } };
 }
 
 /** فواتير مع رحلة مرتبطة (صفحة الشحنات / اللوجستيات). */
@@ -126,7 +140,7 @@ export async function getInvoicesWithTripForLogistics(params?: { limit?: number 
 
   const limit = params?.limit ?? 80;
   const invoices = await prisma.invoice.findMany({
-    where: { userId: ownerId },
+    where: { userId: ownerId, deletedAt: null },
     include: {
       client: true,
       trip: { include: { vehicle: true } },
@@ -462,14 +476,23 @@ export async function updateInvoice(id: string, data: unknown) {
   if (!existingInv) {
     return { success: false as const, error: "Invoice not found" };
   }
+  if (existingInv.status === InvoiceStatus.CANCELLED) {
+    return { success: false as const, error: "Cannot edit archived invoice" };
+  }
   if (existingInv.status !== InvoiceStatus.DRAFT) {
-    return {
-      success: false as const,
-      error: "يمكن تعديل بنود الفاتورة والحقول الأساسية في حالة المسودة فقط.",
-    };
+    const session = await requireSession();
+    if (!canEditConfirmedInvoiceBody(session.user.email)) {
+      return {
+        success: false as const,
+        error: "يمكن تعديل بنود الفاتورة والحقول الأساسية في حالة المسودة فقط.",
+      };
+    }
   }
   // Draft invoices remain editable while collecting payments, but lock edits once fully paid.
-  if (existingInv.amountPaid >= existingInv.total - 1e-4) {
+  if (
+    existingInv.status === InvoiceStatus.DRAFT &&
+    existingInv.amountPaid >= existingInv.total - 1e-4
+  ) {
     return {
       success: false as const,
       error: "لا يمكن تعديل الفاتورة بعد سدادها بالكامل. قم بتأكيدها لإصدار الرقم النهائي.",
@@ -633,8 +656,23 @@ export async function deleteInvoice(id: string) {
     return { success: false as const, error: "Invoice not found" };
   }
 
+  if (invoice.status === InvoiceStatus.CANCELLED) {
+    return { success: false as const, error: "Cannot edit archived invoice" };
+  }
   if (invoice.status !== InvoiceStatus.DRAFT) {
-    return { success: false as const, error: "Only draft invoices can be deleted" };
+    const session = await requireSession();
+    if (!canEditConfirmedInvoiceBody(session.user.email)) {
+      return { success: false as const, error: "Only draft invoices can be deleted" };
+    }
+  }
+  if (
+    invoice.status === InvoiceStatus.DRAFT &&
+    invoice.amountPaid >= invoice.total - 1e-4
+  ) {
+    return {
+      success: false as const,
+      error: "لا يمكن حذف فاتورة مدفوعة بالكامل",
+    };
   }
 
   try {
@@ -855,13 +893,20 @@ export async function applyInvoiceUpdate(
   return { success: true as const, data: { ok: true } };
 }
 
-export async function sendInvoice(id: string) {
+export async function sendInvoice(
+  id: string,
+  options?: { skipPaymentCheck?: boolean },
+) {
   await requireSession();
 
   try {
     const inv = await prisma.invoice.findUnique({ where: { id } });
     if (!inv) return { success: false as const, error: "Invoice not found" };
-    if (inv.amountPaid < inv.total - 1e-4) {
+    if (inv.status === InvoiceStatus.CANCELLED) {
+      return { success: false as const, error: "Cannot change a cancelled invoice" };
+    }
+    const fullyPaid = inv.amountPaid >= inv.total - 1e-4;
+    if (!options?.skipPaymentCheck && !fullyPaid) {
       return { success: false as const, error: "Invoice must be fully paid before sending" };
     }
     const finalNumberNeeded = inv.status === InvoiceStatus.DRAFT;
@@ -869,10 +914,12 @@ export async function sendInvoice(id: string) {
       ? await generateNumber("invoice", { currency: inv.currency })
       : inv.invoiceNumber;
 
+    const nextStatus = fullyPaid ? InvoiceStatus.SENT : InvoiceStatus.PARTIALLY_PAID;
+
     const invoice = await prisma.invoice.update({
       where: { id },
       data: {
-        status: InvoiceStatus.SENT,
+        status: nextStatus,
         issueDate: new Date(),
         ...(finalNumberNeeded ? { invoiceNumber: finalInvoiceNumber } : {}),
       },

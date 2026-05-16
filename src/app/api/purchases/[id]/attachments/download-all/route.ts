@@ -27,7 +27,7 @@ export async function GET(request: NextRequest, context: Params) {
     }
 
     const p = await prisma.purchase.findFirst({
-      where: { id: purchaseId.trim(), userId: ownerId },
+      where: { id: purchaseId.trim(), userId: ownerId, deletedAt: null },
       select: { id: true, purchaseNumber: true },
     });
     if (!p) return NextResponse.json({ error: "غير موجود." }, { status: 404 });

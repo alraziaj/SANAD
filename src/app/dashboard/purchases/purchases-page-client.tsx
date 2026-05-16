@@ -9,6 +9,7 @@ import { QUOTE_CURRENCY_OPTIONS as CURRENCIES } from "@/frontend/constants/quote
 import { formatDate, formatDecimal } from "@/frontend/format";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
+import { ClientSearchCombobox } from "@/components/dashboard/client-search-combobox";
 import { createPurchase, updatePurchase, getPurchases, deletePurchase } from "@/backend/actions/purchase-actions";
 import { deletePurchaseAttachment, getPurchaseAttachments } from "@/backend/actions/purchase-attachment-actions";
 import { createClient } from "@/backend/actions/client-actions";
@@ -46,6 +47,13 @@ const PAYMENT_TYPE_AR: Record<PaymentType, string> = {
   CLEARANCE_FEES: "رسوم تخليص",
   OTHER: "أخرى",
 };
+
+const PAYMENT_TYPES = Object.keys(PAYMENT_TYPE_AR) as PaymentType[];
+
+function parsePaymentType(raw: unknown): PaymentType {
+  if (typeof raw === "string" && PAYMENT_TYPES.includes(raw as PaymentType)) return raw as PaymentType;
+  return "PURCHASE_INVOICE";
+}
 
 function computeInclusiveTax(totalAmount: number, taxRate: number) {
   const total = Math.max(0, Number(totalAmount) || 0);
@@ -138,6 +146,11 @@ export function PurchasesPageClient({
   const [exportTo, setExportTo] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [exportBusy, setExportBusy] = useState(false);
 
+  const [filterSupplier, setFilterSupplier] = useState("");
+  const [filterCurrency, setFilterCurrency] = useState("");
+  const [filterPaymentType, setFilterPaymentType] = useState<"" | PaymentType>("");
+  const [sortDate, setSortDate] = useState<"newest" | "oldest">("newest");
+
   useEffect(() => {
     setPortalTarget(document.getElementById("dashboard-modal-root") ?? document.body);
   }, []);
@@ -198,6 +211,36 @@ export function PurchasesPageClient({
   }, [rows]);
 
   const exportSupplierOptions = useMemo(() => ["ALL", ...supplierNameSuggestions], [supplierNameSuggestions]);
+
+  const availableCurrencies = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of rows) {
+      const c = String(r.currency ?? "").trim().toUpperCase();
+      if (c) set.add(c);
+    }
+    return Array.from(set).sort();
+  }, [rows]);
+
+  const filteredRows = useMemo(() => {
+    let list = rows;
+    if (filterSupplier) {
+      list = list.filter((r) => r.supplierName === filterSupplier);
+    }
+    if (filterCurrency) {
+      const cur = filterCurrency.trim().toUpperCase();
+      list = list.filter((r) => String(r.currency ?? "").trim().toUpperCase() === cur);
+    }
+    if (filterPaymentType) {
+      list = list.filter((r) => parsePaymentType((r as unknown as { paymentType?: unknown }).paymentType) === filterPaymentType);
+    }
+    return [...list].sort((a, b) => {
+      const ta = new Date(a.issueDate).getTime();
+      const tb = new Date(b.issueDate).getTime();
+      return sortDate === "oldest" ? ta - tb : tb - ta;
+    });
+  }, [rows, filterSupplier, filterCurrency, filterPaymentType, sortDate]);
+
+  const hasActiveFilters = Boolean(filterSupplier || filterCurrency || filterPaymentType);
   const costCenterCompanyName = useMemo(() => {
     const cur = String(currency ?? "").trim().toUpperCase();
     return cur === "BHD" ? "التميز للتجارة العامة والخدمات اللوجستية" : "مؤسسة التميز لاين";
@@ -549,6 +592,78 @@ export function PurchasesPageClient({
             </button>
           </div>
         </div>
+        <div className="mt-3">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <select
+            value={filterSupplier}
+            onChange={(e) => setFilterSupplier(e.target.value)}
+            className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto sm:min-w-[10rem]"
+          >
+            <option value="">الجهة: الكل</option>
+            {supplierNameSuggestions.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <select
+            value={filterCurrency}
+            onChange={(e) => setFilterCurrency(e.target.value)}
+            className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto sm:min-w-[8rem]"
+          >
+            <option value="">العملة: الكل</option>
+            {availableCurrencies.map((cur) => (
+              <option key={cur} value={cur}>
+                {cur}
+              </option>
+            ))}
+          </select>
+          <select
+            value={filterPaymentType}
+            onChange={(e) =>
+              setFilterPaymentType(
+                e.target.value && PAYMENT_TYPES.includes(e.target.value as PaymentType)
+                  ? (e.target.value as PaymentType)
+                  : "",
+              )
+            }
+            className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto sm:min-w-[9rem]"
+          >
+            <option value="">النوع: الكل</option>
+            {PAYMENT_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {PAYMENT_TYPE_AR[t]}
+              </option>
+            ))}
+          </select>
+          <select
+            value={sortDate}
+            onChange={(e) => setSortDate(e.target.value === "oldest" ? "oldest" : "newest")}
+            className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto sm:min-w-[11rem]"
+          >
+            <option value="newest">التاريخ: الأحدث أولاً</option>
+            <option value="oldest">التاريخ: الأقدم أولاً</option>
+          </select>
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              onClick={() => {
+                setFilterSupplier("");
+                setFilterCurrency("");
+                setFilterPaymentType("");
+              }}
+              className="col-span-2 h-10 rounded-xl border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 sm:col-span-1 sm:h-9 sm:w-auto"
+            >
+              مسح الفلاتر
+            </button>
+          ) : null}
+          <p className="col-span-2 text-xs text-gray-500 sm:col-span-1 sm:ms-auto sm:w-auto sm:text-end">
+            {filteredRows.length === rows.length
+              ? `${rows.length} مدفوعة`
+              : `${filteredRows.length} من ${rows.length}`}
+          </p>
+          </div>
+        </div>
       </div>
 
       {/* Mobile: cards (each payment = 1 card). Desktop: table. */}
@@ -557,21 +672,14 @@ export function PurchasesPageClient({
           <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
             لا توجد مدفوعات بعد. اضغط «إضافة مدفوعات» للبدء.
           </div>
+        ) : filteredRows.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
+            لا توجد نتائج مطابقة للفلاتر المحددة.
+          </div>
         ) : (
           <div className="space-y-3">
-            {rows.map((p) => {
-              const rawType = (p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE";
-              const ptype: PaymentType =
-                rawType === "CUSTOMS" ||
-                rawType === "SALARIES" ||
-                rawType === "ELECTRICITY" ||
-                rawType === "INSURANCE" ||
-                rawType === "RENT" ||
-                rawType === "AUTHORITY_FEES" ||
-                rawType === "CLEARANCE_FEES" ||
-                rawType === "OTHER"
-                  ? (rawType as PaymentType)
-                  : "PURCHASE_INVOICE";
+            {filteredRows.map((p) => {
+              const ptype = parsePaymentType((p as unknown as { paymentType?: unknown }).paymentType);
               const attachmentCount = p.attachments?.length ?? 0;
               return (
                 <article
@@ -659,36 +767,20 @@ export function PurchasesPageClient({
                   لا توجد مدفوعات بعد. اضغط «إضافة مدفوعات» للبدء.
                 </td>
               </tr>
+            ) : filteredRows.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="px-4 py-10 text-center text-gray-500">
+                  لا توجد نتائج مطابقة للفلاتر المحددة.
+                </td>
+              </tr>
             ) : (
-              rows.map((p) => (
+              filteredRows.map((p) => (
                 <tr key={p.id} className="hover:bg-gray-50/80">
                   <td className="px-4 py-3 font-medium text-brand-dark">{p.purchaseNumber}</td>
                   <td className="px-4 py-3 whitespace-nowrap text-gray-600">{formatDate(p.issueDate)}</td>
                   <td className="px-4 py-3 text-gray-900">{p.supplierName}</td>
                   <td className="px-4 py-3 text-gray-900">
-                    {
-                      PAYMENT_TYPE_AR[
-                        ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
-                          "CUSTOMS" ||
-                        ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
-                          "SALARIES" ||
-                        ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
-                          "ELECTRICITY" ||
-                        ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
-                          "INSURANCE" ||
-                        ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
-                          "RENT" ||
-                        ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
-                          "AUTHORITY_FEES" ||
-                        ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
-                          "CLEARANCE_FEES" ||
-                        ((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ?? "PURCHASE_INVOICE") ===
-                          "OTHER"
-                          ? (((p as unknown as { paymentType?: PaymentType | string | null }).paymentType ??
-                              "PURCHASE_INVOICE") as PaymentType)
-                          : "PURCHASE_INVOICE"
-                      ]
-                    }
+                    {PAYMENT_TYPE_AR[parsePaymentType((p as unknown as { paymentType?: unknown }).paymentType)]}
                   </td>
                   <td className="px-4 py-3 tabular-nums text-gray-900">{fmtMoney(p.total, p.currency)}</td>
                   <td className="px-4 py-3 text-gray-600">{p.attachments?.length ?? 0}</td>
@@ -843,33 +935,20 @@ export function PurchasesPageClient({
                         {/* Row 2 */}
                         <div className="grid gap-4 sm:grid-cols-3">
                           <div>
-                            <label className="mb-1 block text-sm font-medium text-gray-700">مركز التكلفة</label>
-                            <div className="flex gap-2">
-                              <select
-                                value={clientId}
-                                onChange={(e) => setClientId(e.target.value)}
-                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                              >
-                                <option key={`company-${generalClientId}`} value={generalClientId}>
-                                  {`مدفوعات لـ(${costCenterCompanyName})`}
-                                </option>
-                                {clients
-                                  .filter((c) => c.id !== generalClientId)
-                                  .map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                      {c.name}
-                                    </option>
-                                  ))}
-                              </select>
-                              <button
-                                type="button"
-                                onClick={() => setQuickAddClientOpen(true)}
-                                className="shrink-0 rounded-lg bg-blue-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
-                                aria-label="إضافة مركز تكلفة"
-                              >
-                                +
-                              </button>
-                            </div>
+                            <ClientSearchCombobox
+                              id="purchase-cost-center"
+                              label="مركز التكلفة"
+                              clients={clients}
+                              value={clientId}
+                              onChange={setClientId}
+                              generalClientId={generalClientId}
+                              generalClientLabel={`مدفوعات لـ(${costCenterCompanyName})`}
+                              addClientLabel="+ إضافة مركز تكلفة"
+                              onAddClient={() => {
+                                setQuickAddClientOpen(true);
+                                setQuickAddClientName("");
+                              }}
+                            />
                           </div>
                           <div>
                             <label className="mb-1 block text-sm font-medium text-gray-700">اسم الجهة</label>

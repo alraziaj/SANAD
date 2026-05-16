@@ -73,7 +73,11 @@ export function TrashPageClient({
         toast.error(r.error);
         return;
       }
-      toast.success("تمت الاستعادة.");
+      const newNum =
+        kind === "invoices" && r.success && "data" in r && r.data && typeof r.data === "object" && "invoiceNumber" in r.data
+          ? String((r.data as { invoiceNumber: string }).invoiceNumber)
+          : null;
+      toast.success(newNum ? `تمت الاستعادة. الرقم الجديد: ${newNum}` : "تمت الاستعادة.");
       // Simple UX: refresh the page to refetch lists server-side.
       window.location.reload();
     } finally {

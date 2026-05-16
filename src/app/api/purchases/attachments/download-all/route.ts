@@ -47,6 +47,7 @@ export async function GET(request: NextRequest) {
     const purchases = await prisma.purchase.findMany({
       where: {
         userId: ownerId,
+        deletedAt: null,
         issueDate: { gte: start, lte: end },
         ...(supplier && supplier !== "ALL" ? { supplierName: supplier } : {}),
       },

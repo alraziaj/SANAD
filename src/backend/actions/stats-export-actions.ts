@@ -85,6 +85,7 @@ export async function exportStatsReportExcel(raw: unknown) {
   const invoiceWhere = {
     userId,
     status: { not: InvoiceStatus.CANCELLED },
+    deletedAt: null,
     ...(dateWhereInvoice ? { issueDate: dateWhereInvoice } : {}),
     ...(currencyNorm !== "ALL" ? { currency: currencyNorm } : {}),
     ...(clientMode === "one" && clientId?.trim() ? { clientId: clientId.trim() } : {}),
@@ -93,6 +94,7 @@ export async function exportStatsReportExcel(raw: unknown) {
 
   const quoteWhere = {
     userId,
+    deletedAt: null,
     ...(dateWhereQuote ? { createdAt: dateWhereQuote } : {}),
     ...(currencyNorm !== "ALL" ? { currency: currencyNorm } : {}),
     ...(clientMode === "one" && clientId?.trim() ? { clientId: clientId.trim() } : {}),

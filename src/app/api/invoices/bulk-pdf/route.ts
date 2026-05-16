@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     const { invoiceIds } = parsed.data;
 
     const invoices = await prisma.invoice.findMany({
-      where: { id: { in: invoiceIds }, userId: ownerId },
+      where: { id: { in: invoiceIds }, userId: ownerId, deletedAt: null },
       include: {
         client: true,
         items: { orderBy: { sortOrder: "asc" } },

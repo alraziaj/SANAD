@@ -61,6 +61,7 @@ export async function getStores() {
   const invForMatch = await prisma.invoice.findMany({
     where: {
       userId,
+      deletedAt: null,
       OR: [
         { storeId: { not: null } },
         { trip: { is: { status: ShipmentTripStatus.ARRIVED } } },
@@ -100,6 +101,7 @@ export async function getInvoicesForStore(storeId: string) {
   const candidates = await prisma.invoice.findMany({
     where: {
       userId: ownerId,
+      deletedAt: null,
       OR: [
         { storeId },
         {

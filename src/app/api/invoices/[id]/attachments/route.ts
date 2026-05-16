@@ -26,7 +26,7 @@ export async function POST(request: NextRequest, context: Params) {
     }
 
     const invoice = await prisma.invoice.findFirst({
-      where: { id: invoiceId.trim(), userId: ownerId },
+      where: { id: invoiceId.trim(), userId: ownerId, deletedAt: null },
       select: { id: true },
     });
     if (!invoice) {
