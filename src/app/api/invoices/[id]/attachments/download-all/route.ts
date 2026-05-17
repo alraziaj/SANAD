@@ -27,7 +27,7 @@ export async function GET(request: NextRequest, context: Params) {
     }
 
     const inv = await prisma.invoice.findFirst({
-      where: { id: invoiceId.trim(), userId: ownerId },
+      where: { id: invoiceId.trim(), userId: ownerId, deletedAt: null },
       select: { id: true, invoiceNumber: true },
     });
     if (!inv) return NextResponse.json({ error: "الفاتورة غير موجودة." }, { status: 404 });

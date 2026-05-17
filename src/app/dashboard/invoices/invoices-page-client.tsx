@@ -16,12 +16,16 @@ import { createClient } from "@/backend/actions/client-actions";
 import type { Client, Invoice, InvoiceInstallment, InvoiceItem } from "@/generated/prisma/browser";
 import { InvoiceStatus } from "@/generated/prisma/enums";
 import { ConfirmLockActionDialog } from "@/components/dashboard/confirm-lock-action-dialog";
+import { ConfirmedInvoiceEditWarningDialog } from "@/components/dashboard/confirmed-invoice-edit-warning-dialog";
+import { ConfirmedInvoiceDeleteWarningDialog } from "@/components/dashboard/confirmed-invoice-delete-warning-dialog";
 import { InvoiceEmailPreviewDialog } from "@/components/dashboard/invoice-email-preview-dialog";
 import { InvoiceWhatsAppPreviewDialog } from "@/components/dashboard/invoice-whatsapp-preview-dialog";
 import { ReceiptWhatsAppPreviewDialog } from "@/components/dashboard/receipt-whatsapp-preview-dialog";
 import { PaymentReceiptDialog } from "@/components/dashboard/payment-receipt-dialog";
 import { InvoiceBulkDialog } from "@/components/dashboard/invoice-bulk-dialog";
+import { InvoiceUnpaidPdfDialog } from "@/components/dashboard/invoice-unpaid-pdf-dialog";
 import { AccountStatementDialog } from "@/components/dashboard/account-statement-dialog";
+import { ClientSearchCombobox } from "@/components/dashboard/client-search-combobox";
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { useDashboardTopbarActions } from "@/components/dashboard/dashboard-topbar-actions";
@@ -62,8 +66,46 @@ export type InvoiceListRow = Invoice & {
   items: InvoiceItem[];
   installments: InvoiceInstallment[];
   convertedFromQuote: { id: string; quoteNumber: string } | null;
+  creditNotes?: { creditNoteNumber: string }[];
+  debitNotes?: { debitNoteNumber: string }[];
   _count?: { attachments: number };
 };
+
+function InvoiceOutcomeStatusCell({ inv }: { inv: InvoiceListRow }) {
+  const creditNotes = inv.creditNotes ?? [];
+  const debitNotes = inv.debitNotes ?? [];
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span
+        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${outcomeBadgeClass(inv)}`}
+      >
+        {invoiceOutcomeLabelAr(inv)}
+      </span>
+      {creditNotes.map((n) => (
+        <span
+          key={`cn-${n.creditNoteNumber}`}
+          className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-900 ring-1 ring-emerald-200/90"
+        >
+          إشعار دائن ·{" "}
+          <span className="font-mono" dir="ltr" lang="en">
+            {n.creditNoteNumber}
+          </span>
+        </span>
+      ))}
+      {debitNotes.map((n) => (
+        <span
+          key={`dn-${n.debitNoteNumber}`}
+          className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-950 ring-1 ring-amber-200/90"
+        >
+          إشعار مدين ·{" "}
+          <span className="font-mono" dir="ltr" lang="en">
+            {n.debitNoteNumber}
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
 
 type ListScope = "from_quote" | "manual" | "all";
 
@@ -120,6 +162,7 @@ function invoiceUiErrorMessage(msg: string): string {
     "Payment exceeds remaining balance": "لا يمكن أن يتجاوز مبلغ الدفعة المبلغ المتبقي",
     "Cannot record payment on archived invoice": "لا يمكن تسجيل دفعة على فاتورة مؤرشفة",
     "Only draft invoices can be deleted": "يمكن حذف الفواتير المسودة فقط",
+    "لا يمكن حذف فاتورة مدفوعة بالكامل": "لا يمكن حذف فاتورة مدفوعة بالكامل",
     "Failed to delete invoice": "تعذر حذف الفاتورة",
     "Invoice is not archived": "الفاتورة ليست مؤرشفة",
     "Invoice must be fully paid before sending": "لا يمكن الإرسال إلا بعد سداد الفاتورة بالكامل",
@@ -269,6 +312,8 @@ type Props = {
   warehouses: Array<{ id: string; name: string; country: string; city: string }>;
   /** null = admin/no restriction. string[] = allowed currency codes for this employee. */
   employeeCurrencies?: string[] | null;
+  /** يسمح بتعديل بنود الفاتورة بعد التأكيد (غير المسودة) مع تحذير — حساب info@tamayozline.com فقط. */
+  canEditConfirmedInvoiceBody?: boolean;
 };
 
 export function InvoicesPageClient({
@@ -284,6 +329,7 @@ export function InvoicesPageClient({
   internationalWeightUnit,
   warehouses,
   employeeCurrencies,
+  canEditConfirmedInvoiceBody = false,
 }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -439,6 +485,7 @@ export function InvoicesPageClient({
   const [addSaveConfirmOpen, setAddSaveConfirmOpen] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
   const [editingInvoiceNumber, setEditingInvoiceNumber] = useState<string | null>(null);
+  const [unpaidPdfDialog, setUnpaidPdfDialog] = useState<InvoiceListRow | null>(null);
   const [lockDialog, setLockDialog] = useState<
     null | { kind: "send" | "pdf"; inv: InvoiceListRow; after: "send" | "whatsapp" | "pdf" }
   >(null);
@@ -459,7 +506,6 @@ export function InvoicesPageClient({
     null | { inv: InvoiceListRow; kind: "sender" | "receiver" }
   >(null);
   const [clientId, setClientId] = useState(() => generalClientId || "");
-  const [clientSearch, setClientSearch] = useState("");
   const [isInternational, setIsInternational] = useState(false);
   const [routeEnabled, setRouteEnabled] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -503,6 +549,8 @@ export function InvoicesPageClient({
   } | null>(null);
 
   const [editTarget, setEditTarget] = useState<InvoiceListRow | null>(null);
+  const [confirmedEditWarning, setConfirmedEditWarning] = useState<InvoiceListRow | null>(null);
+  const [confirmedDeleteWarning, setConfirmedDeleteWarning] = useState<InvoiceListRow | null>(null);
   const [editDue, setEditDue] = useState("");
   const [editNotes, setEditNotes] = useState("");
   const [editPaymentAmount, setEditPaymentAmount] = useState("");
@@ -553,7 +601,14 @@ export function InvoicesPageClient({
     }
   }, [searchParams, router]);
 
-  const anyModalOpen = addOpen || editTarget !== null || attachmentsInvoice !== null || adjustmentModal !== null;
+  const anyModalOpen =
+    addOpen ||
+    editTarget !== null ||
+    attachmentsInvoice !== null ||
+    adjustmentModal !== null ||
+    confirmedEditWarning !== null ||
+    confirmedDeleteWarning !== null ||
+    unpaidPdfDialog !== null;
 
   useEffect(() => {
     setFullscreenModalOpen(anyModalOpen);
@@ -822,7 +877,6 @@ export function InvoicesPageClient({
     setEditingInvoiceId(null);
     setEditingInvoiceNumber(null);
     setClientId(generalClientId || "");
-    setClientSearch("");
     setIsInternational(false);
     setRouteEnabled(false);
     setIssueDate(new Date().toISOString().slice(0, 10));
@@ -926,9 +980,23 @@ export function InvoicesPageClient({
     setReceiverTouched(Boolean(invReceiverName || invReceiverPhone));
   }
 
+  function canInvoiceBodyEdit(inv: InvoiceListRow): boolean {
+    if (inv.status === InvoiceStatus.CANCELLED) return false;
+    if (inv.status === InvoiceStatus.DRAFT) return true;
+    return canEditConfirmedInvoiceBody;
+  }
+
+  function isConfirmedInvoiceBodyEdit(inv: InvoiceListRow): boolean {
+    return (
+      canEditConfirmedInvoiceBody &&
+      inv.status !== InvoiceStatus.DRAFT &&
+      inv.status !== InvoiceStatus.CANCELLED
+    );
+  }
+
   function openInvoiceFullEdit(inv: InvoiceListRow) {
     if (inv.status === InvoiceStatus.CANCELLED) return;
-    if (inv.status !== InvoiceStatus.DRAFT) {
+    if (!canInvoiceBodyEdit(inv)) {
       toast.error("يمكن تعديل بنود الفاتورة في المسودة فقط.");
       return;
     }
@@ -939,11 +1007,56 @@ export function InvoicesPageClient({
     setAddOpen(true);
   }
 
-  const filteredClients = clients.filter((c) => {
-    const q = normalizeArabic(clientSearch.trim());
-    if (!q) return true;
-    return normalizeArabic(c.name ?? "").includes(q) || normalizeArabic(c.company ?? "").includes(q);
-  });
+  function requestInvoiceFullEdit(inv: InvoiceListRow) {
+    if (!canInvoiceBodyEdit(inv)) return;
+    if (isConfirmedInvoiceBodyEdit(inv)) {
+      setConfirmedEditWarning(inv);
+      return;
+    }
+    openInvoiceFullEdit(inv);
+  }
+
+  function canInvoiceDelete(inv: InvoiceListRow): boolean {
+    if (inv.status === InvoiceStatus.CANCELLED) return false;
+    if (inv.status === InvoiceStatus.DRAFT) {
+      if ((inv.amountPaid ?? 0) >= (inv.total ?? 0) - 1e-4) return false;
+      return true;
+    }
+    return canEditConfirmedInvoiceBody;
+  }
+
+  function isConfirmedInvoiceDelete(inv: InvoiceListRow): boolean {
+    return (
+      canEditConfirmedInvoiceBody &&
+      inv.status !== InvoiceStatus.DRAFT &&
+      inv.status !== InvoiceStatus.CANCELLED
+    );
+  }
+
+  async function runDeleteInvoice(inv: InvoiceListRow) {
+    setRowBusy({ id: inv.id, kind: "delete" });
+    try {
+      const r = await deleteInvoice(inv.id);
+      if (!r.success) {
+        toast.error(invoiceUiErrorMessage(r.error));
+        return;
+      }
+      toast.success("تم حذف الفاتورة");
+      await refreshList(listScope);
+    } finally {
+      setRowBusy(null);
+    }
+  }
+
+  function requestDeleteInvoice(inv: InvoiceListRow) {
+    if (!canInvoiceDelete(inv)) return;
+    if (isConfirmedInvoiceDelete(inv)) {
+      setConfirmedDeleteWarning(inv);
+      return;
+    }
+    if (!window.confirm(`حذف الفاتورة «${inv.invoiceNumber}»؟ سيتم نقلها إلى سلة المحذوفات.`)) return;
+    void runDeleteInvoice(inv);
+  }
 
   const selectedClient = clients.find((c) => c.id === clientId);
   const selectedClientPhone = (selectedClient?.phone ?? "").trim();
@@ -1416,8 +1529,9 @@ export function InvoicesPageClient({
   }
 
   function requestDownloadPdf(inv: InvoiceListRow) {
-    if (sendDisabled(inv)) {
-      toast.error("لا يمكن تحميل PDF النهائي إلا بعد اكتمال الدفع 100٪. يمكنك تحميلها كمسودة من «معاينة».");
+    if (inv.status === InvoiceStatus.CANCELLED) return;
+    if (!isFullyPaid(inv)) {
+      setUnpaidPdfDialog(inv);
       return;
     }
     if (invoiceNeedsLockConfirm(inv)) {
@@ -1425,6 +1539,30 @@ export function InvoicesPageClient({
       return;
     }
     void runDownloadPdfPlain(inv);
+  }
+
+  async function confirmUnpaidInvoicePdfDownload(inv: InvoiceListRow) {
+    setUnpaidPdfDialog(null);
+    const wasDraft = invoiceNeedsLockConfirm(inv);
+    setRowBusy({ id: inv.id, kind: "download" });
+    try {
+      let invoiceNumber = inv.invoiceNumber;
+      if (wasDraft) {
+        const r = await sendInvoice(inv.id, { skipPaymentCheck: true });
+        if (!r.success) {
+          toast.error(invoiceUiErrorMessage(r.error));
+          return;
+        }
+        invoiceNumber = r.data.invoiceNumber;
+        await refreshList(listScope);
+      }
+      await downloadInvoicePdf(inv.id, invoiceNumber);
+      toast.success(wasDraft ? "تم تأكيد الفاتورة وتحميل الملف" : "تم تحميل PDF النهائي");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "تعذر تنزيل الملف");
+    } finally {
+      setRowBusy(null);
+    }
   }
 
   /** تنزيل فقط — للفواتير غير المسودة أو بعد القفل. */
@@ -1498,6 +1636,19 @@ export function InvoicesPageClient({
     } finally {
       setRowBusy(null);
     }
+  }
+
+  function fillEditPaymentToRemaining() {
+    if (!editTarget) return;
+    if (editTarget.status === InvoiceStatus.PAID || editCancelInvoice) return;
+    const remaining = Math.max(0, editTarget.total - editTarget.amountPaid);
+    if (remaining <= 1e-4) {
+      toast.info("الفاتورة مسددة بالكامل.");
+      return;
+    }
+    setEditPaidMode(false);
+    const rounded = Math.round(remaining * 100) / 100;
+    setEditPaymentAmount(Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2));
   }
 
   function openEdit(inv: InvoiceListRow) {
@@ -1649,29 +1800,6 @@ export function InvoicesPageClient({
     }
   }
 
-  async function handleDeleteInvoice(inv: InvoiceListRow) {
-    if (inv.status !== InvoiceStatus.DRAFT) {
-      toast.error("يمكن حذف الفواتير المسودة فقط");
-      return;
-    }
-    if ((inv.amountPaid ?? 0) >= (inv.total ?? 0) - 1e-4) {
-      toast.error("لا يمكن حذف فاتورة مدفوعة بالكامل");
-      return;
-    }
-    if (!window.confirm(`حذف الفاتورة «${inv.invoiceNumber}»؟ سيتم نقلها إلى سلة المحذوفات.`)) return;
-    setRowBusy({ id: inv.id, kind: "delete" });
-    try {
-      const r = await deleteInvoice(inv.id);
-      if (!r.success) {
-        toast.error(invoiceUiErrorMessage(r.error));
-        return;
-      }
-      toast.success("تم حذف الفاتورة");
-      await refreshList(listScope);
-    } finally {
-      setRowBusy(null);
-    }
-  }
 
   const lineTotals = lines.map((l) => {
     const q = parseFloat(l.quantity);
@@ -2003,11 +2131,7 @@ export function InvoicesPageClient({
                         </p>
                       </div>
                       <div className="flex shrink-0 flex-col items-end gap-1">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${outcomeBadgeClass(inv)}`}
-                        >
-                          {invoiceOutcomeLabelAr(inv)}
-                        </span>
+                        <InvoiceOutcomeStatusCell inv={inv} />
                         {docTypeLabelAr((inv as unknown as { docType?: string }).docType) ? (
                           <span
                             className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${docTypeBadgeClass((inv as unknown as { docType?: string }).docType)}`}
@@ -2069,9 +2193,16 @@ export function InvoicesPageClient({
                           {
                             id: "edit-body",
                             label: "تعديل",
-                            icon: <Pencil className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
-                            onClick: () => openInvoiceFullEdit(inv),
-                            disabled: archived || rowDisabled || inv.status !== InvoiceStatus.DRAFT,
+                            icon: (
+                              <Pencil
+                                className={`${invoiceActionIcon}${isConfirmedInvoiceBodyEdit(inv) ? " text-red-600" : ""}`}
+                                strokeWidth={2.25}
+                                aria-hidden
+                              />
+                            ),
+                            onClick: () => requestInvoiceFullEdit(inv),
+                            disabled: archived || rowDisabled || !canInvoiceBodyEdit(inv),
+                            danger: isConfirmedInvoiceBodyEdit(inv),
                           },
                           {
                             id: "edit-settlement",
@@ -2223,10 +2354,14 @@ export function InvoicesPageClient({
                             icon: busyDel ? (
                               <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
                             ) : (
-                              <Trash2 className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
+                              <Trash2
+                                className={`${invoiceActionIcon}${isConfirmedInvoiceDelete(inv) ? " text-red-600" : ""}`}
+                                strokeWidth={2.25}
+                                aria-hidden
+                              />
                             ),
-                            onClick: () => void handleDeleteInvoice(inv),
-                            disabled: rowDisabled || archived || inv.status !== InvoiceStatus.DRAFT || isFullyPaid(inv),
+                            onClick: () => requestDeleteInvoice(inv),
+                            disabled: rowDisabled || !canInvoiceDelete(inv),
                             danger: true,
                           },
                         ]}
@@ -2313,11 +2448,7 @@ export function InvoicesPageClient({
                     <td className="px-4 py-3 tabular-nums text-gray-900">{fmtMoney(inv.total, inv.currency)}</td>
                     <td className="px-4 py-3 tabular-nums text-gray-800">{fmtMoney(inv.amountPaid, inv.currency)}</td>
                     <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${outcomeBadgeClass(inv)}`}
-                      >
-                        {invoiceOutcomeLabelAr(inv)}
-                      </span>
+                      <InvoiceOutcomeStatusCell inv={inv} />
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-start">
@@ -2333,9 +2464,16 @@ export function InvoicesPageClient({
                             {
                               id: "edit-body",
                               label: "تعديل",
-                              icon: <Pencil className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
-                              onClick: () => openInvoiceFullEdit(inv),
-                              disabled: archived || rowDisabled || inv.status !== InvoiceStatus.DRAFT,
+                              icon: (
+                                <Pencil
+                                  className={`${invoiceActionIcon}${isConfirmedInvoiceBodyEdit(inv) ? " text-red-600" : ""}`}
+                                  strokeWidth={2.25}
+                                  aria-hidden
+                                />
+                              ),
+                              onClick: () => requestInvoiceFullEdit(inv),
+                              disabled: archived || rowDisabled || !canInvoiceBodyEdit(inv),
+                              danger: isConfirmedInvoiceBodyEdit(inv),
                             },
                             {
                               id: "edit-settlement",
@@ -2487,10 +2625,14 @@ export function InvoicesPageClient({
                               icon: busyDel ? (
                                 <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
                               ) : (
-                                <Trash2 className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />
+                                <Trash2
+                                  className={`${invoiceActionIcon}${isConfirmedInvoiceDelete(inv) ? " text-red-600" : ""}`}
+                                  strokeWidth={2.25}
+                                  aria-hidden
+                                />
                               ),
-                              onClick: () => void handleDeleteInvoice(inv),
-                              disabled: rowDisabled || archived || inv.status !== InvoiceStatus.DRAFT || isFullyPaid(inv),
+                              onClick: () => requestDeleteInvoice(inv),
+                              disabled: rowDisabled || !canInvoiceDelete(inv),
                               danger: true,
                             },
                           ]}
@@ -2893,39 +3035,19 @@ export function InvoicesPageClient({
                         />
                       </div>
                           <div className="sm:col-span-2">
-                            <label className="mb-1 block text-sm font-medium text-gray-700">العميل</label>
-                            <input
-                              value={clientSearch}
-                              onChange={(e) => setClientSearch(e.target.value)}
-                              placeholder="ابحث بالاسم أو الشركة…"
-                              className="mb-2 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                            />
-                            <select
+                            <ClientSearchCombobox
+                              id="invoice-client"
+                              clients={clients}
                               value={clientId}
-                              onChange={(e) => {
-                                const v = e.target.value;
-                                if (v === "__add__") {
-                                  setQuickAddName("");
-                                  setQuickAddContact("");
-                                  setQuickAddOpen(true);
-                                  return;
-                                }
-                                setClientId(v);
-                              }}
+                              onChange={setClientId}
+                              generalClientId={generalClientId}
                               required
-                              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                            >
-                              <option value={generalClientId}>عميل عام</option>
-                              <option value="__add__">+ إضافة عميل</option>
-                              <option value="" disabled>
-                                — اختر العميل —
-                              </option>
-                              {filteredClients.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.company ? `${c.name} (${c.company})` : c.name}
-                                </option>
-                              ))}
-                            </select>
+                              onAddClient={() => {
+                                setQuickAddName("");
+                                setQuickAddContact("");
+                                setQuickAddOpen(true);
+                              }}
+                            />
                           </div>
                           {quickAddOpen ? (
                             <div className="sm:col-span-2 rounded-xl border border-gray-200 bg-gray-50/60 p-4">
@@ -4015,30 +4137,52 @@ export function InvoicesPageClient({
                             تسجيل دفعة الآن (اختياري)
                           </label>
                           <p className="mb-1.5 text-xs text-gray-500">
-                            يمكن دفع جزء من المبلغ فقط؛ لا يلزم تسديد 100٪ دفعة واحدة.
+                            يمكن دفع جزء من المبلغ فقط؛ لا يلزم تسديد 100٪ دفعة واحدة. زر «تعيين كمدفوعة»
+                            يملأ حقل الدفعة بمبلغ المتبقي فقط (مثلاً إن كانت مدفوعة 50٪ يُكمّل الـ 50٪ المتبقي).
                           </p>
-                          <input
-                            type="number"
-                            inputMode="decimal"
-                            min={0}
-                            max={
-                              editTarget.status === InvoiceStatus.PAID || editCancelInvoice
-                                ? undefined
-                                : Math.max(0, editTarget.total - editTarget.amountPaid)
-                            }
-                            step="any"
-                            value={editPaymentAmount}
-                            onChange={(e) => setEditPaymentAmount(e.target.value)}
-                            disabled={
-                              editTarget.status === InvoiceStatus.PAID || editCancelInvoice
-                            }
-                            placeholder={`0 — ${editTarget.currency}`}
-                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30 disabled:bg-gray-100 disabled:text-gray-500"
-                            dir="ltr"
-                            lang="en"
-                          />
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min={0}
+                              max={
+                                editTarget.status === InvoiceStatus.PAID || editCancelInvoice
+                                  ? undefined
+                                  : Math.max(0, editTarget.total - editTarget.amountPaid)
+                              }
+                              step="any"
+                              value={editPaymentAmount}
+                              onChange={(e) => setEditPaymentAmount(e.target.value)}
+                              disabled={
+                                editTarget.status === InvoiceStatus.PAID ||
+                                editCancelInvoice ||
+                                editPaidMode
+                              }
+                              placeholder={`0 — ${editTarget.currency}`}
+                              className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30 disabled:bg-gray-100 disabled:text-gray-500"
+                              dir="ltr"
+                              lang="en"
+                            />
+                            <button
+                              type="button"
+                              onClick={fillEditPaymentToRemaining}
+                              disabled={
+                                editTarget.status === InvoiceStatus.PAID ||
+                                editCancelInvoice ||
+                                editPaidMode ||
+                                Math.max(0, editTarget.total - editTarget.amountPaid) <= 1e-4
+                              }
+                              className="inline-flex shrink-0 items-center justify-center rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              تعيين كمدفوعة
+                            </button>
+                          </div>
                           {editTarget.status === InvoiceStatus.PAID ? (
                             <p className="mt-1 text-xs text-gray-500">الفاتورة مسددة بالكامل.</p>
+                          ) : editPaidMode ? (
+                            <p className="mt-1 text-xs text-amber-700">
+                              ألغِ «تعديل المدفوع» أولاً لاستخدام تعيين كمدفوعة أو حقل الدفعة.
+                            </p>
                           ) : null}
                         </div>
                         <div className="space-y-2">
@@ -4294,6 +4438,65 @@ export function InvoicesPageClient({
             attachmentPortalTarget,
           )
         : null}
+
+      {confirmedEditWarning ? (
+        <ConfirmedInvoiceEditWarningDialog
+          open
+          invoiceNumber={confirmedEditWarning.invoiceNumber}
+          onCancel={() => setConfirmedEditWarning(null)}
+          onContinue={() => {
+            const inv = confirmedEditWarning;
+            setConfirmedEditWarning(null);
+            openInvoiceFullEdit(inv);
+          }}
+        />
+      ) : null}
+
+      {confirmedDeleteWarning ? (
+        <ConfirmedInvoiceDeleteWarningDialog
+          open
+          invoiceNumber={confirmedDeleteWarning.invoiceNumber}
+          busy={Boolean(rowBusy && rowBusy.id === confirmedDeleteWarning.id && rowBusy.kind === "delete")}
+          showNoteSuggestions={canCreateAdjustmentNote(confirmedDeleteWarning)}
+          onCancel={() => setConfirmedDeleteWarning(null)}
+          onCreditNote={() => {
+            const inv = confirmedDeleteWarning;
+            setConfirmedDeleteWarning(null);
+            openAdjustmentModal("credit", inv);
+          }}
+          onDebitNote={() => {
+            const inv = confirmedDeleteWarning;
+            setConfirmedDeleteWarning(null);
+            openAdjustmentModal("debit", inv);
+          }}
+          onConfirmDelete={() => {
+            const inv = confirmedDeleteWarning;
+            setConfirmedDeleteWarning(null);
+            void runDeleteInvoice(inv);
+          }}
+        />
+      ) : null}
+
+      {unpaidPdfDialog ? (
+        <InvoiceUnpaidPdfDialog
+          open
+          invoiceNumber={unpaidPdfDialog.invoiceNumber}
+          isDraft={unpaidPdfDialog.status === InvoiceStatus.DRAFT}
+          confirmBusy={Boolean(
+            rowBusy && rowBusy.id === unpaidPdfDialog.id && rowBusy.kind === "download",
+          )}
+          onCancel={() => {
+            if (rowBusy?.id === unpaidPdfDialog.id && rowBusy.kind === "download") return;
+            setUnpaidPdfDialog(null);
+          }}
+          onPreviewDraft={() => {
+            const inv = unpaidPdfDialog;
+            setUnpaidPdfDialog(null);
+            previewInvoicePdf(inv.id, false);
+          }}
+          onConfirmAndDownload={() => void confirmUnpaidInvoicePdfDownload(unpaidPdfDialog)}
+        />
+      ) : null}
 
       {lockDialog ? (
         <ConfirmLockActionDialog

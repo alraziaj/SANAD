@@ -40,7 +40,7 @@ export async function GET(request: NextRequest, context: Params) {
     }
 
     const invoice = await prisma.invoice.findFirst({
-      where: { id, userId: ownerId },
+      where: { id, userId: ownerId, deletedAt: null },
       include: {
         client: true,
         items: { orderBy: { sortOrder: "asc" } },
@@ -58,13 +58,6 @@ export async function GET(request: NextRequest, context: Params) {
 
     if (!invoice) {
       return NextResponse.json({ success: false, error: "Invoice not found" }, { status: 404 });
-    }
-
-    if (!draft && invoice.amountPaid < invoice.total - 1e-4) {
-      return NextResponse.json(
-        { success: false, error: "Invoice must be fully paid before PDF download" },
-        { status: 403 },
-      );
     }
 
     const settings = await prisma.companySettings.findFirst();

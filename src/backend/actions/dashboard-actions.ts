@@ -13,6 +13,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   await prisma.invoice.updateMany({
     where: {
       userId: ownerId,
+      deletedAt: null,
       dueDate: { lt: now },
       status: { in: [InvoiceStatus.SENT, InvoiceStatus.VIEWED, InvoiceStatus.PARTIALLY_PAID] },
     },
@@ -43,6 +44,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     prisma.invoice.findMany({
       where: {
         userId: ownerId,
+        deletedAt: null,
         status: {
           notIn: [InvoiceStatus.PAID, InvoiceStatus.CANCELLED],
         },
@@ -50,12 +52,13 @@ export async function getDashboardStats(): Promise<DashboardStats> {
       select: { total: true, amountPaid: true },
     }),
     prisma.invoice.findMany({
-      where: { userId: ownerId, status: InvoiceStatus.OVERDUE },
+      where: { userId: ownerId, deletedAt: null, status: InvoiceStatus.OVERDUE },
       select: { total: true, amountPaid: true },
     }),
     prisma.invoice.aggregate({
       where: {
         userId: ownerId,
+        deletedAt: null,
         updatedAt: { gte: firstOfMonth },
         status: InvoiceStatus.PAID,
       },
@@ -90,13 +93,13 @@ export async function getRecentActivity(): Promise<RecentActivityItem[]> {
 
   const [invoices, quotes, shipments] = await Promise.all([
     prisma.invoice.findMany({
-      where: { userId: ownerId },
+      where: { userId: ownerId, deletedAt: null },
       take: 10,
       orderBy: { createdAt: "desc" },
       include: { client: true },
     }),
     prisma.quote.findMany({
-      where: { userId: ownerId },
+      where: { userId: ownerId, deletedAt: null },
       take: 10,
       orderBy: { createdAt: "desc" },
       include: { client: true },
@@ -154,6 +157,7 @@ export async function getRevenueChart(): Promise<ChartDataPoint[]> {
     const result = await prisma.invoice.aggregate({
       where: {
         userId: ownerId,
+        deletedAt: null,
         status: InvoiceStatus.PAID,
         updatedAt: { gte: date, lt: nextMonth },
       },

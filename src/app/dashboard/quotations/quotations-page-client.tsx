@@ -14,6 +14,7 @@ import type { Client, Quote, QuoteItem } from "@/generated/prisma/browser";
 import { QuoteStatus } from "@/generated/prisma/enums";
 import { ConfirmLockActionDialog } from "@/components/dashboard/confirm-lock-action-dialog";
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
+import { ClientSearchCombobox } from "@/components/dashboard/client-search-combobox";
 import { QuoteBulkDialog } from "@/components/dashboard/quote-bulk-dialog";
 import { AccountStatementDialog } from "@/components/dashboard/account-statement-dialog";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
@@ -278,7 +279,6 @@ export function QuotationsPageClient({
     return String(Number.isFinite(n) ? n : Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0);
   });
   const [clientId, setClientId] = useState(() => generalClientId || "");
-  const [clientSearch, setClientSearch] = useState("");
   const [isInternational, setIsInternational] = useState(false);
   const [routeEnabled, setRouteEnabled] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -516,7 +516,6 @@ export function QuotationsPageClient({
     const n = typeof mapped === "number" ? mapped : parseFloat(String(mapped ?? ""));
     setTaxRate(String(Number.isFinite(n) ? n : Number.isFinite(defaultTaxRate) ? defaultTaxRate : 0));
     setClientId(generalClientId || "");
-    setClientSearch("");
     setIsInternational(false);
     setRouteEnabled(false);
     setTotalWeight("");
@@ -620,12 +619,6 @@ export function QuotationsPageClient({
     setModalOpen(false);
     resetForm();
   }
-
-  const filteredClients = clients.filter((c) => {
-    const q = normalizeArabic(clientSearch.trim());
-    if (!q) return true;
-    return normalizeArabic(c.name ?? "").includes(q) || normalizeArabic(c.company ?? "").includes(q);
-  });
 
   const selectedClient = clients.find((c) => c.id === clientId);
   const selectedClientPhone = (selectedClient?.phone ?? "").trim();
@@ -1808,39 +1801,19 @@ export function QuotationsPageClient({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">العميل</label>
-                  <input
-                    value={clientSearch}
-                    onChange={(e) => setClientSearch(e.target.value)}
-                    placeholder="ابحث بالاسم أو الشركة…"
-                    className="mb-2 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                  />
-                  <select
+                  <ClientSearchCombobox
+                    id="quote-client"
+                    clients={clients}
                     value={clientId}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      if (v === "__add__") {
-                        setQuickAddName("");
-                        setQuickAddContact("");
-                        setQuickAddOpen(true);
-                        return;
-                      }
-                      setClientId(v);
-                    }}
+                    onChange={setClientId}
+                    generalClientId={generalClientId}
                     required
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                  >
-                    <option value={generalClientId}>عميل عام</option>
-                    <option value="__add__">+ إضافة عميل</option>
-                    <option value="" disabled>
-                      — اختر العميل —
-                    </option>
-                    {filteredClients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.company ? `${c.name} (${c.company})` : c.name}
-                      </option>
-                    ))}
-                  </select>
+                    onAddClient={() => {
+                      setQuickAddName("");
+                      setQuickAddContact("");
+                      setQuickAddOpen(true);
+                    }}
+                  />
                 </div>
                 {quickAddOpen ? (
                   <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-4">

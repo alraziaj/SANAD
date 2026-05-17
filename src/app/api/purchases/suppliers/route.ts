@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
     const ownerId = await getOwnerUserId(request.headers);
 
     const rows = await prisma.purchase.findMany({
-      where: { userId: ownerId },
+      where: { userId: ownerId, deletedAt: null },
       select: { supplierName: true },
       distinct: ["supplierName"],
       orderBy: { supplierName: "asc" },

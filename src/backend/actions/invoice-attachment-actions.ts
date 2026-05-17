@@ -8,7 +8,7 @@ export async function getInvoiceAttachments(invoiceId: string) {
   const ownerId = await getOwnerUserId();
 
   const inv = await prisma.invoice.findFirst({
-    where: { id: invoiceId, userId: ownerId },
+    where: { id: invoiceId, userId: ownerId, deletedAt: null },
     select: { id: true },
   });
   if (!inv) {

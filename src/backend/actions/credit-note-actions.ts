@@ -61,7 +61,7 @@ export async function createCreditNoteFromInvoice(data: unknown) {
   const issueDate = issueRaw ? new Date(issueRaw as string | Date) : new Date();
 
   const invoice = await prisma.invoice.findFirst({
-    where: { id: invoiceId, userId: ownerId },
+    where: { id: invoiceId, userId: ownerId, deletedAt: null },
     include: { items: { orderBy: { sortOrder: "asc" } } },
   });
   if (!invoice) return { success: false as const, error: "الفاتورة غير موجودة." };

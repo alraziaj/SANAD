@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
     const { quoteIds } = parsed.data;
 
     const quotes = await prisma.quote.findMany({
-      where: { id: { in: quoteIds }, userId: ownerId },
+      where: { id: { in: quoteIds }, userId: ownerId, deletedAt: null },
       include: {
         client: true,
         items: { orderBy: { sortOrder: "asc" } },

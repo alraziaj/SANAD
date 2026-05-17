@@ -2,7 +2,8 @@ import { ensureGeneralClient, getClientOptions } from "@/backend/actions/client-
 import { getInvoices } from "@/backend/actions/invoice-actions";
 import { getStores } from "@/backend/actions/store-actions";
 import { getSettings } from "@/backend/actions/settings-actions";
-import { requirePermissionOrRedirect } from "@/backend/auth-utils";
+import { getSession, requirePermissionOrRedirect } from "@/backend/auth-utils";
+import { canEditConfirmedInvoiceBody } from "@/backend/confirmed-invoice-edit-privilege";
 import { resolveEmployeeCurrencies, parseCountryCurrencyMap } from "@/backend/employee-currency-filter";
 import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
@@ -20,6 +21,8 @@ function toFiniteNumber(value: unknown, fallback = 0) {
 
 export default async function DashboardInvoicesPage() {
   const access = await requirePermissionOrRedirect("invoices");
+  const session = await getSession();
+  const privilegedConfirmedEdit = canEditConfirmedInvoiceBody(session?.user?.email);
   const [general, invRes, clientsRes, settingsRes, storesRes] = await Promise.all([
     ensureGeneralClient(),
     // Default to showing all invoices so newly created manual invoices don't "disappear" after refresh.
@@ -78,6 +81,7 @@ export default async function DashboardInvoicesPage() {
       internationalWeightUnit={internationalWeightUnit}
       warehouses={warehouses}
       employeeCurrencies={employeeCurrencies}
+      canEditConfirmedInvoiceBody={privilegedConfirmedEdit}
     />
   );
 }

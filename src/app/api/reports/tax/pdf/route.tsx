@@ -74,6 +74,7 @@ export async function GET(request: NextRequest) {
           userId: ownerId,
           currency,
           issueDate: { gte: start, lte: end },
+          deletedAt: null,
           ...(invoicesScope === "PAID_ONLY"
             ? { status: InvoiceStatus.PAID }
             : { status: { not: InvoiceStatus.CANCELLED } }),
@@ -87,7 +88,7 @@ export async function GET(request: NextRequest) {
         orderBy: { issueDate: "asc" },
       }),
       prisma.purchase.findMany({
-        where: { userId: ownerId, currency, issueDate: { gte: start, lte: end } },
+        where: { userId: ownerId, currency, issueDate: { gte: start, lte: end }, deletedAt: null },
         select: {
           issueDate: true,
           purchaseNumber: true,
@@ -99,7 +100,12 @@ export async function GET(request: NextRequest) {
         orderBy: { issueDate: "asc" },
       }),
       prisma.creditNote.findMany({
-        where: { userId: ownerId, currency, issueDate: { gte: start, lte: end } },
+        where: {
+          userId: ownerId,
+          currency,
+          issueDate: { gte: start, lte: end },
+          invoice: { deletedAt: null },
+        },
         select: {
           issueDate: true,
           creditNoteNumber: true,
@@ -109,7 +115,12 @@ export async function GET(request: NextRequest) {
         orderBy: { issueDate: "asc" },
       }),
       prisma.debitNote.findMany({
-        where: { userId: ownerId, currency, issueDate: { gte: start, lte: end } },
+        where: {
+          userId: ownerId,
+          currency,
+          issueDate: { gte: start, lte: end },
+          invoice: { deletedAt: null },
+        },
         select: {
           issueDate: true,
           debitNoteNumber: true,

@@ -38,7 +38,7 @@ export async function GET(request: NextRequest, context: Params) {
     }
 
     const quote = await prisma.quote.findFirst({
-      where: { id, userId: ownerId },
+      where: { id, userId: ownerId, deletedAt: null },
       include: {
         client: true,
         items: { orderBy: { sortOrder: "asc" } },

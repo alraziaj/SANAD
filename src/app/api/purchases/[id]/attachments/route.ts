@@ -26,7 +26,7 @@ export async function POST(request: NextRequest, context: Params) {
     }
 
     const purchase = await prisma.purchase.findFirst({
-      where: { id: purchaseId.trim(), userId: ownerId },
+      where: { id: purchaseId.trim(), userId: ownerId, deletedAt: null },
       select: { id: true },
     });
     if (!purchase) {

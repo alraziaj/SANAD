@@ -114,7 +114,7 @@ export async function GET(request: NextRequest) {
         pickedClient = invoices[0].client;
       } else {
         const ownsClient = await prisma.invoice.findFirst({
-          where: { userId: ownerId, clientId },
+          where: { userId: ownerId, clientId, deletedAt: null },
           select: { id: true },
         });
         if (ownsClient) {
