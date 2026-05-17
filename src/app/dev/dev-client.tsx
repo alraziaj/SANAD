@@ -29,12 +29,19 @@ type MonthFeature = {
   paid: boolean;
 };
 
+type MonthTerm = {
+  id: string;
+  title: string;
+  price: number;
+};
+
 type MonthCard = {
   id: string;
   month: string; // YYYY-MM
   monthlyAmount: number;
   monthlyDescription: string;
   monthlyPaid: boolean;
+  terms: MonthTerm[];
   features: MonthFeature[];
 };
 
@@ -98,7 +105,23 @@ function loadJson<T>(key: string, fallback: T): T {
 
 function loadMonthCards(): MonthCard[] {
   const arr = loadJson<unknown>(MONTHCARDS_KEY, []);
-  return Array.isArray(arr) ? (arr as MonthCard[]) : [];
+  if (!Array.isArray(arr)) return [];
+  return (arr as MonthCard[]).map((c) => {
+    const hasTerms = Array.isArray(c.terms) && c.terms.length > 0;
+    if (hasTerms) return c;
+    const legacyAmount = Number(c.monthlyAmount) || 0;
+    const terms: MonthTerm[] =
+      legacyAmount > 0
+        ? [
+            {
+              id: uid(),
+              title: c.monthlyDescription || "Monthly subscription",
+              price: legacyAmount,
+            },
+          ]
+        : [];
+    return { ...c, terms };
+  });
 }
 
 function loadMeta(): Meta {
@@ -118,20 +141,24 @@ function formatMoney(n: number, currency: string) {
   }
 }
 
+function termsTotal(card: MonthCard) {
+  return (card.terms ?? []).reduce((s, t) => s + (Number(t.price) || 0), 0);
+}
+
 function cardTotal(card: MonthCard, rate: number) {
   const featuresTotal = card.features.reduce((s, f) => s + f.hours * rate, 0);
   const featuresUnpaid = card.features
     .filter((f) => !f.paid)
     .reduce((s, f) => s + f.hours * rate, 0);
-  const monthlyTotal = card.monthlyAmount;
-  const monthlyUnpaid = card.monthlyPaid ? 0 : card.monthlyAmount;
+  const monthlyTotal = termsTotal(card);
+  const monthlyUnpaid = card.monthlyPaid ? 0 : monthlyTotal;
   const total = featuresTotal + monthlyTotal;
   const unpaid = featuresUnpaid + monthlyUnpaid;
   const paid = total - unpaid;
   const hours = card.features.reduce((s, f) => s + f.hours, 0);
   const fullyPaid =
     card.monthlyPaid && card.features.every((f) => f.paid);
-  return { total, unpaid, paid, hours, fullyPaid };
+  return { total, unpaid, paid, hours, fullyPaid, monthlyTotal };
 }
 
 /* ============================ Entry ==================================== */
@@ -523,7 +550,27 @@ function BalanceView({
     while (used.has(month)) {
       month = nextMonth(month);
     }
-    const monthlyAmount = meta.defaultMonthlyFee;
+    const previous = cards[0];
+    const inheritedTerms: MonthTerm[] =
+      previous && Array.isArray(previous.terms) && previous.terms.length > 0
+        ? previous.terms.map((t) => ({
+            id: uid(),
+            title: t.title,
+            price: Number(t.price) || 0,
+          }))
+        : meta.defaultMonthlyFee > 0
+          ? [
+              {
+                id: uid(),
+                title: "Monthly subscription",
+                price: meta.defaultMonthlyFee,
+              },
+            ]
+          : [];
+    const monthlyAmount = inheritedTerms.reduce(
+      (s, t) => s + (Number(t.price) || 0),
+      0,
+    );
     const paid = tryDeduct(monthlyAmount);
     setCards((prev) => [
       {
@@ -532,6 +579,7 @@ function BalanceView({
         monthlyAmount,
         monthlyDescription: "Monthly subscription",
         monthlyPaid: paid,
+        terms: inheritedTerms,
         features: [],
       },
       ...prev,
@@ -649,9 +697,6 @@ function BalanceView({
         </div>
       )}
 
-      <p className="mt-10 text-center text-xs text-gray-400">
-        Data is stored locally in your browser. Export regularly to keep a backup.
-      </p>
     </div>
   );
 }
@@ -695,6 +740,22 @@ function MonthCardView({
 
   function deleteFeature(fid: string) {
     onChange({ features: card.features.filter((f) => f.id !== fid) });
+  }
+
+  function addTerm() {
+    onChange({
+      terms: [...(card.terms ?? []), { id: uid(), title: "", price: 0 }],
+    });
+  }
+
+  function updateTerm(tid: string, patch: Partial<MonthTerm>) {
+    onChange({
+      terms: (card.terms ?? []).map((t) => (t.id === tid ? { ...t, ...patch } : t)),
+    });
+  }
+
+  function deleteTerm(tid: string) {
+    onChange({ terms: (card.terms ?? []).filter((t) => t.id !== tid) });
   }
 
   return (
@@ -748,29 +809,59 @@ function MonthCardView({
             onChange={(v) => onChange({ monthlyPaid: v })}
           />
         </div>
-        <input
-          value={card.monthlyDescription}
-          onChange={(e) => onChange({ monthlyDescription: e.target.value })}
-          placeholder="Description"
-          className="mb-3 w-full bg-transparent text-sm text-gray-700 outline-none placeholder:text-gray-300 sm:mb-3.5"
-        />
-        <div className="flex items-center justify-between gap-3">
-          <input
-            type="number"
-            value={card.monthlyAmount}
-            step={10}
-            min={0}
-            onChange={(e) =>
-              onChange({ monthlyAmount: Number(e.target.value) || 0 })
-            }
-            className="w-32 rounded-md border border-gray-300 bg-white px-2 py-2 text-sm text-gray-900 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30 sm:py-2.5"
-          />
+        {(card.terms ?? []).length === 0 ? (
+          <p className="mb-2.5 rounded-md border border-dashed border-emerald-200 bg-white px-3 py-2 text-center text-xs text-gray-400">
+            No terms yet.
+          </p>
+        ) : (
+          <ul className="mb-2.5 space-y-1.5">
+            {card.terms.map((term) => (
+              <li key={term.id} className="flex items-center gap-2">
+                <input
+                  value={term.title}
+                  onChange={(e) => updateTerm(term.id, { title: e.target.value })}
+                  placeholder="Term"
+                  className="min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm text-gray-700 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30"
+                />
+                <input
+                  type="number"
+                  value={term.price}
+                  step={10}
+                  min={0}
+                  onChange={(e) => updateTerm(term.id, { price: Number(e.target.value) || 0 })}
+                  className="w-24 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-right text-sm tabular-nums text-gray-900 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30"
+                />
+                <button
+                  type="button"
+                  onClick={() => deleteTerm(term.id)}
+                  aria-label="Delete term"
+                  title="Delete term"
+                  className="shrink-0 rounded-md p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                >
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <button
+          type="button"
+          onClick={addTerm}
+          className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-2 py-1 text-xs text-emerald-700 transition hover:border-emerald-400 hover:text-emerald-800"
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden />
+          Add term
+        </button>
+        <div className="mt-3 flex items-center justify-between gap-3 border-t border-emerald-100 pt-2.5">
+          <p className="text-xs font-medium uppercase tracking-wide text-emerald-700">
+            Monthly total
+          </p>
           <p
             className={`text-base font-bold tabular-nums ${
               card.monthlyPaid ? "text-gray-400 line-through" : "text-emerald-600"
             }`}
           >
-            {formatMoney(card.monthlyAmount, currency)}
+            {formatMoney(termsTotal(card), currency)}
           </p>
         </div>
       </div>
@@ -1007,19 +1098,22 @@ function InvoiceView({ cards, meta }: { cards: MonthCard[]; meta: Meta }) {
                   <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <tbody className="divide-y divide-gray-100">
-                      {!card.monthlyPaid && card.monthlyAmount > 0 ? (
-                        <tr>
-                          <td className="py-2 text-gray-700">
-                            <span className="font-medium">Monthly payment</span>
-                            {card.monthlyDescription ? (
-                              <span className="text-xs text-gray-500"> — {card.monthlyDescription}</span>
-                            ) : null}
-                          </td>
-                          <td className="py-2 text-right tabular-nums text-gray-800">
-                            {formatMoney(card.monthlyAmount, meta.currency)}
-                          </td>
-                        </tr>
-                      ) : null}
+                      {!card.monthlyPaid
+                        ? (card.terms ?? [])
+                            .filter((term) => term.price > 0)
+                            .map((term) => (
+                              <tr key={term.id}>
+                                <td className="py-2 text-gray-700">
+                                  <span className="font-medium">
+                                    {term.title || "Monthly term"}
+                                  </span>
+                                </td>
+                                <td className="py-2 text-right tabular-nums text-gray-800">
+                                  {formatMoney(term.price, meta.currency)}
+                                </td>
+                              </tr>
+                            ))
+                        : null}
                       {card.features
                         .filter((f) => !f.paid)
                         .map((f) => (
