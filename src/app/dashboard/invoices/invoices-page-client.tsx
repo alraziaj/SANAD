@@ -1307,6 +1307,16 @@ export function InvoicesPageClient({
       setEditingInvoiceNumber(null);
       setListScope("all");
       await refreshList("all");
+    } catch (err) {
+      // Server-action threw (e.g. DB error, unique-constraint race, network) —
+      // without this, the modal would stay open with no toast and the user
+      // would see "nothing happens".
+      console.error("Invoice save failed", err);
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : "تعذر حفظ الفاتورة. تحقق من الاتصال وحاول مجدداً.";
+      toast.error(msg);
     } finally {
       setAddSaving(false);
     }
