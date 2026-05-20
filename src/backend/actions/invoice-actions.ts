@@ -10,8 +10,11 @@ import { parseOperatingCountries } from "@/frontend/settings/operating-countries
 import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
 import { canEditConfirmedInvoiceBody } from "@/backend/confirmed-invoice-edit-privilege";
 import { generateNumber } from "./numbering";
+import { isUniqueConstraintError } from "@/backend/prisma-errors";
 import { InvoiceStatus, ShipmentTripStatus } from "@/generated/prisma";
 import { isSarCurrency } from "@/frontend/sar-zatca-route";
+
+const INVOICE_NUMBER_ALLOCATION_ATTEMPTS = 6;
 
 async function resolveInvoiceStoreId(
   userId: string,
@@ -424,47 +427,65 @@ export async function createInvoice(data: unknown) {
   const totalItemQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const totalWeight = isSar || invoiceRest.isInternational ? Math.max(0, invoiceRest.totalWeight ?? 0) : 0;
 
-  // Draft number should not consume official invoice numbering.
-  const invoiceNumber = await generateNumber("draftInvoice", { currency: invoiceRest.currency });
-
   const { clientId, tripId: _tripId, ...invoiceScalarRest } = invoiceRest as typeof invoiceRest & {
     clientId: string;
     tripId?: string | null;
   };
 
-  const invoice = await prisma.invoice.create({
-    data: {
-      ...invoiceScalarRest,
-      client: { connect: { id: clientId } },
-      user: { connect: { id: ownerId } },
-      ...(storeRes.storeId ? { store: { connect: { id: storeRes.storeId } } } : {}),
-      taxRate: taxRateToUse,
-      notes: notesToUse,
-      ...trimmedRoute,
-      totalWeight,
-      totalItemQuantity,
-      invoiceNumber,
-      subtotal,
-      taxAmount,
-      total,
-      discountVat,
-      items: {
-        create: itemsForWrite.map((item, index) => ({
-          description: item.description,
-          hsCode: (item.hsCode ?? "").trim(),
-          origin: (item.origin ?? "").trim(),
-          quantity: item.quantity,
-          discount: item.discount ?? null,
-          unitPrice: item.unitPrice,
-          total: Math.max(0, item.quantity * item.unitPrice - (Number(item.discount ?? 0) || 0)),
-          sortOrder: item.sortOrder ?? index,
-        })),
-      },
-    },
-    include: { client: true, items: true },
-  });
+  // Draft number should not consume official invoice numbering.
+  for (let attempt = 0; attempt < INVOICE_NUMBER_ALLOCATION_ATTEMPTS; attempt++) {
+    const invoiceNumber = await generateNumber("draftInvoice", { currency: invoiceRest.currency });
+    try {
+      const invoice = await prisma.invoice.create({
+        data: {
+          ...invoiceScalarRest,
+          client: { connect: { id: clientId } },
+          user: { connect: { id: ownerId } },
+          ...(storeRes.storeId ? { store: { connect: { id: storeRes.storeId } } } : {}),
+          taxRate: taxRateToUse,
+          notes: notesToUse,
+          ...trimmedRoute,
+          totalWeight,
+          totalItemQuantity,
+          invoiceNumber,
+          subtotal,
+          taxAmount,
+          total,
+          discountVat,
+          items: {
+            create: itemsForWrite.map((item, index) => ({
+              description: item.description,
+              hsCode: (item.hsCode ?? "").trim(),
+              origin: (item.origin ?? "").trim(),
+              quantity: item.quantity,
+              discount: item.discount ?? null,
+              unitPrice: item.unitPrice,
+              total: Math.max(0, item.quantity * item.unitPrice - (Number(item.discount ?? 0) || 0)),
+              sortOrder: item.sortOrder ?? index,
+            })),
+          },
+        },
+        include: { client: true, items: true },
+      });
+      return { success: true as const, data: invoice };
+    } catch (e) {
+      if (isUniqueConstraintError(e, "invoiceNumber") && attempt < INVOICE_NUMBER_ALLOCATION_ATTEMPTS - 1) {
+        continue;
+      }
+      if (isUniqueConstraintError(e, "invoiceNumber")) {
+        return {
+          success: false as const,
+          error: "تعذر تخصيص رقم فاتورة فريد. أعد المحاولة بعد لحظات.",
+        };
+      }
+      throw e;
+    }
+  }
 
-  return { success: true as const, data: invoice };
+  return {
+    success: false as const,
+    error: "تعذر تخصيص رقم فاتورة فريد. أعد المحاولة بعد لحظات.",
+  };
 }
 
 export async function updateInvoice(id: string, data: unknown) {
@@ -910,21 +931,46 @@ export async function sendInvoice(
       return { success: false as const, error: "Invoice must be fully paid before sending" };
     }
     const finalNumberNeeded = inv.status === InvoiceStatus.DRAFT;
-    const finalInvoiceNumber = finalNumberNeeded
-      ? await generateNumber("invoice", { currency: inv.currency })
-      : inv.invoiceNumber;
-
     const nextStatus = fullyPaid ? InvoiceStatus.SENT : InvoiceStatus.PARTIALLY_PAID;
 
-    const invoice = await prisma.invoice.update({
-      where: { id },
-      data: {
-        status: nextStatus,
-        issueDate: new Date(),
-        ...(finalNumberNeeded ? { invoiceNumber: finalInvoiceNumber } : {}),
-      },
-    });
-    return { success: true as const, data: invoice };
+    if (!finalNumberNeeded) {
+      const invoice = await prisma.invoice.update({
+        where: { id },
+        data: { status: nextStatus, issueDate: new Date() },
+      });
+      return { success: true as const, data: invoice };
+    }
+
+    for (let attempt = 0; attempt < INVOICE_NUMBER_ALLOCATION_ATTEMPTS; attempt++) {
+      const finalInvoiceNumber = await generateNumber("invoice", { currency: inv.currency });
+      try {
+        const invoice = await prisma.invoice.update({
+          where: { id },
+          data: {
+            status: nextStatus,
+            issueDate: new Date(),
+            invoiceNumber: finalInvoiceNumber,
+          },
+        });
+        return { success: true as const, data: invoice };
+      } catch (e) {
+        if (isUniqueConstraintError(e, "invoiceNumber") && attempt < INVOICE_NUMBER_ALLOCATION_ATTEMPTS - 1) {
+          continue;
+        }
+        if (isUniqueConstraintError(e, "invoiceNumber")) {
+          return {
+            success: false as const,
+            error: "تعذر تخصيص رقم فاتورة نهائي فريد. أعد المحاولة بعد لحظات.",
+          };
+        }
+        throw e;
+      }
+    }
+
+    return {
+      success: false as const,
+      error: "تعذر تخصيص رقم فاتورة نهائي فريد. أعد المحاولة بعد لحظات.",
+    };
   } catch {
     return { success: false as const, error: "Invoice not found" };
   }

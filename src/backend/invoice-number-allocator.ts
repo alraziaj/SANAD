@@ -11,6 +11,7 @@ export function parseTaggedSequenceNumber(invoiceNumber: string, prefix: string,
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+/** All rows count — invoiceNumber is globally unique (including soft-deleted). */
 export async function collectActiveInvoiceSequences(
   tx: Tx,
   prefix: string,
@@ -18,7 +19,7 @@ export async function collectActiveInvoiceSequences(
 ): Promise<Set<number>> {
   const needle = `${prefix}-${tag}-`;
   const rows = await tx.invoice.findMany({
-    where: { deletedAt: null, invoiceNumber: { startsWith: needle } },
+    where: { invoiceNumber: { startsWith: needle } },
     select: { invoiceNumber: true },
   });
   const used = new Set<number>();

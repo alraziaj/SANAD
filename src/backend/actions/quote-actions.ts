@@ -5,12 +5,11 @@ import { quoteSchema } from "@/frontend/validations/quote";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
 import { generateNumber } from "./numbering";
+import { isUniqueConstraintError } from "@/backend/prisma-errors";
 import { QuoteStatus, InvoiceStatus } from "@/generated/prisma";
 import { revalidatePath } from "next/cache";
-import {
-  isSarCurrency,
-  resolvedSarVatPercentForRoute,
-} from "@/frontend/sar-zatca-route";
+
+const INVOICE_NUMBER_ALLOCATION_ATTEMPTS = 6;
 
 async function validateQuoteCountriesAgainstSettings(
   isInternational: boolean,
@@ -357,73 +356,86 @@ export async function convertToInvoice(quoteId: string) {
     return { success: false as const, error: "Quote has already been converted" };
   }
 
-  // Converted quotes should create a draft invoice first (DINV),
-  // so it stays editable until fully paid, then can be confirmed to get a final INV number.
-  const invoiceNumber = await generateNumber("draftInvoice", { currency: quote.currency });
   const dueDate = new Date();
   dueDate.setDate(dueDate.getDate() + 30);
 
-  const isSar = isSarCurrency(quote.currency);
   const taxRate = quote.taxRate;
   const taxAmount = quote.taxAmount;
   const total = quote.total;
-  let notes = quote.notes;
-  const routeTax = resolvedSarVatPercentForRoute(
-    (quote.fromCountry ?? "").trim(),
-    (quote.toCountry ?? "").trim(),
-  );
+  const notes = quote.notes;
   // Don't inject the ZATCA zero-rated international note into invoice notes.
   // The PDF should not show this phrase (requested).
 
-  const result = await prisma.$transaction(async (tx) => {
-    const invoice = await tx.invoice.create({
-      data: {
-        invoiceNumber,
-        client: { connect: { id: quote.clientId } },
-        user: { connect: { id: ownerId } },
-        status: InvoiceStatus.DRAFT,
-        isInternational: quote.isInternational ?? false,
-        // Keep as draft; issueDate will be set when confirming (sendInvoice).
-        issueDate: new Date(),
-        dueDate,
-        subtotal: quote.subtotal,
-        taxRate,
-        taxAmount,
-        total,
-        currency: quote.currency,
-        notes,
-        fromCountry: quote.fromCountry,
-        fromCity: quote.fromCity,
-        toCountry: quote.toCountry,
-        toCity: quote.toCity,
-        totalWeight: String(quote.currency ?? "").toUpperCase() === "SAR" ? quote.totalWeight : 0,
-        totalItemQuantity: quote.items.reduce((s, it) => s + it.quantity, 0),
-        items: {
-          create: quote.items.map((item) => ({
-            description: item.description,
-            hsCode: item.hsCode?.trim() ?? "",
-            origin: item.origin?.trim() ?? "",
-            quantity: item.quantity,
-            discount: (item as unknown as { discount?: number | null }).discount ?? null,
-            unitPrice: item.unitPrice,
-            total: item.total,
-            sortOrder: item.sortOrder,
-          })),
-        },
-      },
-      include: { client: true, items: true },
-    });
+  for (let attempt = 0; attempt < INVOICE_NUMBER_ALLOCATION_ATTEMPTS; attempt++) {
+    const invoiceNumber = await generateNumber("draftInvoice", { currency: quote.currency });
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const invoice = await tx.invoice.create({
+          data: {
+            invoiceNumber,
+            client: { connect: { id: quote.clientId } },
+            user: { connect: { id: ownerId } },
+            status: InvoiceStatus.DRAFT,
+            isInternational: quote.isInternational ?? false,
+            // Keep as draft; issueDate will be set when confirming (sendInvoice).
+            issueDate: new Date(),
+            dueDate,
+            subtotal: quote.subtotal,
+            taxRate,
+            taxAmount,
+            total,
+            currency: quote.currency,
+            notes,
+            fromCountry: quote.fromCountry,
+            fromCity: quote.fromCity,
+            toCountry: quote.toCountry,
+            toCity: quote.toCity,
+            totalWeight: String(quote.currency ?? "").toUpperCase() === "SAR" ? quote.totalWeight : 0,
+            totalItemQuantity: quote.items.reduce((s, it) => s + it.quantity, 0),
+            items: {
+              create: quote.items.map((item) => ({
+                description: item.description,
+                hsCode: item.hsCode?.trim() ?? "",
+                origin: item.origin?.trim() ?? "",
+                quantity: item.quantity,
+                discount: (item as unknown as { discount?: number | null }).discount ?? null,
+                unitPrice: item.unitPrice,
+                total: item.total,
+                sortOrder: item.sortOrder,
+              })),
+            },
+          },
+          include: { client: true, items: true },
+        });
 
-    await tx.quote.update({
-      where: { id: quoteId },
-      data: {
-        status: QuoteStatus.CONVERTED,
-        convertedToInvoiceId: invoice.id,
-      },
-    });
+        await tx.quote.update({
+          where: { id: quoteId },
+          data: {
+            status: QuoteStatus.CONVERTED,
+            convertedToInvoiceId: invoice.id,
+          },
+        });
 
-    return invoice;
-  });
+        return invoice;
+      });
 
-  return { success: true as const, data: result };
+      return { success: true as const, data: result };
+    } catch (e) {
+      if (isUniqueConstraintError(e, "invoiceNumber") && attempt < INVOICE_NUMBER_ALLOCATION_ATTEMPTS - 1) {
+        continue;
+      }
+      if (isUniqueConstraintError(e, "invoiceNumber")) {
+        return {
+          success: false as const,
+          error: "تعذر تخصيص رقم فاتورة فريد. أعد المحاولة بعد لحظات.",
+        };
+      }
+      throw e;
+    }
+  }
+
+  return {
+    success: false as const,
+    error: "تعذر تخصيص رقم فاتورة فريد. أعد المحاولة بعد لحظات.",
+  };
 }

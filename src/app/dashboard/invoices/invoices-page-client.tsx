@@ -482,6 +482,7 @@ export function InvoicesPageClient({
 
   const [addOpen, setAddOpen] = useState(false);
   const [addSaving, setAddSaving] = useState(false);
+  const addSavingInFlightRef = useRef(false);
   const [addSaveConfirmOpen, setAddSaveConfirmOpen] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
   const [editingInvoiceNumber, setEditingInvoiceNumber] = useState<string | null>(null);
@@ -1276,10 +1277,13 @@ export function InvoicesPageClient({
   }
 
   async function executeAddInvoiceSave() {
+    if (addSavingInFlightRef.current) return;
+    addSavingInFlightRef.current = true;
     setAddSaveConfirmOpen(false);
     const built = validateAndBuildNewInvoice();
     if (!built.ok) {
       toast.error(built.message);
+      addSavingInFlightRef.current = false;
       return;
     }
     setAddSaving(true);
@@ -1318,6 +1322,7 @@ export function InvoicesPageClient({
           : "تعذر حفظ الفاتورة. تحقق من الاتصال وحاول مجدداً.";
       toast.error(msg);
     } finally {
+      addSavingInFlightRef.current = false;
       setAddSaving(false);
     }
   }
@@ -4012,10 +4017,11 @@ export function InvoicesPageClient({
                             </button>
                             <button
                               type="button"
-                              className="rounded-lg bg-brand-light px-4 py-2 text-sm font-semibold text-white hover:bg-brand-accent"
+                              disabled={addSaving}
+                              className="rounded-lg bg-brand-light px-4 py-2 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
                               onClick={() => void executeAddInvoiceSave()}
                             >
-                              تأكيد الحفظ
+                              {addSaving ? "جاري الحفظ…" : "تأكيد الحفظ"}
                             </button>
                           </div>
                         </div>
