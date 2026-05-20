@@ -18,7 +18,7 @@
 ## Getting Startedd
 ```bash
 ###
-
+##
 # 1. Init project
 npx create-next-app@latest . --typescript --tailwind --eslint --app --src-dir --turbopack
 ##
