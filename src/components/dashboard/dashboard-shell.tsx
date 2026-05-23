@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { DashboardModalProvider, useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { DASHBOARD_ROUTE_TRANSITION_START } from "@/components/dashboard/dashboard-route-transition";
+import { WalletProvider, WalletTrigger } from "@/components/dashboard/wallet-panel";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { DashboardTopbarActionsProvider, useDashboardTopbarActions } from "@/components/dashboard/dashboard-topbar-actions";
 
@@ -256,8 +257,13 @@ function DashboardShellInner({
                     priority
                   />
                 </Link>
-                <div className="inline-flex size-11 items-center justify-center">
-                  {topbarRight ? topbarRight : <span className="size-11" aria-hidden />}
+                <div className="inline-flex items-center gap-2">
+                  <WalletTrigger />
+                  {topbarRight ? (
+                    <div className="inline-flex size-11 items-center justify-center">
+                      {topbarRight}
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -396,9 +402,11 @@ export function DashboardShell({
   return (
     <DashboardModalProvider>
       <DashboardTopbarActionsProvider>
-        <DashboardShellInner role={role} permissions={permissions}>
-          {children}
-        </DashboardShellInner>
+        <WalletProvider>
+          <DashboardShellInner role={role} permissions={permissions}>
+            {children}
+          </DashboardShellInner>
+        </WalletProvider>
       </DashboardTopbarActionsProvider>
     </DashboardModalProvider>
   );

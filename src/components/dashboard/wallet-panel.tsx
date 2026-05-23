@@ -1,0 +1,538 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
+import { CalendarDays, Check, Copy, Wallet, X } from "lucide-react";
+
+const BENEFIT_NUMBER = "34499104";
+
+/** Benefit lockup — public/benefit-logo.png (600×300, 2:1 ratio).
+ *  Rendered at native aspect ratio (no cropping) with rounded corners. */
+function BenefitLogo({ size = 40 }: { size?: number }) {
+  return (
+    <div
+      style={{ width: size * 2, height: size }}
+      className="overflow-hidden rounded-lg"
+    >
+      <Image
+        src="/benefit-logo.png"
+        alt="Benefit"
+        width={size * 2}
+        height={size}
+        quality={100}
+        className="h-full w-full object-contain"
+        priority
+      />
+    </div>
+  );
+}
+
+/* These keys / shapes mirror src/app/dev/dev-client.tsx exactly. Keep in sync
+   if /dev ever bumps its storage version. */
+const MONTHCARDS_KEY = "dev_balance_monthcards_v2";
+const META_KEY = "dev_balance_meta_v2";
+
+type MonthFeature = {
+  id: string;
+  title: string;
+  description: string;
+  hours: number;
+  paid: boolean;
+};
+type MonthTerm = { id: string; title: string; price: number };
+type MonthCard = {
+  id: string;
+  month: string;
+  monthlyAmount: number;
+  monthlyDescription: string;
+  monthlyPaid: boolean;
+  terms: MonthTerm[];
+  features: MonthFeature[];
+};
+type Meta = {
+  currency: string;
+  hourlyRate: number;
+  defaultMonthlyFee: number;
+  clientBalance: number;
+};
+
+const DEFAULT_META: Meta = {
+  currency: "SAR",
+  hourlyRate: 100,
+  defaultMonthlyFee: 500,
+  clientBalance: 0,
+};
+
+function loadCards(): MonthCard[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(MONTHCARDS_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? (arr as MonthCard[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadMeta(): Meta {
+  if (typeof window === "undefined") return DEFAULT_META;
+  try {
+    const raw = window.localStorage.getItem(META_KEY);
+    const obj = raw ? JSON.parse(raw) : {};
+    return { ...DEFAULT_META, ...(obj && typeof obj === "object" ? obj : {}) };
+  } catch {
+    return DEFAULT_META;
+  }
+}
+
+function saveCards(cards: MonthCard[]) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(MONTHCARDS_KEY, JSON.stringify(cards));
+}
+
+function termsTotal(card: MonthCard) {
+  return (card.terms ?? []).reduce((s, t) => s + (Number(t.price) || 0), 0);
+}
+
+function monthLabel(ym: string) {
+  if (!ym) return "";
+  const [y, m] = ym.split("-").map(Number);
+  if (!y || !m) return ym;
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function formatMoney(n: number, currency: string) {
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 2,
+    }).format(n);
+  } catch {
+    return `${n.toFixed(2)} ${currency}`;
+  }
+}
+
+function summarize(card: MonthCard, rate: number) {
+  const featuresTotal = card.features.reduce((s, f) => s + f.hours * rate, 0);
+  const featuresUnpaid = card.features
+    .filter((f) => !f.paid)
+    .reduce((s, f) => s + f.hours * rate, 0);
+  const monthly = termsTotal(card);
+  const monthlyUnpaid = card.monthlyPaid ? 0 : monthly;
+  const total = featuresTotal + monthly;
+  const unpaid = featuresUnpaid + monthlyUnpaid;
+  const paid = total - unpaid;
+  const hours = card.features.reduce((s, f) => s + f.hours, 0);
+  const fullyPaid =
+    card.monthlyPaid && card.features.every((f) => f.paid);
+  return { total, unpaid, paid, hours, monthly, fullyPaid };
+}
+
+/* ============================ Context ================================== */
+
+const WalletCtx = createContext<{ open: () => void } | null>(null);
+
+export function useWallet() {
+  const ctx = useContext(WalletCtx);
+  if (!ctx) throw new Error("useWallet must be used inside <WalletProvider>");
+  return ctx;
+}
+
+/* Mobile trigger button — call <WalletTrigger /> inside the mobile topbar.
+   Styled to fit a brand-light topbar. */
+export function WalletTrigger() {
+  const { open } = useWallet();
+  return (
+    <button
+      type="button"
+      onClick={open}
+      className="inline-flex size-11 items-center justify-center rounded-xl bg-white/10 text-white shadow-sm ring-1 ring-white/15 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
+      aria-label="فتح الرصيد"
+      title="الرصيد"
+    >
+      <Wallet className="h-5 w-5" aria-hidden />
+    </button>
+  );
+}
+
+/* ============================ Provider / Panel ========================= */
+
+export function WalletProvider({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [cards, setCards] = useState<MonthCard[]>([]);
+  const [meta, setMeta] = useState<Meta>(DEFAULT_META);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  async function copyNumber(id: string) {
+    try {
+      await navigator.clipboard.writeText(BENEFIT_NUMBER);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 1500);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const refresh = useCallback(() => {
+    setCards(loadCards());
+    setMeta(loadMeta());
+  }, []);
+
+  useEffect(() => {
+    if (open) refresh();
+  }, [open, refresh]);
+
+  useEffect(() => {
+    function onStorage(e: StorageEvent) {
+      if (e.key === MONTHCARDS_KEY || e.key === META_KEY) refresh();
+    }
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [refresh]);
+
+  function payCard(id: string) {
+    setCards((prev) => {
+      const next = prev.map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              monthlyPaid: true,
+              features: c.features.map((f) => ({ ...f, paid: true })),
+            }
+          : c,
+      );
+      saveCards(next);
+      return next;
+    });
+  }
+
+  const sorted = useMemo(
+    () => [...cards].sort((a, b) => b.month.localeCompare(a.month)),
+    [cards],
+  );
+
+  const ctxValue = useMemo(() => ({ open: () => setOpen(true) }), []);
+
+  return (
+    <WalletCtx.Provider value={ctxValue}>
+      {children}
+
+      {/* Desktop-only floating button. Mobile uses <WalletTrigger /> in topbar. */}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="group fixed bottom-4 left-20 z-[2147483641] hidden h-11 w-11 items-center justify-center rounded-2xl border border-emerald-200 bg-white text-emerald-600 shadow-md transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-700 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-emerald-400/40 md:inline-flex"
+        aria-label="فتح الرصيد"
+        title="الرصيد"
+      >
+        <Wallet className="h-5 w-5" />
+      </button>
+
+      {open ? (
+        <div
+          className="fixed inset-0 z-[2147483645] flex items-stretch justify-end bg-black/40 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="الرصيد"
+          onClick={() => setOpen(false)}
+        >
+          <aside
+            dir="rtl"
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-full w-full max-w-md flex-col overflow-hidden bg-gray-50 shadow-2xl"
+          >
+            <header className="flex items-center justify-between border-b border-gray-200 bg-white px-5 py-4">
+              <div className="flex items-center gap-2">
+                <Wallet className="h-5 w-5 text-emerald-600" />
+                <h2 className="text-lg font-bold text-gray-900">الرصيد</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700"
+                aria-label="إغلاق"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </header>
+
+            <div className="flex-1 space-y-3 overflow-y-auto p-4">
+              {sorted.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-10 text-center text-sm text-gray-500">
+                  لا توجد فواتير حالياً.
+                </div>
+              ) : (
+                sorted.map((card) => {
+                  const s = summarize(card, meta.hourlyRate);
+                  return (
+                    <article
+                      key={card.id}
+                      className={`group rounded-2xl border bg-white p-4 shadow-sm transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-lg ${
+                        s.fullyPaid
+                          ? "border-emerald-300 hover:border-emerald-500 hover:shadow-emerald-200/50"
+                          : "border-gray-200 hover:border-brand-light hover:shadow-brand-light/20"
+                      }`}
+                    >
+                      {/* Header: month + paid badge */}
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <CalendarDays className="h-4 w-4 text-brand-dark" aria-hidden />
+                          <h3 className="text-base font-bold text-brand-dark">
+                            {monthLabel(card.month)}
+                          </h3>
+                          {s.fullyPaid ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                              <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
+                              مدفوع
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      {/* Monthly payment box (terms + monthly total) */}
+                      <div className="mb-3 rounded-xl border border-emerald-100 bg-emerald-50/40 p-3">
+                        <div className="mb-2 flex items-center justify-between">
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
+                            الاشتراك الشهري
+                          </p>
+                          {card.monthlyPaid ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-200/60 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                              <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
+                              مدفوع
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                              غير مدفوع
+                            </span>
+                          )}
+                        </div>
+                        {(card.terms ?? []).length === 0 ? (
+                          <p className="rounded-md border border-dashed border-emerald-200 bg-white px-2 py-1.5 text-center text-[11px] text-gray-400">
+                            لا توجد بنود.
+                          </p>
+                        ) : (
+                          <ul className="space-y-1 text-sm">
+                            {card.terms.map((term) => (
+                              <li
+                                key={term.id}
+                                className="flex items-center justify-between gap-2 rounded-md bg-white/70 px-2 py-1"
+                              >
+                                <span className="truncate text-gray-700">
+                                  {term.title || "—"}
+                                </span>
+                                <span className="tabular-nums text-gray-900">
+                                  {formatMoney(Number(term.price) || 0, meta.currency)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        <div className="mt-2 flex items-center justify-between border-t border-emerald-100 pt-2">
+                          <p className="text-[11px] font-medium uppercase tracking-wide text-emerald-700">
+                            مجموع الشهري
+                          </p>
+                          <p
+                            className={`text-sm font-bold tabular-nums ${
+                              card.monthlyPaid ? "text-gray-400 line-through" : "text-emerald-600"
+                            }`}
+                          >
+                            {formatMoney(s.monthly, meta.currency)}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Features list */}
+                      <div className="mb-3">
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                          الإضافات ({formatMoney(meta.hourlyRate, meta.currency)}/h)
+                        </p>
+                        {card.features.length === 0 ? (
+                          <p className="rounded-md border border-dashed border-gray-200 bg-gray-50 px-2 py-1.5 text-center text-[11px] text-gray-400">
+                            لا توجد إضافات لهذا الشهر.
+                          </p>
+                        ) : (
+                          <ul className="space-y-1.5">
+                            {card.features.map((f) => {
+                              const subtotal = f.hours * meta.hourlyRate;
+                              return (
+                                <li
+                                  key={f.id}
+                                  className={`rounded-lg border bg-white px-2.5 py-2 ${
+                                    f.paid ? "border-emerald-100" : "border-gray-200"
+                                  }`}
+                                >
+                                  <div className="flex items-start gap-2">
+                                    <span
+                                      className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-md border ${
+                                        f.paid
+                                          ? "border-emerald-500 bg-emerald-500 text-white"
+                                          : "border-gray-300 bg-white text-transparent"
+                                      }`}
+                                      aria-label={f.paid ? "مدفوع" : "غير مدفوع"}
+                                    >
+                                      <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                      <p className="truncate text-sm font-semibold text-brand-dark">
+                                        {f.title || "—"}
+                                      </p>
+                                      {f.description ? (
+                                        <p className="truncate text-[11px] text-gray-500">
+                                          {f.description}
+                                        </p>
+                                      ) : null}
+                                    </div>
+                                  </div>
+                                  <div className="mt-1.5 flex items-center justify-between gap-2 ps-6 text-xs">
+                                    <span className="tabular-nums text-gray-500">
+                                      {f.hours} h
+                                    </span>
+                                    <span
+                                      className={`text-sm font-semibold tabular-nums ${
+                                        f.paid ? "text-gray-400 line-through" : "text-emerald-600"
+                                      }`}
+                                    >
+                                      {formatMoney(subtotal, meta.currency)}
+                                    </span>
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </div>
+
+                      {/* Footer: card total + paid/owed breakdown */}
+                      <div className="flex items-center justify-between gap-3 border-t border-gray-100 pt-3">
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-medium uppercase tracking-widest text-gray-500">
+                            إجمالي البطاقة
+                          </p>
+                          <p
+                            className={`text-lg font-bold tabular-nums ${
+                              s.fullyPaid ? "text-gray-400 line-through" : "text-emerald-600"
+                            }`}
+                          >
+                            {formatMoney(s.total, meta.currency)}
+                          </p>
+                          {!s.fullyPaid ? (
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px]">
+                              {s.paid > 0 ? (
+                                <span className="text-emerald-700">
+                                  مدفوع:{" "}
+                                  <span className="font-semibold tabular-nums">
+                                    {formatMoney(s.paid, meta.currency)}
+                                  </span>
+                                </span>
+                              ) : null}
+                              <span className="text-red-600">
+                                متبقي:{" "}
+                                <span className="font-semibold tabular-nums">
+                                  {formatMoney(s.unpaid, meta.currency)}
+                                </span>
+                              </span>
+                            </div>
+                          ) : null}
+                        </div>
+                        {s.fullyPaid ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700">
+                            <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
+                            مدفوعة بالكامل
+                          </span>
+                        ) : s.paid > 0 ? (
+                          <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                            جزئي
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {!s.fullyPaid ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedId((id) => (id === card.id ? null : card.id))
+                            }
+                            aria-expanded={expandedId === card.id}
+                            className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-brand-accent hover:shadow-lg"
+                          >
+                            <Wallet className="h-4 w-4" />
+                            {expandedId === card.id ? "إخفاء بيانات الدفع" : "ادفع الآن"}
+                          </button>
+
+                          <div
+                            className={`grid overflow-hidden transition-[grid-template-rows,opacity] duration-500 ease-out ${
+                              expandedId === card.id
+                                ? "mt-3 grid-rows-[1fr] opacity-100"
+                                : "grid-rows-[0fr] opacity-0"
+                            }`}
+                            aria-hidden={expandedId !== card.id}
+                          >
+                            <div className="min-h-0 overflow-hidden">
+                              <div className="space-y-3 rounded-xl border border-red-200 bg-red-50/70 p-3.5">
+                                <p className="text-xs font-semibold text-red-900">
+                                  ادفع إلى هذا الرقم عبر تطبيق Benefit
+                                </p>
+                                <div className="flex items-center justify-between gap-3 rounded-lg bg-white p-3 shadow-sm">
+                                  <div className="flex items-center gap-3">
+                                    <BenefitLogo size={40} />
+                                    <div dir="ltr" className="text-left">
+                                      <p className="text-[10px] uppercase tracking-wide text-gray-500">
+                                        Benefit
+                                      </p>
+                                      <p className="font-mono text-lg font-bold text-gray-900">
+                                        {BENEFIT_NUMBER}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => copyNumber(card.id)}
+                                    className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 transition hover:border-red-300 hover:text-red-700"
+                                  >
+                                    {copiedId === card.id ? (
+                                      <>
+                                        <Check className="h-3 w-3 text-emerald-600" />
+                                        تم النسخ
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="h-3 w-3" />
+                                        نسخ
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    payCard(card.id);
+                                    setExpandedId(null);
+                                  }}
+                                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 transition hover:border-red-400 hover:bg-red-50"
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                  تم الدفع
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </>
+                      ) : null}
+                    </article>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+        </div>
+      ) : null}
+    </WalletCtx.Provider>
+  );
+}
