@@ -164,15 +164,19 @@ export async function GET(request: NextRequest) {
     // ── Fetch data ────────────────────────────────────────────────────────────
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let invoices: any[], purchases: any[], paymentReceipts: any[];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let internationalInvoices: any[], internationalPurchases: any[];
 
     if (isDemo) {
       const demo = makeDemoData(currency);
       invoices = demo.invoices;
       purchases = demo.purchases;
       paymentReceipts = demo.paymentReceipts;
+      internationalInvoices = [];
+      internationalPurchases = [];
     } else {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      [invoices, purchases, paymentReceipts] = await Promise.all([
+      [invoices, purchases, paymentReceipts, internationalInvoices, internationalPurchases] = await Promise.all([
         (prisma.invoice as any).findMany({
           where: {
             userId: ownerId,
@@ -211,6 +215,37 @@ export async function GET(request: NextRequest) {
             client: { select: { name: true, company: true } },
           },
           orderBy: { paymentDate: "asc" },
+        }),
+        // International sales — isInternational=true across all currencies
+        (prisma.invoice as any).findMany({
+          where: {
+            userId: ownerId,
+            isInternational: true,
+            issueDate: { gte: start, lte: end },
+            status: { not: InvoiceStatus.CANCELLED },
+            deletedAt: null,
+          },
+          include: {
+            client: { select: { name: true, taxId: true, company: true } },
+            items: { orderBy: { sortOrder: "asc" } },
+          },
+          orderBy: { issueDate: "asc" },
+        }),
+        // International purchases (imports) — foreign currency OR customs
+        (prisma.purchase as any).findMany({
+          where: {
+            userId: ownerId,
+            issueDate: { gte: start, lte: end },
+            deletedAt: null,
+            OR: [
+              { currency: { not: "SAR" } },
+              { paymentType: "CUSTOMS" },
+            ],
+          },
+          include: {
+            items: { orderBy: { sortOrder: "asc" } },
+          },
+          orderBy: { issueDate: "asc" },
         }),
       ]);
     }
@@ -485,20 +520,98 @@ export async function GET(request: NextRequest) {
 
     const receivablesBuf = xlsxBuffer(arWb);
 
+    // ── 5. International Sales (Exports) — standalone XLSX ────────────────────
+    // يحترم نسبة الضريبة المسجَّلة على كل فاتورة (عادةً صفر للتصدير).
+    const intlSalesRows = internationalInvoices.map((inv: any) => {
+      const subtotal = safeMoney(inv.subtotal);
+      const tax = safeMoney(inv.taxAmount);
+      const qty = (inv.items as any[]).reduce((s: number, it: any) => s + safeMoney(it.quantity), 0);
+      const clientName = inv.client?.company?.trim() || inv.client?.name || "";
+      return {
+        "رقم الفاتورة": inv.invoiceNumber,
+        "تاريخ الفاتورة": formatDate(inv.issueDate),
+        "قيمة المبيعات": fmt(subtotal),
+        "ضريبة القيمة المضافة المحصلة": fmt(tax),
+        "نسبة الضريبة %": fmt(safeMoney(inv.taxRate)),
+        "إجمالي الفاتورة": fmt(safeMoney(inv.total)),
+        "اسم العميل": clientName,
+        "رقم التسجيل الضريبي": inv.client?.taxId ?? "",
+        "دولة المصدر": inv.fromCountry ?? "",
+        "دولة الوجهة": inv.toCountry ?? "",
+        "كمية المبيعات": fmt(qty),
+        "العملة": String(inv.currency ?? "").toUpperCase(),
+        "حالة الفاتورة": inv.status,
+      };
+    });
+
+    const intlSalesWb = XLSX.utils.book_new();
+    const intlSalesWs = makeSheet(intlSalesRows.length > 0 ? intlSalesRows : [
+      {
+        "رقم الفاتورة": "", "تاريخ الفاتورة": "", "قيمة المبيعات": "",
+        "ضريبة القيمة المضافة المحصلة": "", "نسبة الضريبة %": "",
+        "إجمالي الفاتورة": "", "اسم العميل": "", "رقم التسجيل الضريبي": "",
+        "دولة المصدر": "", "دولة الوجهة": "", "كمية المبيعات": "",
+        "العملة": "", "حالة الفاتورة": "",
+      },
+    ], [18, 16, 16, 26, 14, 18, 25, 22, 16, 16, 16, 10, 16]);
+    XLSX.utils.book_append_sheet(intlSalesWb, intlSalesWs, "تصدير");
+    const intlSalesBuf = xlsxBuffer(intlSalesWb);
+
+    // ── 6. International Purchases (Imports) — standalone XLSX ───────────────
+    // يحترم نسبة الضريبة المسجَّلة على كل فاتورة مشتريات استيراد.
+    const intlPurchaseRows = internationalPurchases.map((p: any) => {
+      const subtotal = safeMoney(p.subtotal);
+      const tax = safeMoney(p.taxAmount);
+      const qty = (p.items as any[]).reduce((s: number, it: any) => s + safeMoney(it.quantity), 0);
+      const type = p.paymentType === "CUSTOMS" ? "جمارك"
+        : p.paymentType === "SALARIES" ? "رواتب"
+        : p.paymentType === "OTHER" ? "أخرى"
+        : "فاتورة استيراد";
+      return {
+        "رقم الفاتورة": p.purchaseNumber,
+        "تاريخ الفاتورة": formatDate(p.issueDate),
+        "قيمة المشتريات": fmt(subtotal),
+        "ضريبة القيمة المضافة": fmt(tax),
+        "نسبة الضريبة %": fmt(safeMoney(p.taxRate)),
+        "إجمالي الفاتورة": fmt(safeMoney(p.total)),
+        "اسم المورد": p.supplierName ?? "",
+        "رقم التسجيل الضريبي للمورد": (p.supplierTaxId as string | null | undefined)?.trim() || "—",
+        "نوعية المشتريات": type,
+        "كمية المشتريات": fmt(qty),
+        "العملة": String(p.currency ?? "").toUpperCase(),
+      };
+    });
+
+    const intlPurchasesWb = XLSX.utils.book_new();
+    const intlPurchasesWs = makeSheet(intlPurchaseRows.length > 0 ? intlPurchaseRows : [
+      {
+        "رقم الفاتورة": "", "تاريخ الفاتورة": "", "قيمة المشتريات": "",
+        "ضريبة القيمة المضافة": "", "نسبة الضريبة %": "", "إجمالي الفاتورة": "",
+        "اسم المورد": "", "رقم التسجيل الضريبي للمورد": "",
+        "نوعية المشتريات": "", "كمية المشتريات": "", "العملة": "",
+      },
+    ], [18, 16, 18, 22, 14, 18, 25, 30, 18, 16, 10]);
+    XLSX.utils.book_append_sheet(intlPurchasesWb, intlPurchasesWs, "استيراد");
+    const intlPurchasesBuf = xlsxBuffer(intlPurchasesWb);
+
     // ── Per-file download (report param) ──────────────────────────────────────
     const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     const singleFileMap: Record<string, [Buffer | Uint8Array, string, string]> = {
-      "purchases":     [purchasesBuf,    XLSX_MIME, "مشتريات_محلية_15%.xlsx"],
-      "sales":         [salesBuf,        XLSX_MIME, "مبيعات_محلية_15%.xlsx"],
-      "trial-balance": [trialBalanceBuf, XLSX_MIME, "ميزان_المراجعة.xlsx"],
-      "receivables":   [receivablesBuf,  XLSX_MIME, "ذمم_مدينة.xlsx"],
+      "purchases":               [purchasesBuf,     XLSX_MIME, "مشتريات_محلية_15%.xlsx"],
+      "sales":                   [salesBuf,         XLSX_MIME, "مبيعات_محلية_15%.xlsx"],
+      "trial-balance":           [trialBalanceBuf,  XLSX_MIME, "ميزان_المراجعة.xlsx"],
+      "receivables":             [receivablesBuf,   XLSX_MIME, "ذمم_مدينة.xlsx"],
+      "international-sales":     [intlSalesBuf,     XLSX_MIME, "تصدير_دولي.xlsx"],
+      "international-purchases": [intlPurchasesBuf, XLSX_MIME, "استيراد_دولي.xlsx"],
     };
 
     const asciiFallback: Record<string, string> = {
-      "purchases":     "purchases-vat15.xlsx",
-      "sales":         "sales-vat15.xlsx",
-      "trial-balance": "trial-balance.xlsx",
-      "receivables":   "receivables.xlsx",
+      "purchases":               "purchases-vat15.xlsx",
+      "sales":                   "sales-vat15.xlsx",
+      "trial-balance":           "trial-balance.xlsx",
+      "receivables":             "receivables.xlsx",
+      "international-sales":     "international-sales.xlsx",
+      "international-purchases": "international-purchases.xlsx",
     };
 
     if (reportParam && reportParam !== "all") {
@@ -523,6 +636,8 @@ export async function GET(request: NextRequest) {
     zip.file("2_مبيعات_محلية_15%.xlsx", salesBuf);
     zip.file("3_ميزان_المراجعة.xlsx", trialBalanceBuf);
     zip.file("4_ذمم_مدينة.xlsx", receivablesBuf);
+    zip.file("5_تصدير_دولي.xlsx", intlSalesBuf);
+    zip.file("6_استيراد_دولي.xlsx", intlPurchasesBuf);
 
     const zipBuffer = await zip.generateAsync({
       type: "nodebuffer",
