@@ -13,6 +13,7 @@ import {
   Home,
   LogOut,
   Menu,
+  QrCode,
   Settings,
   Trash2,
   Truck,
@@ -57,6 +58,7 @@ const NAV: readonly NavItem[] = [
   { href: "/dashboard/notes", label: "إشعار دائن/مدين", icon: ArrowLeftRight, gate: "notes" },
   { href: "/dashboard/shipments", label: "الشحنات", icon: Truck, gate: "shipments" },
   { href: "/dashboard/stores", label: "المستودعات", icon: Warehouse, gate: "stores" },
+  { href: "/dashboard/qr-code", label: "رمز QR", icon: QrCode },
   { href: "/dashboard/trash", label: "المحذوفات", icon: Trash2 },
   { href: "/dashboard/settings", label: "الإعدادات", icon: Settings, gate: "settings" },
 ] as const;
