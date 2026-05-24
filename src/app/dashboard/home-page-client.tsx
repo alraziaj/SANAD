@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Archive, FileDown, FileSpreadsheet, FileText, FolderDown, Loader2, X } from "lucide-react";
+import {
+  FolderArchive,
+  Landmark,
+  Loader2,
+  ScrollText,
+  Sheet,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import type { DashboardStatsPayload } from "@/backend/actions/stats-actions";
 import { StatsExcelExportDialog } from "@/components/dashboard/stats-excel-export-dialog";
@@ -167,92 +175,55 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
   }
 
   return (
-    <div className="mt-6 space-y-3">
-      <div className="flex flex-wrap items-start gap-3">
-        <button
-          type="button"
-          onClick={() => setTaxOpen("SAR")}
-          className="group relative h-28 w-44 overflow-hidden rounded-lg bg-sky-600 p-3 text-right shadow-md transition hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-300 sm:h-24 sm:w-40"
-          aria-label="تقرير ضريبي - السعودية"
-        >
-          <div className="flex h-full flex-col justify-between">
-            <FileText className="h-6 w-6 text-white/90" aria-hidden />
-            <div>
-              <div className="text-xs font-extrabold leading-snug tracking-tight text-white">تقرير ضريبي</div>
-              <div className="mt-0.5 text-[10px] font-semibold text-sky-200">السعودية · SAR</div>
-            </div>
+    <div className="mt-4 space-y-6 sm:mt-6">
+      <section>
+        <div className="me-auto w-full max-w-2xl">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:gap-4">
+          <ActionCard
+            onClick={() => setTaxOpen("SAR")}
+            icon={Landmark}
+            accent="sky"
+            title="تقرير ضريبي SAR"
+            ariaLabel="تقرير ضريبي - السعودية"
+          />
+          <ActionCard
+            onClick={() => setTaxOpen("BHD")}
+            icon={Landmark}
+            accent="sky"
+            title="تقرير ضريبي BHD"
+            ariaLabel="تقرير ضريبي - البحرين"
+          />
+          <ActionCard
+            onClick={() => setPaymentsDocsOpen(true)}
+            icon={FolderArchive}
+            accent="sky"
+            title="مستندات المدفوعات"
+            ariaLabel="مستندات المدفوعات"
+          />
+          <ActionCard
+            onClick={() => setExcelOpen(true)}
+            icon={Sheet}
+            accent="sky"
+            title="إصدار تقرير اكسل"
+            ariaLabel="إصدار تقرير اكسل"
+          />
+          <ActionCard
+            onClick={() => setAcctStmtOpen(true)}
+            icon={ScrollText}
+            accent="sky"
+            title="كشف حساب"
+            ariaLabel="كشف حساب"
+          />
+          <ActionCard
+            onClick={() => setZatcaOpen(true)}
+            icon={ShieldCheck}
+            accent="sky"
+            title="متطلبات الهيئة"
+            ariaLabel="تحميل متطلبات الهيئة"
+          />
           </div>
-          <div className="pointer-events-none absolute -left-10 -top-10 h-24 w-24 rounded-full bg-white/15 blur-md transition group-hover:bg-white/20" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setTaxOpen("BHD")}
-          className="group relative h-28 w-44 overflow-hidden rounded-lg bg-sky-700 p-3 text-right shadow-md transition hover:bg-sky-800 focus:outline-none focus:ring-2 focus:ring-sky-300 sm:h-24 sm:w-40"
-          aria-label="تقرير ضريبي - البحرين"
-        >
-          <div className="flex h-full flex-col justify-between">
-            <FileText className="h-6 w-6 text-white/90" aria-hidden />
-            <div>
-              <div className="text-xs font-extrabold leading-snug tracking-tight text-white">تقرير ضريبي</div>
-              <div className="mt-0.5 text-[10px] font-semibold text-sky-200">البحرين · BHD</div>
-            </div>
-          </div>
-          <div className="pointer-events-none absolute -left-10 -top-10 h-24 w-24 rounded-full bg-white/15 blur-md transition group-hover:bg-white/20" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setPaymentsDocsOpen(true)}
-          className="group relative h-28 w-44 overflow-hidden rounded-lg bg-emerald-600 p-3 text-right shadow-md transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-300 sm:h-24 sm:w-40"
-          aria-label="مستندات المدفوعات"
-        >
-          <div className="flex h-full flex-col justify-between">
-            <FolderDown className="h-6 w-6 text-white/90" aria-hidden />
-            <div className="text-xs font-extrabold leading-snug tracking-tight text-white">مستندات المدفوعات</div>
-          </div>
-          <div className="pointer-events-none absolute -left-10 -top-10 h-24 w-24 rounded-full bg-white/15 blur-md transition group-hover:bg-white/20" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setExcelOpen(true)}
-          className="group relative h-28 w-44 overflow-hidden rounded-lg bg-fuchsia-600 p-3 text-right shadow-md transition hover:bg-fuchsia-700 focus:outline-none focus:ring-2 focus:ring-fuchsia-300 sm:h-24 sm:w-40"
-          aria-label="إصدار تقرير اكسل"
-        >
-          <div className="flex h-full flex-col justify-between">
-            <FileSpreadsheet className="h-6 w-6 text-white/90" aria-hidden />
-            <div className="text-xs font-extrabold leading-snug tracking-tight text-white">إصدار تقرير اكسل</div>
-          </div>
-          <div className="pointer-events-none absolute -left-10 -top-10 h-24 w-24 rounded-full bg-white/15 blur-md transition group-hover:bg-white/20" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setAcctStmtOpen(true)}
-          className="group relative h-28 w-44 overflow-hidden rounded-lg bg-amber-500 p-3 text-right shadow-md transition hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-200 sm:h-24 sm:w-40"
-          aria-label="كشف حساب"
-        >
-          <div className="flex h-full flex-col justify-between">
-            <FileDown className="h-6 w-6 text-white/90" aria-hidden />
-            <div className="text-xs font-extrabold leading-snug tracking-tight text-white">كشف حساب</div>
-          </div>
-          <div className="pointer-events-none absolute -left-10 -top-10 h-24 w-24 rounded-full bg-white/15 blur-md transition group-hover:bg-white/20" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setZatcaOpen(true)}
-          className="group relative h-28 w-44 overflow-hidden rounded-lg bg-brand-dark p-3 text-right shadow-md transition hover:bg-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-light sm:h-24 sm:w-40"
-          aria-label="تحميل متطلبات الهيئة"
-        >
-          <div className="flex h-full flex-col justify-between">
-            <Archive className="h-6 w-6 text-white/90" aria-hidden />
-            <div className="text-xs font-extrabold leading-snug tracking-tight text-white">تحميل متطلبات الهيئة</div>
-          </div>
-          <div className="pointer-events-none absolute -left-10 -top-10 h-24 w-24 rounded-full bg-white/15 blur-md transition group-hover:bg-white/20" />
-        </button>
-      </div>
+        </div>
+      </section>
 
       <StatsExcelExportDialog
         open={excelOpen}
@@ -478,6 +449,48 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
         onClose={() => setAcctStmtOpen(false)}
       />
     </div>
+  );
+}
+
+type AccentKey = "sky" | "indigo" | "emerald" | "green" | "amber" | "violet";
+
+const ACCENT_CLASSES: Record<AccentKey, { tile: string; hoverTile: string; border: string; ring: string; glow: string }> = {
+  sky:     { tile: "bg-sky-50 text-sky-400 ring-sky-100",            hoverTile: "group-hover:bg-sky-100 group-hover:text-sky-500",         border: "border-sky-200 hover:border-sky-400",         ring: "focus-visible:ring-sky-200",     glow: "hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_10px_20px_-6px_rgba(14,165,233,0.25),0_24px_40px_-12px_rgba(14,165,233,0.35)]" },
+  indigo:  { tile: "bg-indigo-50 text-indigo-400 ring-indigo-100",   hoverTile: "group-hover:bg-indigo-100 group-hover:text-indigo-500",   border: "border-indigo-200 hover:border-indigo-400",   ring: "focus-visible:ring-indigo-200",  glow: "hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_10px_20px_-6px_rgba(99,102,241,0.25),0_24px_40px_-12px_rgba(99,102,241,0.35)]" },
+  emerald: { tile: "bg-emerald-50 text-emerald-400 ring-emerald-100", hoverTile: "group-hover:bg-emerald-100 group-hover:text-emerald-500", border: "border-emerald-200 hover:border-emerald-400", ring: "focus-visible:ring-emerald-200", glow: "hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_10px_20px_-6px_rgba(16,185,129,0.25),0_24px_40px_-12px_rgba(16,185,129,0.35)]" },
+  green:   { tile: "bg-green-50 text-green-400 ring-green-100",      hoverTile: "group-hover:bg-green-100 group-hover:text-green-500",     border: "border-green-200 hover:border-green-400",     ring: "focus-visible:ring-green-200",   glow: "hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_10px_20px_-6px_rgba(34,197,94,0.25),0_24px_40px_-12px_rgba(34,197,94,0.35)]" },
+  amber:   { tile: "bg-amber-50 text-amber-400 ring-amber-100",      hoverTile: "group-hover:bg-amber-100 group-hover:text-amber-500",     border: "border-amber-200 hover:border-amber-400",     ring: "focus-visible:ring-amber-200",   glow: "hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_10px_20px_-6px_rgba(245,158,11,0.25),0_24px_40px_-12px_rgba(245,158,11,0.35)]" },
+  violet:  { tile: "bg-violet-50 text-violet-400 ring-violet-100",   hoverTile: "group-hover:bg-violet-100 group-hover:text-violet-500",   border: "border-violet-200 hover:border-violet-400",   ring: "focus-visible:ring-violet-200",  glow: "hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_10px_20px_-6px_rgba(139,92,246,0.25),0_24px_40px_-12px_rgba(139,92,246,0.35)]" },
+};
+
+function ActionCard({
+  onClick,
+  icon: Icon,
+  accent,
+  title,
+  ariaLabel,
+}: {
+  onClick: () => void;
+  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  accent: AccentKey;
+  title: string;
+  ariaLabel: string;
+}) {
+  const c = ACCENT_CLASSES[accent];
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={ariaLabel}
+      className={`group relative flex aspect-square w-full min-w-0 flex-col items-start justify-between gap-2 overflow-hidden rounded-xl border bg-gradient-to-b from-sky-50 to-sky-100/70 p-2.5 text-start shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_2px_4px_-2px_rgba(15,23,42,0.08),0_8px_20px_-8px_rgba(15,23,42,0.18)] transition-all duration-300 ease-out hover:-translate-y-1.5 hover:scale-[1.03] active:translate-y-0 active:scale-100 active:shadow-[inset_0_1px_2px_rgba(15,23,42,0.08),0_1px_2px_rgba(15,23,42,0.06)] focus:outline-none focus-visible:ring-2 sm:gap-4 sm:rounded-2xl sm:p-5 ${c.border} ${c.ring} ${c.glow}`}
+    >
+      <span
+        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ring-1 transition-all duration-300 ease-out sm:h-12 sm:w-12 sm:rounded-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_2px_4px_-2px_rgba(15,23,42,0.12)] group-hover:-translate-y-0.5 group-hover:scale-110 group-hover:rotate-[-4deg] group-hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_6px_14px_-4px_rgba(15,23,42,0.22)] ${c.tile} ${c.hoverTile}`}
+      >
+        <Icon className="h-4 w-4 transition-transform duration-300 group-hover:scale-110 sm:h-[22px] sm:w-[22px]" aria-hidden />
+      </span>
+      <p className="line-clamp-2 text-[11px] font-semibold leading-tight text-gray-900 drop-shadow-[0_1px_0_rgba(255,255,255,0.8)] sm:text-[15px] sm:leading-snug">{title}</p>
+    </button>
   );
 }
 

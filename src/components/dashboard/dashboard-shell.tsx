@@ -180,7 +180,7 @@ function DashboardShellInner({
             </div>
           </Link>
         </div>
-        <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-3">
+        <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {visibleNav.map(({ href, label, icon: Icon }) => {
             const active =
               href === "/dashboard"

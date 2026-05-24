@@ -5,7 +5,7 @@ export default async function DashboardHomePage() {
   const statsRes = await getDashboardStats({ preset: "month" });
   return (
     <div dir="rtl" lang="ar">
-      <h1 className="text-2xl font-bold text-brand-dark">الرئيسية</h1>
+      <h1 className="text-2xl font-bold tracking-tight text-brand-dark sm:text-3xl">الرئيسية</h1>
       {statsRes.success ? <HomePageClient initialStats={statsRes.data} /> : null}
     </div>
   );
