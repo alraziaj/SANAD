@@ -44,7 +44,7 @@ const REQUIREMENTS: Requirement[] = [
       "رقم الفاتورة", "تاريخ الفاتورة", "قيمة المبيعات",
       "ضريبة القيمة المضافة المحصلة", "إجمالي الفاتورة", "اسم العميل",
       "رقم تسجيل العميل الضريبي", "نوعية المبيعات", "الكمية",
-      "حالة الفاتورة", "العملة",
+      "الوزن الإجمالي", "حالة الفاتورة", "العملة",
     ],
     filename: (f, t) => `مبيعات_محلية_15%_${f}_${t}.xlsx`,
   },
@@ -79,32 +79,32 @@ const REQUIREMENTS: Requirement[] = [
   {
     id: "international-sales",
     num: "٥",
-    title: "دولي تصدير",
+    title: "دولي تصدير — مؤسسة التميز لاين · السعودية",
     format: "XLSX",
     description:
-      "ملف منفصل لفواتير المبيعات الدولية (تصدير) بجميع العملات. يحترم نسبة الضريبة المسجَّلة على كل فاتورة (عادةً صفر — Zero-rated).",
+      "فواتير التصدير من المنشأة السعودية (بالريال السعودي ومُعلَّمة كدولية). يحترم نسبة الضريبة المسجَّلة على كل فاتورة (عادةً صفر — Zero-rated).",
     fields: [
       "رقم الفاتورة", "تاريخ الفاتورة", "قيمة المبيعات",
       "ضريبة القيمة المضافة المحصلة", "نسبة الضريبة %", "إجمالي الفاتورة",
       "اسم العميل", "رقم التسجيل الضريبي", "دولة المصدر", "دولة الوجهة",
       "كمية المبيعات", "العملة", "حالة الفاتورة",
     ],
-    filename: (f, t) => `تصدير_دولي_${f}_${t}.xlsx`,
+    filename: (f, t) => `تصدير_دولي_سعودي_${f}_${t}.xlsx`,
   },
   {
     id: "international-purchases",
     num: "٦",
-    title: "دولي استيراد",
+    title: "دولي استيراد — مؤسسة التميز لاين · السعودية",
     format: "XLSX",
     description:
-      "ملف منفصل لفواتير المشتريات الدولية (استيراد): فواتير بعملات غير الريال السعودي + فواتير الجمارك. يحترم نسبة الضريبة المسجَّلة على كل فاتورة.",
+      "فواتير الاستيراد للمنشأة السعودية (البيانات الجمركية بنوع الدفع «جمارك»). يحترم نسبة الضريبة المسجَّلة على كل فاتورة.",
     fields: [
       "رقم الفاتورة", "تاريخ الفاتورة", "قيمة المشتريات",
       "ضريبة القيمة المضافة", "نسبة الضريبة %", "إجمالي الفاتورة",
       "اسم المورد", "رقم التسجيل الضريبي للمورد",
       "نوعية المشتريات", "كمية المشتريات", "العملة",
     ],
-    filename: (f, t) => `استيراد_دولي_${f}_${t}.xlsx`,
+    filename: (f, t) => `استيراد_دولي_سعودي_${f}_${t}.xlsx`,
   },
 ];
 
@@ -144,12 +144,16 @@ type Props = {
   demo?: boolean;
 };
 
+const SAUDI_ENTITY_NAME = "مؤسسة التميز لاين · السعودية";
+
 export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: Props) {
   const [page, setPage] = useState(0);
   const initialPeriod = defaultPeriod();
   const [from, setFrom] = useState(initialPeriod.from);
   const [to, setTo] = useState(initialPeriod.to);
+  // ZATCA is Saudi-only — currency is locked to SAR.
   const currency = "SAR";
+  void availableCurrencies;
   const [busy, setBusy] = useState(false);
   // رصيد أول المدة — يُدخله المستخدم يدوياً لميزان المراجعة والذمم
   const [openingBalance, setOpeningBalance] = useState("");
@@ -261,7 +265,8 @@ export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: 
         <div className="flex items-center justify-between border-b border-gray-100 bg-brand-dark px-5 py-4 text-white">
           <div>
             <p className="text-xs font-medium text-blue-200">متطلبات هيئة الزكاة والضريبة والجمارك</p>
-            <p className="mt-0.5 text-sm font-bold">
+            <p className="mt-0.5 text-sm font-bold">{SAUDI_ENTITY_NAME}</p>
+            <p className="mt-0.5 text-[11px] font-medium text-blue-100/90">
               {page + 1} من {total}
             </p>
           </div>

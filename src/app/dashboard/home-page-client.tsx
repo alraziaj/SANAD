@@ -56,6 +56,12 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
     return Array.from(s).sort((a, b) => a.localeCompare(b));
   }, [initialStats.availableCurrencies]);
 
+  // ZATCA is Saudi-only — hide the button unless the user actually has SAR data.
+  const hasSaudiData = useMemo(
+    () => (initialStats.availableCurrencies ?? []).some((c) => String(c).trim().toUpperCase() === "SAR"),
+    [initialStats.availableCurrencies],
+  );
+
   useEffect(() => {
     if (!paymentsDocsOpen) return;
     if (paymentsDocsSuppliers.length > 0) return;
@@ -214,13 +220,15 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
             title="كشف حساب"
             ariaLabel="كشف حساب"
           />
-          <ActionCard
-            onClick={() => setZatcaOpen(true)}
-            icon={ShieldCheck}
-            accent="sky"
-            title="متطلبات الهيئة"
-            ariaLabel="تحميل متطلبات الهيئة"
-          />
+          {hasSaudiData ? (
+            <ActionCard
+              onClick={() => setZatcaOpen(true)}
+              icon={ShieldCheck}
+              accent="sky"
+              title="متطلبات الهيئة"
+              ariaLabel="تحميل متطلبات الهيئة"
+            />
+          ) : null}
           </div>
         </div>
       </section>

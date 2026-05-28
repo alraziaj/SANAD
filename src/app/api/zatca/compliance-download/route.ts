@@ -164,6 +164,7 @@ export async function GET(request: NextRequest) {
     // ── Fetch data ────────────────────────────────────────────────────────────
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let invoices: any[], purchases: any[], paymentReceipts: any[];
+    // International export/import are Saudi-only by ZATCA scope — locked to SAR data regardless of caller's currency.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let internationalInvoices: any[], internationalPurchases: any[];
 
@@ -216,10 +217,11 @@ export async function GET(request: NextRequest) {
           },
           orderBy: { paymentDate: "asc" },
         }),
-        // International sales — isInternational=true across all currencies
+        // Saudi exports — SAR-billed invoices flagged international (Saudi entity exporting)
         (prisma.invoice as any).findMany({
           where: {
             userId: ownerId,
+            currency: "SAR",
             isInternational: true,
             issueDate: { gte: start, lte: end },
             status: { not: InvoiceStatus.CANCELLED },
@@ -231,16 +233,13 @@ export async function GET(request: NextRequest) {
           },
           orderBy: { issueDate: "asc" },
         }),
-        // International purchases (imports) — foreign currency OR customs
+        // Saudi imports — customs declarations (canonical ZATCA import doc)
         (prisma.purchase as any).findMany({
           where: {
             userId: ownerId,
+            paymentType: "CUSTOMS",
             issueDate: { gte: start, lte: end },
             deletedAt: null,
-            OR: [
-              { currency: { not: "SAR" } },
-              { paymentType: "CUSTOMS" },
-            ],
           },
           include: {
             items: { orderBy: { sortOrder: "asc" } },
@@ -310,6 +309,7 @@ export async function GET(request: NextRequest) {
           "رقم التسجيل بضريبة القيمة المضافة": inv.client?.taxId ?? "",
           "نوعية المبيعات": inv.docType === "STORAGE" ? "تخزين" : inv.docType === "SHIPPING" ? "شحن" : "خدمات / بضاعة",
           "كمية المبيعات": fmt(qty),
+          "الوزن الإجمالي (كجم)": fmt(safeMoney(inv.totalWeight)),
           "العملة": currency,
           "حالة الفاتورة": inv.status,
         };
@@ -321,9 +321,9 @@ export async function GET(request: NextRequest) {
         "رقم الفاتورة": "", "تاريخ الفاتورة": "", "قيمة المبيعات": "",
         "ضريبة القيمة المضافة المحصلة": "", "إجمالي الفاتورة": "", "اسم العميل": "",
         "رقم التسجيل بضريبة القيمة المضافة": "", "نوعية المبيعات": "",
-        "كمية المبيعات": "", "العملة": "", "حالة الفاتورة": "",
+        "كمية المبيعات": "", "الوزن الإجمالي (كجم)": "", "العملة": "", "حالة الفاتورة": "",
       },
-    ], [18, 16, 16, 26, 18, 25, 30, 18, 16, 10, 16]);
+    ], [18, 16, 16, 26, 18, 25, 30, 18, 16, 18, 10, 16]);
     XLSX.utils.book_append_sheet(salesWb, salesWs, "مبيعات 15%");
     const salesBuf = xlsxBuffer(salesWb);
 
@@ -601,8 +601,8 @@ export async function GET(request: NextRequest) {
       "sales":                   [salesBuf,         XLSX_MIME, "مبيعات_محلية_15%.xlsx"],
       "trial-balance":           [trialBalanceBuf,  XLSX_MIME, "ميزان_المراجعة.xlsx"],
       "receivables":             [receivablesBuf,   XLSX_MIME, "ذمم_مدينة.xlsx"],
-      "international-sales":     [intlSalesBuf,     XLSX_MIME, "تصدير_دولي.xlsx"],
-      "international-purchases": [intlPurchasesBuf, XLSX_MIME, "استيراد_دولي.xlsx"],
+      "international-sales":     [intlSalesBuf,     XLSX_MIME, "تصدير_دولي_سعودي.xlsx"],
+      "international-purchases": [intlPurchasesBuf, XLSX_MIME, "استيراد_دولي_سعودي.xlsx"],
     };
 
     const asciiFallback: Record<string, string> = {
@@ -636,8 +636,8 @@ export async function GET(request: NextRequest) {
     zip.file("2_مبيعات_محلية_15%.xlsx", salesBuf);
     zip.file("3_ميزان_المراجعة.xlsx", trialBalanceBuf);
     zip.file("4_ذمم_مدينة.xlsx", receivablesBuf);
-    zip.file("5_تصدير_دولي.xlsx", intlSalesBuf);
-    zip.file("6_استيراد_دولي.xlsx", intlPurchasesBuf);
+    zip.file("5_تصدير_دولي_سعودي.xlsx", intlSalesBuf);
+    zip.file("6_استيراد_دولي_سعودي.xlsx", intlPurchasesBuf);
 
     const zipBuffer = await zip.generateAsync({
       type: "nodebuffer",
