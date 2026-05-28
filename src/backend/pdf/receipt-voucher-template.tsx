@@ -206,15 +206,16 @@ function ReceiptPageContent({ data, settings }: Props) {
   const methodEn = METHOD_LABEL_EN[data.paymentMethod] ?? data.paymentMethod;
   const methodAr = METHOD_LABEL_AR[data.paymentMethod] ?? data.paymentMethod;
   const methodText = sanitizeForPdfText(`${methodEn} / ${methodAr}`);
-  // Receipts created via the dialog auto-fill (commit 3f4b701) already saved
-  // "المتبقي: ..." into `notes`. Treat that as machine-generated and ignore it,
-  // so we don't show the line twice now that the template computes it.
+  // Receipts created via the dialog auto-fill (commit 3f4b701) saved
+  // "المتبقي: ..." into `notes`. Now that the remaining balance has its own
+  // dedicated row, treat that legacy machine-text as not-real notes so the
+  // Notes row stays clean.
   const notesIsAutoFill = data.notes ? /^المتبقي:\s/.test(data.notes.trim()) : false;
   const realNotes = notesIsAutoFill ? null : data.notes;
   const notesText = realNotes ? sanitizeForPdfText(realNotes) : "-";
   const hasPartial = (data.remainingAfter ?? 0) > 1e-4;
-  const partialLine = hasPartial ? `المتبقي: ${fmtAmount(data.remainingAfter ?? 0, cur)}` : "";
-  const hasAnyNoteContent = Boolean(realNotes) || hasPartial;
+  // Just the money — e.g. "180.00 BHD" — no "المتبقي:" prefix in the middle.
+  const remainingValue = hasPartial ? fmtAmount(data.remainingAfter ?? 0, cur) : "";
 
   return (
     <>
@@ -293,11 +294,20 @@ function ReceiptPageContent({ data, settings }: Props) {
               <Text style={f.labelArFixed}>:طريقة الدفع</Text>
             </View>
 
+            {hasPartial ? (
+              <View style={f.fieldRow}>
+                <Text style={f.labelEnFixed}>Remaining:</Text>
+                <View style={f.valueWrapFilled}>
+                  <Text style={f.valueAmount}>{remainingValue}</Text>
+                </View>
+                <Text style={f.labelArFixed}>:المتبقي</Text>
+              </View>
+            ) : null}
+
             <View style={f.fieldRow}>
               <Text style={f.labelEnFixed}>Notes:</Text>
-              <View style={hasAnyNoteContent ? f.notesWrapFilled : f.notesWrap}>
-                {hasPartial ? <Text style={f.notesText}>{partialLine}</Text> : null}
-                {realNotes ? <Text style={f.notesText}>{notesText}</Text> : null}
+              <View style={realNotes ? f.notesWrapFilled : f.notesWrap}>
+                <Text style={f.notesText}>{realNotes ? notesText : ""}</Text>
               </View>
               <Text style={f.labelArFixed}>:ملاحظات</Text>
             </View>
