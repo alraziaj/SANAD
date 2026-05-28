@@ -860,11 +860,14 @@ function MonthCardView({
                 />
                 <input
                   type="number"
+                  inputMode="decimal"
                   value={term.price}
-                  step={10}
+                  step="any"
                   min={0}
+                  onFocus={(e) => e.target.select()}
                   onChange={(e) => updateTerm(term.id, { price: Number(e.target.value) || 0 })}
-                  className="w-24 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-right text-sm tabular-nums text-gray-900 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30"
+                  placeholder="0"
+                  className="w-28 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-right text-sm tabular-nums text-gray-900 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30"
                 />
                 <button
                   type="button"
