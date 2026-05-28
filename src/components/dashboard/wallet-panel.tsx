@@ -40,6 +40,7 @@ type MonthFeature = {
   paid: boolean;
 };
 type MonthTerm = { id: string; title: string; price: number };
+type YearlyItem = { id: string; title: string; price: number; paid: boolean };
 type MonthCard = {
   id: string;
   month: string;
@@ -50,6 +51,7 @@ type MonthCard = {
    *  so pre-existing cards from before the approval gate keep showing. */
   approved?: boolean;
   terms: MonthTerm[];
+  yearly?: YearlyItem[];
   features: MonthFeature[];
 };
 type Meta = {
@@ -97,6 +99,10 @@ function termsTotal(card: MonthCard) {
   return (card.terms ?? []).reduce((s, t) => s + (Number(t.price) || 0), 0);
 }
 
+function yearlyTotal(card: MonthCard) {
+  return (card.yearly ?? []).reduce((s, y) => s + (Number(y.price) || 0), 0);
+}
+
 function monthLabel(ym: string) {
   if (!ym) return "";
   const [y, m] = ym.split("-").map(Number);
@@ -127,13 +133,19 @@ function summarize(card: MonthCard, rate: number) {
     .reduce((s, f) => s + f.hours * rate, 0);
   const monthly = termsTotal(card);
   const monthlyUnpaid = card.monthlyPaid ? 0 : monthly;
-  const total = featuresTotal + monthly;
-  const unpaid = featuresUnpaid + monthlyUnpaid;
+  const yearly = yearlyTotal(card);
+  const yearlyUnpaid = (card.yearly ?? [])
+    .filter((y) => !y.paid)
+    .reduce((s, y) => s + (Number(y.price) || 0), 0);
+  const total = featuresTotal + monthly + yearly;
+  const unpaid = featuresUnpaid + monthlyUnpaid + yearlyUnpaid;
   const paid = total - unpaid;
   const hours = card.features.reduce((s, f) => s + f.hours, 0);
   const fullyPaid =
-    card.monthlyPaid && card.features.every((f) => f.paid);
-  return { total, unpaid, paid, hours, monthly, fullyPaid };
+    card.monthlyPaid &&
+    card.features.every((f) => f.paid) &&
+    (card.yearly ?? []).every((y) => y.paid);
+  return { total, unpaid, paid, hours, monthly, yearly, fullyPaid };
 }
 
 /* ============================ Context ================================== */
@@ -207,6 +219,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
               ...c,
               monthlyPaid: true,
               features: c.features.map((f) => ({ ...f, paid: true })),
+              yearly: (c.yearly ?? []).map((y) => ({ ...y, paid: true })),
             }
           : c,
       );
@@ -352,6 +365,52 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
                           </p>
                         </div>
                       </div>
+
+                      {/* Yearly payments (optional — only render when the dev added any) */}
+                      {(card.yearly ?? []).length > 0 ? (
+                        <div className="mb-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3">
+                          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-indigo-700">
+                            المدفوعات السنوية
+                          </p>
+                          <ul className="space-y-1 text-sm">
+                            {card.yearly!.map((y) => (
+                              <li
+                                key={y.id}
+                                className="flex items-center justify-between gap-2 rounded-md bg-white/70 px-2 py-1"
+                              >
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span
+                                    className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-md border ${
+                                      y.paid
+                                        ? "border-indigo-500 bg-indigo-500 text-white"
+                                        : "border-gray-300 bg-white text-transparent"
+                                    }`}
+                                    aria-label={y.paid ? "مدفوع" : "غير مدفوع"}
+                                  >
+                                    <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
+                                  </span>
+                                  <span className="truncate text-gray-700">{y.title || "—"}</span>
+                                </div>
+                                <span
+                                  className={`tabular-nums ${
+                                    y.paid ? "text-gray-400 line-through" : "text-gray-900"
+                                  }`}
+                                >
+                                  {formatMoney(Number(y.price) || 0, meta.currency)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                          <div className="mt-2 flex items-center justify-between border-t border-indigo-100 pt-2">
+                            <p className="text-[11px] font-medium uppercase tracking-wide text-indigo-700">
+                              مجموع السنوي
+                            </p>
+                            <p className="text-sm font-bold tabular-nums text-indigo-700">
+                              {formatMoney(s.yearly, meta.currency)}
+                            </p>
+                          </div>
+                        </div>
+                      ) : null}
 
                       {/* Features list */}
                       <div className="mb-3">
