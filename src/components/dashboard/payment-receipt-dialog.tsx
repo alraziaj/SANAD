@@ -39,6 +39,9 @@ type SplitDraft = {
   transactionRef: string;
   paymentDate: string;
   notes: string;
+  /** True once the user has typed their own text in `notes`. Stops the
+   *  partial-payment auto-fill from overwriting their content. */
+  notesTouched: boolean;
 };
 
 const PAYMENT_METHODS: { value: PaymentMethod; labelAr: string }[] = [
@@ -83,7 +86,18 @@ function newSplit(prefill: { amount?: string; date?: string } = {}): SplitDraft 
     transactionRef: "",
     paymentDate: prefill.date ?? todayStr(),
     notes: "",
+    notesTouched: false,
   };
+}
+
+/** Builds the auto-fill string for the notes field when a payment is partial. */
+function partialNote(remaining: number, currency: string): string {
+  return `المتبقي: ${fmtMoney(remaining, currency)}`;
+}
+
+/** Detects whether a notes value is auto-filled by us (vs user input). */
+function isAutoNote(notes: string): boolean {
+  return /^المتبقي:\s/.test(notes.trim());
 }
 
 export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props) {
@@ -119,7 +133,25 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
   }, [invoice.id]);
 
   function updateSplit(key: string, patch: Partial<SplitDraft>) {
-    setSplits((prev) => prev.map((s) => (s.key === key ? { ...s, ...patch } : s)));
+    setSplits((prev) =>
+      prev.map((s) => {
+        if (s.key !== key) return s;
+        const next = { ...s, ...patch };
+        // Auto-fill notes with the remaining balance when the amount changes,
+        // unless the user has typed their own notes.
+        if (patch.amount !== undefined && !next.notesTouched) {
+          const amt = parseFloat(next.amount.replace(",", ".")) || 0;
+          const remainingAfter = Math.max(0, cap - amt);
+          if (amt > 0 && remainingAfter > 1e-4) {
+            next.notes = partialNote(remainingAfter, invoice.currency);
+          } else if (isAutoNote(next.notes)) {
+            // Amount covers the full cap (or is empty) — clear our auto-text.
+            next.notes = "";
+          }
+        }
+        return next;
+      }),
+    );
   }
 
   function removeSplit(key: string) {
@@ -535,7 +567,9 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
                       <label className="mb-1 block text-xs font-medium text-gray-700">ملاحظات</label>
                       <textarea
                         value={s.notes}
-                        onChange={(e) => updateSplit(s.key, { notes: e.target.value })}
+                        onChange={(e) =>
+                          updateSplit(s.key, { notes: e.target.value, notesTouched: true })
+                        }
                         rows={2}
                         placeholder="اختياري — تُحفظ مع هذا السند"
                         className="w-full resize-y rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
