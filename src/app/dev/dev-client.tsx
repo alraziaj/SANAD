@@ -7,6 +7,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Eye,
+  EyeOff,
   FileText,
   LogOut,
   Menu,
@@ -41,6 +43,7 @@ type MonthCard = {
   monthlyAmount: number;
   monthlyDescription: string;
   monthlyPaid: boolean;
+  approved: boolean; // when true, card is visible in the client wallet panel
   terms: MonthTerm[];
   features: MonthFeature[];
 };
@@ -107,8 +110,10 @@ function loadMonthCards(): MonthCard[] {
   const arr = loadJson<unknown>(MONTHCARDS_KEY, []);
   if (!Array.isArray(arr)) return [];
   return (arr as MonthCard[]).map((c) => {
+    // Pre-existing cards predate the approval gate — treat them as already approved.
+    const approved = c.approved ?? true;
     const hasTerms = Array.isArray(c.terms) && c.terms.length > 0;
-    if (hasTerms) return c;
+    if (hasTerms) return { ...c, approved };
     const legacyAmount = Number(c.monthlyAmount) || 0;
     const terms: MonthTerm[] =
       legacyAmount > 0
@@ -120,7 +125,7 @@ function loadMonthCards(): MonthCard[] {
             },
           ]
         : [];
-    return { ...c, terms };
+    return { ...c, terms, approved };
   });
 }
 
@@ -579,6 +584,7 @@ function BalanceView({
         monthlyAmount,
         monthlyDescription: "Monthly subscription",
         monthlyPaid: paid,
+        approved: false,
         terms: inheritedTerms,
         features: [],
       },
@@ -788,14 +794,43 @@ function MonthCardView({
             className="mt-1 rounded-md border border-gray-200 bg-white px-2 py-0.5 text-xs text-gray-600 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30 sm:mt-2 sm:py-1"
           />
         </div>
-        <button
-          onClick={onDelete}
-          className="shrink-0 rounded-md p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600 sm:opacity-0 sm:group-hover:opacity-100"
-          aria-label="Delete month"
-          title="Delete month"
-        >
-          ✕
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onChange({ approved: !card.approved })}
+            aria-pressed={card.approved}
+            title={
+              card.approved
+                ? "Hide from client wallet"
+                : "Approve to show on client wallet"
+            }
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide transition ${
+              card.approved
+                ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"
+                : "bg-amber-50 text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100"
+            }`}
+          >
+            {card.approved ? (
+              <>
+                <Eye className="h-3 w-3" aria-hidden />
+                On client wallet
+              </>
+            ) : (
+              <>
+                <EyeOff className="h-3 w-3" aria-hidden />
+                Approve for wallet
+              </>
+            )}
+          </button>
+          <button
+            onClick={onDelete}
+            className="rounded-md p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600 sm:opacity-0 sm:group-hover:opacity-100"
+            aria-label="Delete month"
+            title="Delete month"
+          >
+            ✕
+          </button>
+        </div>
       </div>
 
       {/* Monthly payment row */}

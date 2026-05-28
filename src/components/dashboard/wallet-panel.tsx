@@ -46,6 +46,9 @@ type MonthCard = {
   monthlyAmount: number;
   monthlyDescription: string;
   monthlyPaid: boolean;
+  /** Set on the /dev page. Cards without an explicit `false` are treated as approved
+   *  so pre-existing cards from before the approval gate keep showing. */
+  approved?: boolean;
   terms: MonthTerm[];
   features: MonthFeature[];
 };
@@ -213,7 +216,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }
 
   const sorted = useMemo(
-    () => [...cards].sort((a, b) => b.month.localeCompare(a.month)),
+    () =>
+      [...cards]
+        .filter((c) => c.approved !== false)
+        .sort((a, b) => b.month.localeCompare(a.month)),
     [cards],
   );
 
