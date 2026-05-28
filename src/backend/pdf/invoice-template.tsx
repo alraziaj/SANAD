@@ -866,7 +866,7 @@ export function InvoicePdfTemplate({
             </View>
             );
           })}
-          {isSaudi ? (
+          {isSaudi || isBahrain ? (
             <View style={sharedStyles.tableFooterSar} wrap={false}>
               <View style={{ flexDirection: "row", flexWrap: "nowrap", alignItems: "center" }}>
                 <Text>Total quantity</Text>
