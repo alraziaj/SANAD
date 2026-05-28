@@ -30,7 +30,7 @@ export async function GET(request: NextRequest, context: Params) {
 
     const receipts = await prisma.paymentReceipt.findMany({
       where: { invoiceId: id, userId: ownerId },
-      orderBy: { paymentDate: "asc" },
+      orderBy: [{ paymentDate: "asc" }, { createdAt: "asc" }],
     });
     if (receipts.length === 0) {
       return NextResponse.json({ error: "No receipts to combine" }, { status: 404 });
@@ -38,7 +38,10 @@ export async function GET(request: NextRequest, context: Params) {
 
     const settings = await prisma.companySettings.findFirst();
 
-    const items = receipts.map((r) => ({
+    let cumulativePaid = 0;
+    const items = receipts.map((r) => {
+      cumulativePaid += r.amount;
+      return {
       receiptLabel: r.receiptNumber,
       paymentDate: r.paymentDate,
       amount: r.amount,
@@ -46,6 +49,7 @@ export async function GET(request: NextRequest, context: Params) {
       paymentMethod: r.paymentMethod,
       transactionRef: r.transactionRef,
       notes: r.notes,
+      remainingAfter: Math.max(0, invoice.total - cumulativePaid),
       invoice: {
         invoiceNumber: invoice.invoiceNumber,
         issueDate: invoice.issueDate,
@@ -58,7 +62,8 @@ export async function GET(request: NextRequest, context: Params) {
         phone: invoice.client.phone,
         taxId: invoice.client.taxId,
       },
-    }));
+      };
+    });
 
     const buffer = await renderToBuffer(
       React.createElement(CombinedReceiptVouchersTemplate, {

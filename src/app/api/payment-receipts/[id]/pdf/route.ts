@@ -32,6 +32,21 @@ export async function GET(request: NextRequest, context: Params) {
       return NextResponse.json({ error: "Receipt not found" }, { status: 404 });
     }
 
+    // Compute historical remaining-balance immediately AFTER this receipt was
+    // applied by summing all sibling receipts up to and including this one
+    // (ordered by paymentDate, then createdAt as a stable tiebreaker).
+    const siblings = await prisma.paymentReceipt.findMany({
+      where: { invoiceId: receipt.invoiceId, userId: ownerId },
+      orderBy: [{ paymentDate: "asc" }, { createdAt: "asc" }],
+      select: { id: true, amount: true },
+    });
+    let cumulativePaid = 0;
+    for (const r of siblings) {
+      cumulativePaid += r.amount;
+      if (r.id === receipt.id) break;
+    }
+    const remainingAfter = Math.max(0, receipt.invoice.total - cumulativePaid);
+
     const settings = await prisma.companySettings.findFirst();
 
     const buffer = await renderToBuffer(
@@ -44,6 +59,7 @@ export async function GET(request: NextRequest, context: Params) {
           paymentMethod: receipt.paymentMethod,
           transactionRef: receipt.transactionRef,
           notes: receipt.notes,
+          remainingAfter,
           invoice: {
             invoiceNumber: receipt.invoice.invoiceNumber,
             issueDate: receipt.invoice.issueDate,

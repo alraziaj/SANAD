@@ -14,6 +14,10 @@ export type ReceiptVoucherData = {
   paymentMethod: string;
   transactionRef?: string | null;
   notes?: string | null;
+  /** Remaining invoice balance immediately after this receipt was applied.
+   *  Used to render the auto "المتبقي: ..." line for old receipts whose
+   *  saved `notes` predate the dialog's auto-fill feature. */
+  remainingAfter?: number;
   invoice: {
     invoiceNumber: string;
     issueDate: Date;
@@ -202,7 +206,15 @@ function ReceiptPageContent({ data, settings }: Props) {
   const methodEn = METHOD_LABEL_EN[data.paymentMethod] ?? data.paymentMethod;
   const methodAr = METHOD_LABEL_AR[data.paymentMethod] ?? data.paymentMethod;
   const methodText = sanitizeForPdfText(`${methodEn} / ${methodAr}`);
-  const notesText = data.notes ? sanitizeForPdfText(data.notes) : "-";
+  // Receipts created via the dialog auto-fill (commit 3f4b701) already saved
+  // "المتبقي: ..." into `notes`. Treat that as machine-generated and ignore it,
+  // so we don't show the line twice now that the template computes it.
+  const notesIsAutoFill = data.notes ? /^المتبقي:\s/.test(data.notes.trim()) : false;
+  const realNotes = notesIsAutoFill ? null : data.notes;
+  const notesText = realNotes ? sanitizeForPdfText(realNotes) : "-";
+  const hasPartial = (data.remainingAfter ?? 0) > 1e-4;
+  const partialLine = hasPartial ? `المتبقي: ${fmtAmount(data.remainingAfter ?? 0, cur)}` : "";
+  const hasAnyNoteContent = Boolean(realNotes) || hasPartial;
 
   return (
     <>
@@ -283,8 +295,9 @@ function ReceiptPageContent({ data, settings }: Props) {
 
             <View style={f.fieldRow}>
               <Text style={f.labelEnFixed}>Notes:</Text>
-              <View style={data.notes ? f.notesWrapFilled : f.notesWrap}>
-                <Text style={f.notesText}>{data.notes ? notesText : ""}</Text>
+              <View style={hasAnyNoteContent ? f.notesWrapFilled : f.notesWrap}>
+                {hasPartial ? <Text style={f.notesText}>{partialLine}</Text> : null}
+                {realNotes ? <Text style={f.notesText}>{notesText}</Text> : null}
               </View>
               <Text style={f.labelArFixed}>:ملاحظات</Text>
             </View>

@@ -60,6 +60,10 @@ export async function POST(request: NextRequest, context: Params) {
           paymentMethod: body.paymentMethod,
           transactionRef: body.transactionRef?.trim() || null,
           notes: body.notes?.trim() || null,
+          // Draft receipt isn't saved yet — invoice.amountPaid reflects prior
+          // receipts, so subtracting this draft's amount gives the post-receipt
+          // remaining balance.
+          remainingAfter: Math.max(0, invoice.total - invoice.amountPaid - body.amount),
           invoice: {
             invoiceNumber: invoice.invoiceNumber,
             issueDate: invoice.issueDate,

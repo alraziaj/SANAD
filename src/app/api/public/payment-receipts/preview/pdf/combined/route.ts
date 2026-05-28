@@ -16,6 +16,7 @@ type PreviewItem = {
   paymentMethod?: string;
   transactionRef?: string | null;
   notes?: string | null;
+  remainingAfter?: number;
   invoice?: {
     invoiceNumber?: string;
     issueDate?: string;
@@ -31,19 +32,27 @@ type PreviewItem = {
 };
 
 function toData(it: PreviewItem): ReceiptVoucherData {
+  const total = Number(it.invoice?.total ?? 0);
+  const amountPaid = Number(it.invoice?.amountPaid ?? 0);
+  const amount = Number(it.amount ?? 0);
+  const remainingAfter =
+    typeof it.remainingAfter === "number"
+      ? Math.max(0, it.remainingAfter)
+      : Math.max(0, total - amountPaid - amount);
   return {
     receiptLabel: it.receiptLabel ?? "RV-PREVIEW",
     paymentDate: it.paymentDate ? new Date(it.paymentDate) : new Date(),
-    amount: Number(it.amount ?? 0),
+    amount,
     currency: (it.currency ?? "USD").toUpperCase(),
     paymentMethod: it.paymentMethod ?? "BANK_TRANSFER",
     transactionRef: it.transactionRef ?? null,
     notes: it.notes ?? null,
+    remainingAfter,
     invoice: {
       invoiceNumber: it.invoice?.invoiceNumber ?? "INV-PREVIEW",
       issueDate: it.invoice?.issueDate ? new Date(it.invoice.issueDate) : new Date(),
-      total: Number(it.invoice?.total ?? 0),
-      amountPaid: Number(it.invoice?.amountPaid ?? 0),
+      total,
+      amountPaid,
     },
     client: {
       name: it.client?.name ?? "Preview Client",
@@ -85,6 +94,7 @@ export async function GET(request: NextRequest) {
         paymentMethod: "BANK_TRANSFER",
         transactionRef: null,
         notes: null,
+        remainingAfter: 600,
         invoice: { ...invoiceCtx, issueDate: invoiceCtx.issueDate.toISOString() },
         client,
       },
@@ -96,6 +106,7 @@ export async function GET(request: NextRequest) {
         paymentMethod: "CASH",
         transactionRef: null,
         notes: null,
+        remainingAfter: 250,
         invoice: { ...invoiceCtx, issueDate: invoiceCtx.issueDate.toISOString() },
         client,
       },
@@ -107,6 +118,7 @@ export async function GET(request: NextRequest) {
         paymentMethod: "CHECK",
         transactionRef: null,
         notes: null,
+        remainingAfter: 0,
         invoice: { ...invoiceCtx, issueDate: invoiceCtx.issueDate.toISOString() },
         client,
       },

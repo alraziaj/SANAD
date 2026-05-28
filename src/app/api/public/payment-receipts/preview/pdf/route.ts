@@ -15,6 +15,7 @@ type PreviewPayload = {
   paymentMethod?: string;
   transactionRef?: string | null;
   notes?: string | null;
+  remainingAfter?: number;
   invoice?: {
     invoiceNumber?: string;
     issueDate?: string;
@@ -34,21 +35,30 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as PreviewPayload;
     const settings = await prisma.companySettings.findFirst().catch(() => null);
 
+    const previewTotal = Number(body.invoice?.total ?? 0);
+    const previewAmountPaid = Number(body.invoice?.amountPaid ?? 0);
+    const previewAmount = Number(body.amount ?? 0);
+    const previewRemainingAfter =
+      typeof body.remainingAfter === "number"
+        ? Math.max(0, body.remainingAfter)
+        : Math.max(0, previewTotal - previewAmountPaid - previewAmount);
+
     const buffer = await renderToBuffer(
       React.createElement(ReceiptVoucherTemplate, {
         data: {
           receiptLabel: body.receiptLabel ?? "RV-PREVIEW",
           paymentDate: body.paymentDate ? new Date(body.paymentDate) : new Date(),
-          amount: Number(body.amount ?? 0),
+          amount: previewAmount,
           currency: (body.currency ?? "USD").toUpperCase(),
           paymentMethod: body.paymentMethod ?? "BANK_TRANSFER",
           transactionRef: body.transactionRef ?? null,
           notes: body.notes ?? null,
+          remainingAfter: previewRemainingAfter,
           invoice: {
             invoiceNumber: body.invoice?.invoiceNumber ?? "INV-PREVIEW",
             issueDate: body.invoice?.issueDate ? new Date(body.invoice.issueDate) : new Date(),
-            total: Number(body.invoice?.total ?? 0),
-            amountPaid: Number(body.invoice?.amountPaid ?? 0),
+            total: previewTotal,
+            amountPaid: previewAmountPaid,
           },
           client: {
             name: body.client?.name ?? "Preview Client",
@@ -96,6 +106,7 @@ export async function GET(request: NextRequest) {
           paymentMethod: "BANK_TRANSFER",
           transactionRef: null,
           notes: "Payment against invoice",
+          remainingAfter: 1264.5,
           invoice: {
             invoiceNumber: "INV-000123",
             issueDate: new Date("2026-04-15"),
