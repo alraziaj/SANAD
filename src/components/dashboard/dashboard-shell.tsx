@@ -260,7 +260,7 @@ function DashboardShellInner({
                   />
                 </Link>
                 <div className="inline-flex items-center gap-2">
-                  <WalletTrigger />
+                  {role === "ADMIN" ? <WalletTrigger /> : null}
                   {topbarRight ? (
                     <div className="inline-flex size-11 items-center justify-center">
                       {topbarRight}
@@ -404,7 +404,7 @@ export function DashboardShell({
   return (
     <DashboardModalProvider>
       <DashboardTopbarActionsProvider>
-        <WalletProvider>
+        <WalletProvider role={role}>
           <DashboardShellInner role={role} permissions={permissions}>
             {children}
           </DashboardShellInner>

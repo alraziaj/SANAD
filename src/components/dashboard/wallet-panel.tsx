@@ -39,9 +39,27 @@ type MonthFeature = {
   hours: number;
   paid: boolean;
 };
-type MonthTerm = { id: string; title: string; price: number };
-type YearlyItem = { id: string; title: string; price: number; paid: boolean };
-type OneTimeItem = { id: string; title: string; price: number; paid: boolean };
+type MonthTerm = {
+  id: string;
+  title: string;
+  price: number;
+  /** Pre-discount price. When present and > `price`, displayed as strike-through next to `price`. */
+  originalPrice?: number;
+};
+type YearlyItem = {
+  id: string;
+  title: string;
+  price: number;
+  paid: boolean;
+  originalPrice?: number;
+};
+type OneTimeItem = {
+  id: string;
+  title: string;
+  price: number;
+  paid: boolean;
+  originalPrice?: number;
+};
 type MonthCard = {
   id: string;
   month: string;
@@ -120,6 +138,44 @@ function monthLabel(ym: string) {
   });
 }
 
+function PriceWithDiscount({
+  price,
+  originalPrice,
+  currency,
+  paid,
+}: {
+  price: number;
+  originalPrice?: number;
+  currency: string;
+  paid?: boolean;
+}) {
+  const hasDiscount =
+    typeof originalPrice === "number" && originalPrice > price;
+  if (!hasDiscount) {
+    return (
+      <span
+        className={`tabular-nums ${paid ? "text-gray-400 line-through" : ""}`}
+      >
+        {formatMoney(price, currency)}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-baseline gap-1.5 tabular-nums">
+      <span className="text-[10px] text-gray-400 line-through">
+        {formatMoney(originalPrice, currency)}
+      </span>
+      <span
+        className={`font-semibold ${
+          paid ? "text-gray-400 line-through" : "text-emerald-600"
+        }`}
+      >
+        {formatMoney(price, currency)}
+      </span>
+    </span>
+  );
+}
+
 function formatMoney(n: number, currency: string) {
   try {
     return new Intl.NumberFormat("en-US", {
@@ -188,7 +244,21 @@ export function WalletTrigger() {
 
 /* ============================ Provider / Panel ========================= */
 
-export function WalletProvider({ children }: { children: React.ReactNode }) {
+export function WalletProvider({
+  children,
+  role,
+}: {
+  children: React.ReactNode;
+  /** Wallet is admin-only. Non-admins get pass-through children with no trigger,
+   *  no floating button, no panel — and no context, so any stray `useWallet()`
+   *  call outside an admin gate will fail loudly instead of silently leaking. */
+  role?: "ADMIN" | "USER";
+}) {
+  if (role !== "ADMIN") return <>{children}</>;
+  return <WalletProviderImpl>{children}</WalletProviderImpl>;
+}
+
+function WalletProviderImpl({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [cards, setCards] = useState<MonthCard[]>([]);
   const [meta, setMeta] = useState<Meta>(DEFAULT_META);
@@ -357,9 +427,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
                                 <span className="truncate text-gray-700">
                                   {term.title || "—"}
                                 </span>
-                                <span className="tabular-nums text-gray-900">
-                                  {formatMoney(Number(term.price) || 0, meta.currency)}
-                                </span>
+                                <PriceWithDiscount
+                                  price={Number(term.price) || 0}
+                                  originalPrice={term.originalPrice}
+                                  currency={meta.currency}
+                                />
                               </li>
                             ))}
                           </ul>
@@ -403,13 +475,12 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
                                   </span>
                                   <span className="truncate text-gray-700">{y.title || "—"}</span>
                                 </div>
-                                <span
-                                  className={`tabular-nums ${
-                                    y.paid ? "text-gray-400 line-through" : "text-gray-900"
-                                  }`}
-                                >
-                                  {formatMoney(Number(y.price) || 0, meta.currency)}
-                                </span>
+                                <PriceWithDiscount
+                                  price={Number(y.price) || 0}
+                                  originalPrice={y.originalPrice}
+                                  currency={meta.currency}
+                                  paid={y.paid}
+                                />
                               </li>
                             ))}
                           </ul>
@@ -449,13 +520,12 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
                                   </span>
                                   <span className="truncate text-gray-700">{o.title || "—"}</span>
                                 </div>
-                                <span
-                                  className={`tabular-nums ${
-                                    o.paid ? "text-gray-400 line-through" : "text-gray-900"
-                                  }`}
-                                >
-                                  {formatMoney(Number(o.price) || 0, meta.currency)}
-                                </span>
+                                <PriceWithDiscount
+                                  price={Number(o.price) || 0}
+                                  originalPrice={o.originalPrice}
+                                  currency={meta.currency}
+                                  paid={o.paid}
+                                />
                               </li>
                             ))}
                           </ul>

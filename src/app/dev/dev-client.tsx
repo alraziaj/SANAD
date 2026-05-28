@@ -35,6 +35,9 @@ type MonthTerm = {
   id: string;
   title: string;
   price: number;
+  /** Pre-discount price. When set and greater than `price`, the UI shows the
+   *  strike-through original next to the discounted amount. */
+  originalPrice?: number;
 };
 
 type YearlyItem = {
@@ -42,6 +45,7 @@ type YearlyItem = {
   title: string;
   price: number;
   paid: boolean;
+  originalPrice?: number;
 };
 
 type OneTimeItem = {
@@ -49,6 +53,7 @@ type OneTimeItem = {
   title: string;
   price: number;
   paid: boolean;
+  originalPrice?: number;
 };
 
 type MonthCard = {
@@ -951,13 +956,30 @@ function MonthCardView({
                 <input
                   type="number"
                   inputMode="decimal"
+                  value={term.originalPrice ?? ""}
+                  step="any"
+                  min={0}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    updateTerm(term.id, {
+                      originalPrice: v === "" ? undefined : Number(v) || 0,
+                    });
+                  }}
+                  placeholder="Was"
+                  title="Original price (before discount). Leave empty for no discount."
+                  className="w-20 rounded-md border border-dashed border-gray-300 bg-white px-2 py-1.5 text-right text-xs tabular-nums text-gray-500 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30"
+                />
+                <input
+                  type="number"
+                  inputMode="decimal"
                   value={term.price}
                   step="any"
                   min={0}
                   onFocus={(e) => e.target.select()}
                   onChange={(e) => updateTerm(term.id, { price: Number(e.target.value) || 0 })}
                   placeholder="0"
-                  className="w-28 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-right text-sm tabular-nums text-gray-900 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30"
+                  className="w-24 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-right text-sm tabular-nums text-gray-900 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30"
                 />
                 <button
                   type="button"
@@ -1048,6 +1070,23 @@ function MonthCardView({
                   <input
                     type="number"
                     inputMode="decimal"
+                    value={y.originalPrice ?? ""}
+                    step="any"
+                    min={0}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      updateYearly(y.id, {
+                        originalPrice: v === "" ? undefined : Number(v) || 0,
+                      });
+                    }}
+                    placeholder="Was"
+                    title="Original price (before discount). Leave empty for no discount."
+                    className="w-20 rounded-md border border-dashed border-indigo-200 bg-white px-2 py-1.5 text-right text-xs tabular-nums text-gray-500 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-300/40"
+                  />
+                  <input
+                    type="number"
+                    inputMode="decimal"
                     value={y.price}
                     step="any"
                     min={0}
@@ -1056,7 +1095,7 @@ function MonthCardView({
                       updateYearly(y.id, { price: Number(e.target.value) || 0 })
                     }
                     placeholder="0"
-                    className="w-28 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-right text-sm tabular-nums text-gray-900 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-300/40"
+                    className="w-24 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-right text-sm tabular-nums text-gray-900 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-300/40"
                   />
                   <button
                     type="button"
@@ -1136,6 +1175,23 @@ function MonthCardView({
                   <input
                     type="number"
                     inputMode="decimal"
+                    value={o.originalPrice ?? ""}
+                    step="any"
+                    min={0}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      updateOneTime(o.id, {
+                        originalPrice: v === "" ? undefined : Number(v) || 0,
+                      });
+                    }}
+                    placeholder="Was"
+                    title="Original price (before discount). Leave empty for no discount."
+                    className="w-20 rounded-md border border-dashed border-rose-200 bg-white px-2 py-1.5 text-right text-xs tabular-nums text-gray-500 outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-300/40"
+                  />
+                  <input
+                    type="number"
+                    inputMode="decimal"
                     value={o.price}
                     step="any"
                     min={0}
@@ -1144,7 +1200,7 @@ function MonthCardView({
                       updateOneTime(o.id, { price: Number(e.target.value) || 0 })
                     }
                     placeholder="0"
-                    className="w-28 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-right text-sm tabular-nums text-gray-900 outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-300/40"
+                    className="w-24 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-right text-sm tabular-nums text-gray-900 outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-300/40"
                   />
                   <button
                     type="button"
@@ -1413,7 +1469,11 @@ function InvoiceView({ cards, meta }: { cards: MonthCard[]; meta: Meta }) {
                                   </span>
                                 </td>
                                 <td className="py-2 text-right tabular-nums text-gray-800">
-                                  {formatMoney(term.price, meta.currency)}
+                                  <PriceWithDiscount
+                                    price={term.price}
+                                    originalPrice={term.originalPrice}
+                                    currency={meta.currency}
+                                  />
                                 </td>
                               </tr>
                             ))
@@ -1429,7 +1489,11 @@ function InvoiceView({ cards, meta }: { cards: MonthCard[]; meta: Meta }) {
                               <span className="text-xs text-indigo-600"> — yearly</span>
                             </td>
                             <td className="py-2 text-right tabular-nums text-gray-800">
-                              {formatMoney(Number(y.price) || 0, meta.currency)}
+                              <PriceWithDiscount
+                                price={Number(y.price) || 0}
+                                originalPrice={y.originalPrice}
+                                currency={meta.currency}
+                              />
                             </td>
                           </tr>
                         ))}
@@ -1444,7 +1508,11 @@ function InvoiceView({ cards, meta }: { cards: MonthCard[]; meta: Meta }) {
                               <span className="text-xs text-rose-600"> — one-time</span>
                             </td>
                             <td className="py-2 text-right tabular-nums text-gray-800">
-                              {formatMoney(Number(o.price) || 0, meta.currency)}
+                              <PriceWithDiscount
+                                price={Number(o.price) || 0}
+                                originalPrice={o.originalPrice}
+                                currency={meta.currency}
+                              />
                             </td>
                           </tr>
                         ))}
@@ -1621,6 +1689,32 @@ function SettingsFields({
 }
 
 /* ============================ Atoms ==================================== */
+
+function PriceWithDiscount({
+  price,
+  originalPrice,
+  currency,
+}: {
+  price: number;
+  originalPrice?: number;
+  currency: string;
+}) {
+  const hasDiscount =
+    typeof originalPrice === "number" && originalPrice > price;
+  if (!hasDiscount) {
+    return <span className="tabular-nums">{formatMoney(price, currency)}</span>;
+  }
+  return (
+    <span className="inline-flex items-baseline gap-2 tabular-nums">
+      <span className="text-xs text-gray-400 line-through">
+        {formatMoney(originalPrice, currency)}
+      </span>
+      <span className="font-semibold text-emerald-600">
+        {formatMoney(price, currency)}
+      </span>
+    </span>
+  );
+}
 
 function Stat({
   label,
