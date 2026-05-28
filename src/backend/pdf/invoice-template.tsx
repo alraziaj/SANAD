@@ -401,6 +401,12 @@ export function InvoicePdfTemplate({
   );
   const hasDiscountEffect = discountTotal > 0;
   const cleanedNotes = sanitizeForPdfText(stripZatcaIntlNote(invoice.notes));
+  // Auto-line for partially-paid invoices: mirrors the payment-receipt
+  // behavior so the remaining balance always surfaces in the Notes block.
+  const partialNoteLine =
+    !isPurchaseOrder && amountPaid > 0 && balanceDue > 1e-4
+      ? `المتبقي: ${formatCurrencyNumber(balanceDue, invoice.currency)} ${invoice.currency}`
+      : "";
   const ksaLogoSrc = publicImageDataUri("Logo_formal_KSA.png") ?? "";
   const bhLogoSrc = publicImageDataUri("logo_formal_Bahrain.png") ?? "";
   const companyNameAr = isBahrain ? "التميز للتجارة العامة والخدمات اللوجستية" : "مؤسسة التميز لاين";
@@ -1021,10 +1027,15 @@ export function InvoicePdfTemplate({
         </View>
 
         {/* Notes */}
-        {cleanedNotes && !isPurchaseOrder ? (
+        {(cleanedNotes || partialNoteLine) && !isPurchaseOrder ? (
           <View style={sharedStyles.notes}>
             <BiInlineNotesTitle en="Notes" ar="ملاحظات" />
-            <Text style={sharedStyles.notesText}>{cleanedNotes}</Text>
+            {partialNoteLine ? (
+              <Text style={sharedStyles.notesText}>{partialNoteLine}</Text>
+            ) : null}
+            {cleanedNotes ? (
+              <Text style={sharedStyles.notesText}>{cleanedNotes}</Text>
+            ) : null}
           </View>
         ) : null}
 
