@@ -41,6 +41,7 @@ type MonthFeature = {
 };
 type MonthTerm = { id: string; title: string; price: number };
 type YearlyItem = { id: string; title: string; price: number; paid: boolean };
+type OneTimeItem = { id: string; title: string; price: number; paid: boolean };
 type MonthCard = {
   id: string;
   month: string;
@@ -52,6 +53,7 @@ type MonthCard = {
   approved?: boolean;
   terms: MonthTerm[];
   yearly?: YearlyItem[];
+  oneTime?: OneTimeItem[];
   features: MonthFeature[];
 };
 type Meta = {
@@ -103,6 +105,10 @@ function yearlyTotal(card: MonthCard) {
   return (card.yearly ?? []).reduce((s, y) => s + (Number(y.price) || 0), 0);
 }
 
+function oneTimeTotal(card: MonthCard) {
+  return (card.oneTime ?? []).reduce((s, o) => s + (Number(o.price) || 0), 0);
+}
+
 function monthLabel(ym: string) {
   if (!ym) return "";
   const [y, m] = ym.split("-").map(Number);
@@ -137,15 +143,20 @@ function summarize(card: MonthCard, rate: number) {
   const yearlyUnpaid = (card.yearly ?? [])
     .filter((y) => !y.paid)
     .reduce((s, y) => s + (Number(y.price) || 0), 0);
-  const total = featuresTotal + monthly + yearly;
-  const unpaid = featuresUnpaid + monthlyUnpaid + yearlyUnpaid;
+  const oneTime = oneTimeTotal(card);
+  const oneTimeUnpaid = (card.oneTime ?? [])
+    .filter((o) => !o.paid)
+    .reduce((s, o) => s + (Number(o.price) || 0), 0);
+  const total = featuresTotal + monthly + yearly + oneTime;
+  const unpaid = featuresUnpaid + monthlyUnpaid + yearlyUnpaid + oneTimeUnpaid;
   const paid = total - unpaid;
   const hours = card.features.reduce((s, f) => s + f.hours, 0);
   const fullyPaid =
     card.monthlyPaid &&
     card.features.every((f) => f.paid) &&
-    (card.yearly ?? []).every((y) => y.paid);
-  return { total, unpaid, paid, hours, monthly, yearly, fullyPaid };
+    (card.yearly ?? []).every((y) => y.paid) &&
+    (card.oneTime ?? []).every((o) => o.paid);
+  return { total, unpaid, paid, hours, monthly, yearly, oneTime, fullyPaid };
 }
 
 /* ============================ Context ================================== */
@@ -220,6 +231,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
               monthlyPaid: true,
               features: c.features.map((f) => ({ ...f, paid: true })),
               yearly: (c.yearly ?? []).map((y) => ({ ...y, paid: true })),
+              oneTime: (c.oneTime ?? []).map((o) => ({ ...o, paid: true })),
             }
           : c,
       );
@@ -407,6 +419,52 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
                             </p>
                             <p className="text-sm font-bold tabular-nums text-indigo-700">
                               {formatMoney(s.yearly, meta.currency)}
+                            </p>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {/* One-time payments (optional — only render when the dev added any) */}
+                      {(card.oneTime ?? []).length > 0 ? (
+                        <div className="mb-3 rounded-xl border border-rose-100 bg-rose-50/40 p-3">
+                          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-rose-700">
+                            مدفوعات لمرة واحدة
+                          </p>
+                          <ul className="space-y-1 text-sm">
+                            {card.oneTime!.map((o) => (
+                              <li
+                                key={o.id}
+                                className="flex items-center justify-between gap-2 rounded-md bg-white/70 px-2 py-1"
+                              >
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span
+                                    className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-md border ${
+                                      o.paid
+                                        ? "border-rose-500 bg-rose-500 text-white"
+                                        : "border-gray-300 bg-white text-transparent"
+                                    }`}
+                                    aria-label={o.paid ? "مدفوع" : "غير مدفوع"}
+                                  >
+                                    <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
+                                  </span>
+                                  <span className="truncate text-gray-700">{o.title || "—"}</span>
+                                </div>
+                                <span
+                                  className={`tabular-nums ${
+                                    o.paid ? "text-gray-400 line-through" : "text-gray-900"
+                                  }`}
+                                >
+                                  {formatMoney(Number(o.price) || 0, meta.currency)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                          <div className="mt-2 flex items-center justify-between border-t border-rose-100 pt-2">
+                            <p className="text-[11px] font-medium uppercase tracking-wide text-rose-700">
+                              مجموع لمرة واحدة
+                            </p>
+                            <p className="text-sm font-bold tabular-nums text-rose-700">
+                              {formatMoney(s.oneTime, meta.currency)}
                             </p>
                           </div>
                         </div>

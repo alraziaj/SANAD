@@ -44,6 +44,13 @@ type YearlyItem = {
   paid: boolean;
 };
 
+type OneTimeItem = {
+  id: string;
+  title: string;
+  price: number;
+  paid: boolean;
+};
+
 type MonthCard = {
   id: string;
   month: string; // YYYY-MM
@@ -53,6 +60,7 @@ type MonthCard = {
   approved: boolean; // when true, card is visible in the client wallet panel
   terms: MonthTerm[];
   yearly: YearlyItem[]; // optional annual fees (domains, hosting, SSL, etc.)
+  oneTime: OneTimeItem[]; // optional one-off charges (setup fees, custom work)
   features: MonthFeature[];
 };
 
@@ -121,8 +129,9 @@ function loadMonthCards(): MonthCard[] {
     // Pre-existing cards predate the approval gate — treat them as already approved.
     const approved = c.approved ?? true;
     const yearly: YearlyItem[] = Array.isArray(c.yearly) ? c.yearly : [];
+    const oneTime: OneTimeItem[] = Array.isArray(c.oneTime) ? c.oneTime : [];
     const hasTerms = Array.isArray(c.terms) && c.terms.length > 0;
-    if (hasTerms) return { ...c, approved, yearly };
+    if (hasTerms) return { ...c, approved, yearly, oneTime };
     const legacyAmount = Number(c.monthlyAmount) || 0;
     const terms: MonthTerm[] =
       legacyAmount > 0
@@ -134,7 +143,7 @@ function loadMonthCards(): MonthCard[] {
             },
           ]
         : [];
-    return { ...c, terms, approved, yearly };
+    return { ...c, terms, approved, yearly, oneTime };
   });
 }
 
@@ -163,6 +172,10 @@ function yearlyTotal(card: MonthCard) {
   return (card.yearly ?? []).reduce((s, y) => s + (Number(y.price) || 0), 0);
 }
 
+function oneTimeTotal(card: MonthCard) {
+  return (card.oneTime ?? []).reduce((s, o) => s + (Number(o.price) || 0), 0);
+}
+
 function cardTotal(card: MonthCard, rate: number) {
   const featuresTotal = card.features.reduce((s, f) => s + f.hours * rate, 0);
   const featuresUnpaid = card.features
@@ -174,15 +187,29 @@ function cardTotal(card: MonthCard, rate: number) {
   const yearlyUnpaid = (card.yearly ?? [])
     .filter((y) => !y.paid)
     .reduce((s, y) => s + (Number(y.price) || 0), 0);
-  const total = featuresTotal + monthlyTotal + yearlyT;
-  const unpaid = featuresUnpaid + monthlyUnpaid + yearlyUnpaid;
+  const oneTimeT = oneTimeTotal(card);
+  const oneTimeUnpaid = (card.oneTime ?? [])
+    .filter((o) => !o.paid)
+    .reduce((s, o) => s + (Number(o.price) || 0), 0);
+  const total = featuresTotal + monthlyTotal + yearlyT + oneTimeT;
+  const unpaid = featuresUnpaid + monthlyUnpaid + yearlyUnpaid + oneTimeUnpaid;
   const paid = total - unpaid;
   const hours = card.features.reduce((s, f) => s + f.hours, 0);
   const fullyPaid =
     card.monthlyPaid &&
     card.features.every((f) => f.paid) &&
-    (card.yearly ?? []).every((y) => y.paid);
-  return { total, unpaid, paid, hours, fullyPaid, monthlyTotal, yearlyTotal: yearlyT };
+    (card.yearly ?? []).every((y) => y.paid) &&
+    (card.oneTime ?? []).every((o) => o.paid);
+  return {
+    total,
+    unpaid,
+    paid,
+    hours,
+    fullyPaid,
+    monthlyTotal,
+    yearlyTotal: yearlyT,
+    oneTimeTotal: oneTimeT,
+  };
 }
 
 /* ============================ Entry ==================================== */
@@ -606,6 +633,7 @@ function BalanceView({
         approved: false,
         terms: inheritedTerms,
         yearly: [],
+        oneTime: [],
         features: [],
       },
       ...prev,
@@ -803,6 +831,27 @@ function MonthCardView({
 
   function deleteYearly(yid: string) {
     onChange({ yearly: (card.yearly ?? []).filter((y) => y.id !== yid) });
+  }
+
+  function addOneTime() {
+    onChange({
+      oneTime: [
+        ...(card.oneTime ?? []),
+        { id: uid(), title: "", price: 0, paid: false },
+      ],
+    });
+  }
+
+  function updateOneTime(oid: string, patch: Partial<OneTimeItem>) {
+    onChange({
+      oneTime: (card.oneTime ?? []).map((o) =>
+        o.id === oid ? { ...o, ...patch } : o,
+      ),
+    });
+  }
+
+  function deleteOneTime(oid: string) {
+    onChange({ oneTime: (card.oneTime ?? []).filter((o) => o.id !== oid) });
   }
 
   return (
@@ -1027,6 +1076,94 @@ function MonthCardView({
               </p>
               <p className="text-base font-bold tabular-nums text-indigo-700">
                 {formatMoney(yearlyTotal(card), currency)}
+              </p>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* One-time payments row (optional) */}
+      <div className="mb-2 rounded-xl border border-rose-100 bg-rose-50/40 p-3.5 sm:mb-4 sm:p-4">
+        <div className="mb-2.5 flex items-center justify-between sm:mb-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-rose-700">
+            One-time payments
+            <span className="ms-1 text-[10px] font-normal lowercase text-rose-500">
+              (optional)
+            </span>
+          </p>
+          <button
+            type="button"
+            onClick={addOneTime}
+            className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-white px-2 py-1 text-xs text-rose-700 transition hover:border-rose-400 hover:text-rose-800"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden />
+            Add one-time
+          </button>
+        </div>
+        {(card.oneTime ?? []).length === 0 ? (
+          <p className="rounded-md border border-dashed border-rose-200 bg-white px-3 py-2 text-center text-xs text-gray-400">
+            No one-time items.
+          </p>
+        ) : (
+          <>
+            <ul className="mb-2.5 space-y-1.5">
+              {card.oneTime.map((o) => (
+                <li key={o.id} className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={o.paid}
+                    onClick={() => updateOneTime(o.id, { paid: !o.paid })}
+                    title={o.paid ? "Mark unpaid" : "Mark paid"}
+                    className="shrink-0"
+                  >
+                    <span
+                      className={`inline-flex h-5 w-5 items-center justify-center rounded-md border transition-all ${
+                        o.paid
+                          ? "border-rose-500 bg-rose-500 text-white shadow-[0_0_0_3px_rgba(244,63,94,0.15)]"
+                          : "border-gray-300 bg-white text-transparent hover:border-rose-400"
+                      }`}
+                    >
+                      <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
+                    </span>
+                  </button>
+                  <input
+                    value={o.title}
+                    onChange={(e) => updateOneTime(o.id, { title: e.target.value })}
+                    placeholder="e.g. Setup fee"
+                    className="min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm text-gray-700 outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-300/40"
+                  />
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    value={o.price}
+                    step="any"
+                    min={0}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) =>
+                      updateOneTime(o.id, { price: Number(e.target.value) || 0 })
+                    }
+                    placeholder="0"
+                    className="w-28 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-right text-sm tabular-nums text-gray-900 outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-300/40"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => deleteOneTime(o.id)}
+                    aria-label="Delete one-time"
+                    title="Delete one-time"
+                    className="shrink-0 rounded-md p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                  >
+                    ✕
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-1 flex items-center justify-between gap-3 border-t border-rose-100 pt-2.5">
+              <p className="text-xs font-medium uppercase tracking-wide text-rose-700">
+                One-time total
+              </p>
+              <p className="text-base font-bold tabular-nums text-rose-700">
+                {formatMoney(oneTimeTotal(card), currency)}
               </p>
             </div>
           </>
@@ -1293,6 +1430,21 @@ function InvoiceView({ cards, meta }: { cards: MonthCard[]; meta: Meta }) {
                             </td>
                             <td className="py-2 text-right tabular-nums text-gray-800">
                               {formatMoney(Number(y.price) || 0, meta.currency)}
+                            </td>
+                          </tr>
+                        ))}
+                      {(card.oneTime ?? [])
+                        .filter((o) => !o.paid && (Number(o.price) || 0) > 0)
+                        .map((o) => (
+                          <tr key={o.id}>
+                            <td className="py-2 text-gray-700">
+                              <span className="font-medium">
+                                {o.title || "One-time item"}
+                              </span>
+                              <span className="text-xs text-rose-600"> — one-time</span>
+                            </td>
+                            <td className="py-2 text-right tabular-nums text-gray-800">
+                              {formatMoney(Number(o.price) || 0, meta.currency)}
                             </td>
                           </tr>
                         ))}
