@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import Image from "next/image";
-import { CalendarDays, Check, Copy, Wallet, X } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, ChevronUp, Copy, Wallet, X } from "lucide-react";
 import {
   getDevBalanceState,
   getDevBalanceVersion,
@@ -285,6 +285,15 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
   const [meta, setMeta] = useState<Meta>(DEFAULT_META);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  // Cards start collapsed — only month + total are shown until the user opens one.
+  const [openCardIds, setOpenCardIds] = useState<Set<string>>(new Set());
+  const toggleCardOpen = (id: string) =>
+    setOpenCardIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   async function copyNumber(id: string) {
     try {
@@ -435,6 +444,7 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
               ) : (
                 sorted.map((card) => {
                   const s = summarize(card, meta.hourlyRate);
+                  const isOpen = openCardIds.has(card.id);
                   return (
                     <article
                       key={card.id}
@@ -460,6 +470,24 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
                         </div>
                       </div>
 
+                      {/* Collapsed view — month is in the header above; show only the total here. */}
+                      {!isOpen ? (
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="text-[10px] font-medium uppercase tracking-widest text-gray-500">
+                            إجمالي الفاتورة
+                          </p>
+                          <p
+                            className={`text-lg font-bold tabular-nums ${
+                              s.fullyPaid ? "text-gray-400 line-through" : "text-emerald-600"
+                            }`}
+                          >
+                            {formatMoney(s.total, meta.currency)}
+                          </p>
+                        </div>
+                      ) : null}
+
+                      {isOpen ? (
+                      <>
                       {/* Monthly payment box (terms + monthly total) */}
                       <div className="mb-3 rounded-xl border border-emerald-100 bg-emerald-50/40 p-3">
                         <div className="mb-2 flex items-center justify-between">
@@ -499,7 +527,7 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
                                   >
                                     <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
                                   </span>
-                                  <span className="truncate text-gray-700">
+                                  <span className="min-w-0 flex-1 break-words text-gray-700">
                                     {term.title || "—"}
                                   </span>
                                 </div>
@@ -550,7 +578,7 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
                                   >
                                     <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
                                   </span>
-                                  <span className="truncate text-gray-700">{y.title || "—"}</span>
+                                  <span className="min-w-0 flex-1 break-words text-gray-700">{y.title || "—"}</span>
                                 </div>
                                 <PriceWithDiscount
                                   price={Number(y.price) || 0}
@@ -595,7 +623,7 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
                                   >
                                     <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
                                   </span>
-                                  <span className="truncate text-gray-700">{o.title || "—"}</span>
+                                  <span className="min-w-0 flex-1 break-words text-gray-700">{o.title || "—"}</span>
                                 </div>
                                 <PriceWithDiscount
                                   price={Number(o.price) || 0}
@@ -649,11 +677,11 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
                                       <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
                                     </span>
                                     <div className="min-w-0 flex-1">
-                                      <p className="truncate text-sm font-semibold text-brand-dark">
+                                      <p className="break-words text-sm font-semibold text-brand-dark">
                                         {f.title || "—"}
                                       </p>
                                       {f.description ? (
-                                        <p className="truncate text-[11px] text-gray-500">
+                                        <p className="break-words text-[11px] text-gray-500">
                                           {f.description}
                                         </p>
                                       ) : null}
@@ -682,7 +710,7 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
                       <div className="flex items-center justify-between gap-3 border-t border-gray-100 pt-3">
                         <div className="min-w-0">
                           <p className="text-[10px] font-medium uppercase tracking-widest text-gray-500">
-                            إجمالي البطاقة
+                            إجمالي الفاتورة
                           </p>
                           <p
                             className={`text-lg font-bold tabular-nums ${
@@ -795,6 +823,28 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
                           </div>
                         </>
                       ) : null}
+                      </>
+                      ) : null}
+
+                      {/* Toggle: collapse/expand the whole card. Always visible at the very bottom. */}
+                      <button
+                        type="button"
+                        onClick={() => toggleCardOpen(card.id)}
+                        aria-expanded={isOpen}
+                        className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-600 transition hover:border-brand-light hover:bg-gray-50 hover:text-brand-dark"
+                      >
+                        {isOpen ? (
+                          <>
+                            <ChevronUp className="h-3.5 w-3.5" />
+                            إخفاء التفاصيل
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="h-3.5 w-3.5" />
+                            عرض التفاصيل
+                          </>
+                        )}
+                      </button>
                     </article>
                   );
                 })
