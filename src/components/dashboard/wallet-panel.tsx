@@ -320,7 +320,7 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
       const v = await getDevBalanceVersion();
       if (!v.success) return;
       if (v.data.version > versionRef.current) void refresh();
-    }, 5000);
+    }, 1000);
     return () => clearInterval(id);
   }, [open, refresh]);
 

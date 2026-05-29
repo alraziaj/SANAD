@@ -471,7 +471,7 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
         if (!full.success) return;
         applyServerSnapshot(full.data.cards, full.data.meta, full.data.version);
       }
-    }, 5000);
+    }, 1000);
     return () => clearInterval(id);
   }, [hydrated, applyServerSnapshot]);
 
