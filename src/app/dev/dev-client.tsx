@@ -77,6 +77,10 @@ type Meta = {
   hourlyRate: number;
   defaultMonthlyFee: number;
   clientBalance: number;
+  /** When true, the client wallet panel mirrors the green top-up bar.
+   *  Defaults to false so a fresh top-up isn't surfaced to the client until
+   *  the dev approves it. */
+  balanceApproved: boolean;
 };
 
 const DEFAULT_META: Meta = {
@@ -84,6 +88,7 @@ const DEFAULT_META: Meta = {
   hourlyRate: 100,
   defaultMonthlyFee: 500,
   clientBalance: 0,
+  balanceApproved: false,
 };
 
 type DevView = "balance" | "invoice" | "settings";
@@ -690,9 +695,40 @@ function BalanceView({
       <div className="mb-6 overflow-hidden rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <p className="text-[11px] font-medium uppercase tracking-widest text-emerald-700">
-              Client balance
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-[11px] font-medium uppercase tracking-widest text-emerald-700">
+                Client balance
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  setMeta((m) => ({ ...m, balanceApproved: !m.balanceApproved }))
+                }
+                aria-pressed={meta.balanceApproved}
+                title={
+                  meta.balanceApproved
+                    ? "Hide top-up bar from the client wallet"
+                    : "Approve the top-up bar to show on the client wallet"
+                }
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide transition ${
+                  meta.balanceApproved
+                    ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"
+                    : "bg-amber-50 text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100"
+                }`}
+              >
+                {meta.balanceApproved ? (
+                  <>
+                    <Eye className="h-3 w-3" aria-hidden />
+                    Top-up on wallet
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="h-3 w-3" aria-hidden />
+                    Approve top-up
+                  </>
+                )}
+              </button>
+            </div>
             <p className="mt-1 text-3xl font-bold tabular-nums text-emerald-600 sm:text-4xl md:text-5xl">
               {formatMoney(meta.clientBalance, meta.currency)}
             </p>

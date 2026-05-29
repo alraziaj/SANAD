@@ -79,6 +79,8 @@ type Meta = {
   hourlyRate: number;
   defaultMonthlyFee: number;
   clientBalance: number;
+  /** Set on /dev. Mirrors the green top-up bar onto the client wallet when true. */
+  balanceApproved?: boolean;
 };
 
 const DEFAULT_META: Meta = {
@@ -86,6 +88,7 @@ const DEFAULT_META: Meta = {
   hourlyRate: 100,
   defaultMonthlyFee: 500,
   clientBalance: 0,
+  balanceApproved: false,
 };
 
 function loadCards(): MonthCard[] {
@@ -364,6 +367,24 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
             </header>
 
             <div className="flex-1 space-y-3 overflow-y-auto p-4">
+              {/* Client balance bar — mirrors /dev's green bar, shown only after the dev approves the top-up. */}
+              {meta.balanceApproved ? (
+                <div className="overflow-hidden rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm sm:p-5">
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-emerald-700 sm:text-[11px]">
+                    رصيد العميل
+                  </p>
+                  <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-600 sm:text-3xl md:text-4xl">
+                    {formatMoney(meta.clientBalance, meta.currency)}
+                  </p>
+                  <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-emerald-50">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-500 via-emerald-400 to-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.45)] transition-[width] duration-500"
+                      style={{ width: `${meta.clientBalance > 0 ? 100 : 0}%` }}
+                    />
+                  </div>
+                </div>
+              ) : null}
+
               {sorted.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-10 text-center text-sm text-gray-500">
                   لا توجد فواتير حالياً.
