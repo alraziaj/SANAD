@@ -851,6 +851,21 @@ model CompanySettings {
   updatedAt          DateTime @updatedAt
 }
 
+/** Shared singleton state for /dev — cards + meta blobs that multiple developer
+ *  sessions read/write so two devs see each other's edits via polling. JSON keeps
+ *  the shape self-describing; no schema migration when /dev evolves. */
+model DevBalanceState {
+  id        String   @id @default(cuid())
+  /** MonthCard[] serialised. See src/app/dev/dev-client.tsx for the shape. */
+  cards     Json     @default("[]")
+  /** Meta — currency, hourlyRate, defaultMonthlyFee, clientBalance, balanceApproved. */
+  meta      Json     @default("{}")
+  /** Incremented on every write so polling clients can detect changes cheaply. */
+  version   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 /** Dynamic QR redirect: the QR encodes `/qr/<code>` and resolves to `destinationUrl`.
  *  Editing the URL changes only the row — the QR image stays the same. */
 model QrLink {

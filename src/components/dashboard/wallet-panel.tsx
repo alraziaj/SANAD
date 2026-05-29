@@ -1,8 +1,21 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Image from "next/image";
 import { CalendarDays, Check, Copy, Wallet, X } from "lucide-react";
+import {
+  getDevBalanceState,
+  getDevBalanceVersion,
+  saveDevBalanceState,
+} from "@/backend/actions/dev-balance-actions";
 
 const BENEFIT_NUMBER = "34499104";
 
@@ -27,10 +40,9 @@ function BenefitLogo({ size = 40 }: { size?: number }) {
   );
 }
 
-/* These keys / shapes mirror src/app/dev/dev-client.tsx exactly. Keep in sync
-   if /dev ever bumps its storage version. */
-const MONTHCARDS_KEY = "dev_balance_monthcards_v2";
-const META_KEY = "dev_balance_meta_v2";
+/* Shapes mirror src/app/dev/dev-client.tsx exactly. The state is fetched from
+   the shared DB singleton via dev-balance-actions, with 5-second polling while
+   the panel is open so two devs see each other's edits. */
 
 type MonthFeature = {
   id: string;
@@ -43,6 +55,9 @@ type MonthTerm = {
   id: string;
   title: string;
   price: number;
+  /** Per-term paid state (mirrors the new checkbox on /dev). Legacy cards are
+   *  migrated in loadCards using the card-wide monthlyPaid flag. */
+  paid: boolean;
   /** Pre-discount price. When present and > `price`, displayed as strike-through next to `price`. */
   originalPrice?: number;
 };
@@ -91,31 +106,18 @@ const DEFAULT_META: Meta = {
   balanceApproved: false,
 };
 
-function loadCards(): MonthCard[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(MONTHCARDS_KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? (arr as MonthCard[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function loadMeta(): Meta {
-  if (typeof window === "undefined") return DEFAULT_META;
-  try {
-    const raw = window.localStorage.getItem(META_KEY);
-    const obj = raw ? JSON.parse(raw) : {};
-    return { ...DEFAULT_META, ...(obj && typeof obj === "object" ? obj : {}) };
-  } catch {
-    return DEFAULT_META;
-  }
-}
-
-function saveCards(cards: MonthCard[]) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(MONTHCARDS_KEY, JSON.stringify(cards));
+/** Mirror /dev's per-term paid migration so legacy DB rows still render correctly. */
+function migrateCardsForWallet(input: unknown): MonthCard[] {
+  if (!Array.isArray(input)) return [];
+  return (input as MonthCard[]).map((c) => ({
+    ...c,
+    terms: Array.isArray(c.terms)
+      ? c.terms.map((t) => ({
+          ...t,
+          paid: typeof t.paid === "boolean" ? t.paid : !!c.monthlyPaid,
+        }))
+      : [],
+  }));
 }
 
 function termsTotal(card: MonthCard) {
@@ -197,7 +199,9 @@ function summarize(card: MonthCard, rate: number) {
     .filter((f) => !f.paid)
     .reduce((s, f) => s + f.hours * rate, 0);
   const monthly = termsTotal(card);
-  const monthlyUnpaid = card.monthlyPaid ? 0 : monthly;
+  const monthlyUnpaid = (card.terms ?? [])
+    .filter((t) => !t.paid)
+    .reduce((s, t) => s + (Number(t.price) || 0), 0);
   const yearly = yearlyTotal(card);
   const yearlyUnpaid = (card.yearly ?? [])
     .filter((y) => !y.paid)
@@ -210,12 +214,26 @@ function summarize(card: MonthCard, rate: number) {
   const unpaid = featuresUnpaid + monthlyUnpaid + yearlyUnpaid + oneTimeUnpaid;
   const paid = total - unpaid;
   const hours = card.features.reduce((s, f) => s + f.hours, 0);
+  const monthlyFullyPaid =
+    (card.terms ?? []).length === 0
+      ? card.monthlyPaid
+      : (card.terms ?? []).every((t) => t.paid);
   const fullyPaid =
-    card.monthlyPaid &&
+    monthlyFullyPaid &&
     card.features.every((f) => f.paid) &&
     (card.yearly ?? []).every((y) => y.paid) &&
     (card.oneTime ?? []).every((o) => o.paid);
-  return { total, unpaid, paid, hours, monthly, yearly, oneTime, fullyPaid };
+  return {
+    total,
+    unpaid,
+    paid,
+    hours,
+    monthly,
+    yearly,
+    oneTime,
+    fullyPaid,
+    monthlyFullyPaid,
+  };
 }
 
 /* ============================ Context ================================== */
@@ -278,39 +296,64 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const refresh = useCallback(() => {
-    setCards(loadCards());
-    setMeta(loadMeta());
+  const versionRef = useRef<number>(-1);
+
+  const refresh = useCallback(async () => {
+    const r = await getDevBalanceState();
+    if (!r.success) return;
+    const cardsArr = Array.isArray(r.data.cards) ? r.data.cards : [];
+    const metaObj =
+      r.data.meta && typeof r.data.meta === "object"
+        ? (r.data.meta as Partial<Meta>)
+        : {};
+    setCards(migrateCardsForWallet(cardsArr));
+    setMeta({ ...DEFAULT_META, ...metaObj });
+    versionRef.current = r.data.version;
   }, []);
 
+  // Fetch immediately on open, then poll every 5s while the panel is open so
+  // edits made on /dev (or by the other dev) propagate without a refresh.
   useEffect(() => {
-    if (open) refresh();
+    if (!open) return;
+    void refresh();
+    const id = setInterval(async () => {
+      const v = await getDevBalanceVersion();
+      if (!v.success) return;
+      if (v.data.version > versionRef.current) void refresh();
+    }, 5000);
+    return () => clearInterval(id);
   }, [open, refresh]);
 
-  useEffect(() => {
-    function onStorage(e: StorageEvent) {
-      if (e.key === MONTHCARDS_KEY || e.key === META_KEY) refresh();
-    }
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, [refresh]);
+  async function payCard(id: string) {
+    // Compute how much will newly be marked paid so we can deduct it from the
+    // client balance to stay in sync with /dev's per-item tick behavior.
+    const target = cards.find((c) => c.id === id);
+    if (!target) return;
+    const s = summarize(target, meta.hourlyRate);
+    const unpaidAmount = s.unpaid;
 
-  function payCard(id: string) {
-    setCards((prev) => {
-      const next = prev.map((c) =>
-        c.id === id
-          ? {
-              ...c,
-              monthlyPaid: true,
-              features: c.features.map((f) => ({ ...f, paid: true })),
-              yearly: (c.yearly ?? []).map((y) => ({ ...y, paid: true })),
-              oneTime: (c.oneTime ?? []).map((o) => ({ ...o, paid: true })),
-            }
-          : c,
-      );
-      saveCards(next);
-      return next;
-    });
+    const nextCards = cards.map((c) =>
+      c.id === id
+        ? {
+            ...c,
+            monthlyPaid: true,
+            terms: (c.terms ?? []).map((t) => ({ ...t, paid: true })),
+            features: c.features.map((f) => ({ ...f, paid: true })),
+            yearly: (c.yearly ?? []).map((y) => ({ ...y, paid: true })),
+            oneTime: (c.oneTime ?? []).map((o) => ({ ...o, paid: true })),
+          }
+        : c,
+    );
+    const nextMeta =
+      unpaidAmount > 0
+        ? { ...meta, clientBalance: meta.clientBalance - unpaidAmount }
+        : meta;
+
+    setCards(nextCards);
+    setMeta(nextMeta);
+
+    const r = await saveDevBalanceState({ cards: nextCards, meta: nextMeta });
+    if (r.success) versionRef.current = r.data.version;
   }
 
   const sorted = useMemo(
@@ -423,7 +466,7 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
                           <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
                             الاشتراك الشهري
                           </p>
-                          {card.monthlyPaid ? (
+                          {s.monthlyFullyPaid ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-200/60 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
                               <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
                               مدفوع
@@ -445,13 +488,26 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
                                 key={term.id}
                                 className="flex items-center justify-between gap-2 rounded-md bg-white/70 px-2 py-1"
                               >
-                                <span className="truncate text-gray-700">
-                                  {term.title || "—"}
-                                </span>
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span
+                                    className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-md border ${
+                                      term.paid
+                                        ? "border-emerald-500 bg-emerald-500 text-white"
+                                        : "border-gray-300 bg-white text-transparent"
+                                    }`}
+                                    aria-label={term.paid ? "مدفوع" : "غير مدفوع"}
+                                  >
+                                    <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
+                                  </span>
+                                  <span className="truncate text-gray-700">
+                                    {term.title || "—"}
+                                  </span>
+                                </div>
                                 <PriceWithDiscount
                                   price={Number(term.price) || 0}
                                   originalPrice={term.originalPrice}
                                   currency={meta.currency}
+                                  paid={term.paid}
                                 />
                               </li>
                             ))}
@@ -463,7 +519,7 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
                           </p>
                           <p
                             className={`text-sm font-bold tabular-nums ${
-                              card.monthlyPaid ? "text-gray-400 line-through" : "text-emerald-600"
+                              s.monthlyFullyPaid ? "text-gray-400 line-through" : "text-emerald-600"
                             }`}
                           >
                             {formatMoney(s.monthly, meta.currency)}

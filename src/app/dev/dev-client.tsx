@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  getDevBalanceState,
+  getDevBalanceVersion,
+  saveDevBalanceState,
+} from "@/backend/actions/dev-balance-actions";
 import {
   CalendarDays,
   Check,
@@ -35,6 +40,9 @@ type MonthTerm = {
   id: string;
   title: string;
   price: number;
+  /** Per-term paid state. Replaces the old card-wide monthlyPaid bulk flag —
+   *  legacy data is migrated on load (monthlyPaid:true → every term paid:true). */
+  paid: boolean;
   /** Pre-discount price. When set and greater than `price`, the UI shows the
    *  strike-through original next to the discounted amount. */
   originalPrice?: number;
@@ -132,16 +140,29 @@ function loadJson<T>(key: string, fallback: T): T {
   }
 }
 
-function loadMonthCards(): MonthCard[] {
-  const arr = loadJson<unknown>(MONTHCARDS_KEY, []);
-  if (!Array.isArray(arr)) return [];
-  return (arr as MonthCard[]).map((c) => {
-    // Pre-existing cards predate the approval gate — treat them as already approved.
+/** Migrate any cards-shaped value (server JSON or legacy localStorage) into the
+ *  current MonthCard shape: ensures approved/yearly/oneTime defaults and back-fills
+ *  per-term `paid` from the now-legacy card-wide `monthlyPaid`. */
+function migrateCards(input: unknown): MonthCard[] {
+  if (!Array.isArray(input)) return [];
+  return (input as MonthCard[]).map((c) => {
     const approved = c.approved ?? true;
     const yearly: YearlyItem[] = Array.isArray(c.yearly) ? c.yearly : [];
     const oneTime: OneTimeItem[] = Array.isArray(c.oneTime) ? c.oneTime : [];
     const hasTerms = Array.isArray(c.terms) && c.terms.length > 0;
-    if (hasTerms) return { ...c, approved, yearly, oneTime };
+    const migrateTerm = (t: MonthTerm): MonthTerm => ({
+      ...t,
+      paid: typeof t.paid === "boolean" ? t.paid : !!c.monthlyPaid,
+    });
+    if (hasTerms) {
+      return {
+        ...c,
+        approved,
+        yearly,
+        oneTime,
+        terms: c.terms.map(migrateTerm),
+      };
+    }
     const legacyAmount = Number(c.monthlyAmount) || 0;
     const terms: MonthTerm[] =
       legacyAmount > 0
@@ -150,6 +171,7 @@ function loadMonthCards(): MonthCard[] {
               id: uid(),
               title: c.monthlyDescription || "Monthly subscription",
               price: legacyAmount,
+              paid: !!c.monthlyPaid,
             },
           ]
         : [];
@@ -157,9 +179,8 @@ function loadMonthCards(): MonthCard[] {
   });
 }
 
-function loadMeta(): Meta {
-  const obj = loadJson<Partial<Meta>>(META_KEY, {});
-  return { ...DEFAULT_META, ...obj };
+function loadMonthCardsFromLocalStorage(): MonthCard[] {
+  return migrateCards(loadJson<unknown>(MONTHCARDS_KEY, []));
 }
 
 function formatMoney(n: number, currency: string) {
@@ -192,7 +213,9 @@ function cardTotal(card: MonthCard, rate: number) {
     .filter((f) => !f.paid)
     .reduce((s, f) => s + f.hours * rate, 0);
   const monthlyTotal = termsTotal(card);
-  const monthlyUnpaid = card.monthlyPaid ? 0 : monthlyTotal;
+  const monthlyUnpaid = (card.terms ?? [])
+    .filter((t) => !t.paid)
+    .reduce((s, t) => s + (Number(t.price) || 0), 0);
   const yearlyT = yearlyTotal(card);
   const yearlyUnpaid = (card.yearly ?? [])
     .filter((y) => !y.paid)
@@ -205,8 +228,12 @@ function cardTotal(card: MonthCard, rate: number) {
   const unpaid = featuresUnpaid + monthlyUnpaid + yearlyUnpaid + oneTimeUnpaid;
   const paid = total - unpaid;
   const hours = card.features.reduce((s, f) => s + f.hours, 0);
+  const monthlyFullyPaid =
+    (card.terms ?? []).length === 0
+      ? card.monthlyPaid
+      : (card.terms ?? []).every((t) => t.paid);
   const fullyPaid =
-    card.monthlyPaid &&
+    monthlyFullyPaid &&
     card.features.every((f) => f.paid) &&
     (card.yearly ?? []).every((y) => y.paid) &&
     (card.oneTime ?? []).every((o) => o.paid);
@@ -216,6 +243,7 @@ function cardTotal(card: MonthCard, rate: number) {
     paid,
     hours,
     fullyPaid,
+    monthlyFullyPaid,
     monthlyTotal,
     yearlyTotal: yearlyT,
     oneTimeTotal: oneTimeT,
@@ -342,18 +370,110 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
   const [cards, setCards] = useState<MonthCard[]>([]);
   const [meta, setMeta] = useState<Meta>(DEFAULT_META);
 
-  useEffect(() => {
-    setCards(loadMonthCards());
-    setMeta(loadMeta());
-  }, []);
+  /* Sync with the server-side singleton so two devs see each other's edits.
+   * - Initial fetch hydrates from DB; if the row is empty, push any local-storage
+   *   legacy state up so we don't lose existing data on first server boot.
+   * - Every state change is debounced and PUT back as a full snapshot
+   *   (last-write-wins — fine for two trusted devs).
+   * - A 5s polling loop pulls remote changes; we skip the pull while a local
+   *   save is pending to avoid clobbering an in-flight edit. */
+  const versionRef = useRef<number>(-1);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSyncedRef = useRef<{ cards: MonthCard[]; meta: Meta } | null>(null);
+  const [hydrated, setHydrated] = useState(false);
 
-  useEffect(() => {
-    window.localStorage.setItem(MONTHCARDS_KEY, JSON.stringify(cards));
-  }, [cards]);
+  const applyServerSnapshot = useCallback(
+    (rawCards: unknown, rawMeta: unknown, version: number) => {
+      const migrated = migrateCards(rawCards);
+      const m: Meta = {
+        ...DEFAULT_META,
+        ...(rawMeta && typeof rawMeta === "object" ? (rawMeta as Partial<Meta>) : {}),
+      };
+      lastSyncedRef.current = { cards: migrated, meta: m };
+      versionRef.current = version;
+      setCards(migrated);
+      setMeta(m);
+    },
+    [],
+  );
 
+  // Initial fetch (+ first-run migration from localStorage to server).
   useEffect(() => {
-    window.localStorage.setItem(META_KEY, JSON.stringify(meta));
-  }, [meta]);
+    let cancelled = false;
+    (async () => {
+      const r = await getDevBalanceState();
+      if (cancelled) return;
+      if (r.success) {
+        const cardsArr = Array.isArray(r.data.cards) ? r.data.cards : [];
+        const metaObj =
+          r.data.meta && typeof r.data.meta === "object"
+            ? (r.data.meta as Partial<Meta>)
+            : {};
+        const serverIsEmpty =
+          cardsArr.length === 0 && Object.keys(metaObj).length === 0;
+        if (serverIsEmpty) {
+          const legacyCards = loadMonthCardsFromLocalStorage();
+          const legacyMetaRaw = loadJson<Partial<Meta>>(META_KEY, {});
+          const hasLegacy =
+            legacyCards.length > 0 || Object.keys(legacyMetaRaw).length > 0;
+          if (hasLegacy) {
+            const legacyMeta: Meta = { ...DEFAULT_META, ...legacyMetaRaw };
+            const save = await saveDevBalanceState({
+              cards: legacyCards,
+              meta: legacyMeta,
+            });
+            if (!cancelled) {
+              if (save.success) {
+                applyServerSnapshot(legacyCards, legacyMeta, save.data.version);
+              } else {
+                applyServerSnapshot(cardsArr, metaObj, r.data.version);
+              }
+            }
+          } else {
+            applyServerSnapshot(cardsArr, metaObj, r.data.version);
+          }
+        } else {
+          applyServerSnapshot(cardsArr, metaObj, r.data.version);
+        }
+      }
+      if (!cancelled) setHydrated(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [applyServerSnapshot]);
+
+  // Save on change (debounced 300ms), skipping pure re-renders of server data.
+  useEffect(() => {
+    if (!hydrated) return;
+    const last = lastSyncedRef.current;
+    if (last && last.cards === cards && last.meta === meta) return;
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(async () => {
+      const r = await saveDevBalanceState({ cards, meta });
+      if (r.success) {
+        versionRef.current = r.data.version;
+        lastSyncedRef.current = { cards, meta };
+      }
+      saveTimerRef.current = null;
+    }, 300);
+  }, [cards, meta, hydrated]);
+
+  // Poll every 5s for remote edits made by other devs.
+  useEffect(() => {
+    if (!hydrated) return;
+    const id = setInterval(async () => {
+      if (saveTimerRef.current) return;
+      const v = await getDevBalanceVersion();
+      if (!v.success) return;
+      if (v.data.version > versionRef.current) {
+        const full = await getDevBalanceState();
+        if (!full.success) return;
+        applyServerSnapshot(full.data.cards, full.data.meta, full.data.version);
+      }
+    }, 5000);
+    return () => clearInterval(id);
+  }, [hydrated, applyServerSnapshot]);
 
   function exportJson() {
     const blob = new Blob([JSON.stringify({ meta, cards }, null, 2)], {
@@ -596,14 +716,13 @@ function BalanceView({
     return { total, unpaid, paid: total - unpaid, hours };
   }, [cards, meta.hourlyRate]);
 
-  function tryDeduct(amount: number): boolean {
-    if (amount <= 0) return true;
-    if (meta.clientBalance >= amount) {
-      setMeta((prev) => ({ ...prev, clientBalance: prev.clientBalance - amount }));
-      return true;
-    }
-    return false;
-  }
+  /** Apply a signed delta to client balance. Used by per-item paid toggles:
+   *  ticking deducts (`-price`), unticking refunds (`+price`). Balance may go
+   *  negative — that's accurate (the client owes more than they've topped up). */
+  const adjustBalance = (delta: number) => {
+    if (!Number.isFinite(delta) || delta === 0) return;
+    setMeta((prev) => ({ ...prev, clientBalance: prev.clientBalance + delta }));
+  };
 
   function addCard() {
     const used = new Set(cards.map((c) => c.month));
@@ -618,6 +737,7 @@ function BalanceView({
             id: uid(),
             title: t.title,
             price: Number(t.price) || 0,
+            paid: false,
           }))
         : meta.defaultMonthlyFee > 0
           ? [
@@ -625,6 +745,7 @@ function BalanceView({
                 id: uid(),
                 title: "Monthly subscription",
                 price: meta.defaultMonthlyFee,
+                paid: false,
               },
             ]
           : [];
@@ -632,14 +753,13 @@ function BalanceView({
       (s, t) => s + (Number(t.price) || 0),
       0,
     );
-    const paid = tryDeduct(monthlyAmount);
     setCards((prev) => [
       {
         id: uid(),
         month,
         monthlyAmount,
         monthlyDescription: "Monthly subscription",
-        monthlyPaid: paid,
+        monthlyPaid: false,
         approved: false,
         terms: inheritedTerms,
         yearly: [],
@@ -784,7 +904,7 @@ function BalanceView({
               card={c}
               hourlyRate={meta.hourlyRate}
               currency={meta.currency}
-              tryDeduct={tryDeduct}
+              adjustBalance={adjustBalance}
               onChange={(patch) => updateCard(c.id, patch)}
               onDelete={() => deleteCard(c.id)}
             />
@@ -802,27 +922,24 @@ function MonthCardView({
   card,
   hourlyRate,
   currency,
-  tryDeduct,
+  adjustBalance,
   onChange,
   onDelete,
 }: {
   card: MonthCard;
   hourlyRate: number;
   currency: string;
-  tryDeduct: (amount: number) => boolean;
+  adjustBalance: (delta: number) => void;
   onChange: (patch: Partial<MonthCard>) => void;
   onDelete: () => void;
 }) {
   const t = cardTotal(card, hourlyRate);
 
   function addFeature() {
-    const hours = 1;
-    const subtotal = hours * hourlyRate;
-    const paid = tryDeduct(subtotal);
     onChange({
       features: [
         ...card.features,
-        { id: uid(), title: "New feature", description: "", hours, paid },
+        { id: uid(), title: "New feature", description: "", hours: 1, paid: false },
       ],
     });
   }
@@ -833,13 +950,58 @@ function MonthCardView({
     });
   }
 
+  /** Toggle paid for any item and adjust the client balance:
+   *  ticking deducts the price, unticking refunds it. */
+  function setTermPaid(tid: string, next: boolean) {
+    const term = card.terms.find((x) => x.id === tid);
+    if (!term || term.paid === next) return;
+    adjustBalance(next ? -(Number(term.price) || 0) : Number(term.price) || 0);
+    updateTerm(tid, { paid: next });
+  }
+  function setYearlyPaid(yid: string, next: boolean) {
+    const y = (card.yearly ?? []).find((x) => x.id === yid);
+    if (!y || y.paid === next) return;
+    adjustBalance(next ? -(Number(y.price) || 0) : Number(y.price) || 0);
+    updateYearly(yid, { paid: next });
+  }
+  function setOneTimePaid(oid: string, next: boolean) {
+    const o = (card.oneTime ?? []).find((x) => x.id === oid);
+    if (!o || o.paid === next) return;
+    adjustBalance(next ? -(Number(o.price) || 0) : Number(o.price) || 0);
+    updateOneTime(oid, { paid: next });
+  }
+  function setFeaturePaid(fid: string, next: boolean) {
+    const f = card.features.find((x) => x.id === fid);
+    if (!f || f.paid === next) return;
+    const price = (Number(f.hours) || 0) * hourlyRate;
+    adjustBalance(next ? -price : price);
+    updateFeature(fid, { paid: next });
+  }
+  /** Bulk toggle all monthly terms paid/unpaid; deducts/refunds for each that flips. */
+  function setAllMonthlyPaid(next: boolean) {
+    let delta = 0;
+    for (const term of card.terms ?? []) {
+      if (term.paid === next) continue;
+      const price = Number(term.price) || 0;
+      delta += next ? -price : price;
+    }
+    if (delta !== 0) adjustBalance(delta);
+    onChange({
+      monthlyPaid: next,
+      terms: (card.terms ?? []).map((t) => ({ ...t, paid: next })),
+    });
+  }
+
   function deleteFeature(fid: string) {
     onChange({ features: card.features.filter((f) => f.id !== fid) });
   }
 
   function addTerm() {
     onChange({
-      terms: [...(card.terms ?? []), { id: uid(), title: "", price: 0 }],
+      terms: [
+        ...(card.terms ?? []),
+        { id: uid(), title: "", price: 0, paid: false },
+      ],
     });
   }
 
@@ -971,8 +1133,8 @@ function MonthCardView({
             Monthly payment
           </p>
           <PaidToggle
-            paid={card.monthlyPaid}
-            onChange={(v) => onChange({ monthlyPaid: v })}
+            paid={t.monthlyFullyPaid}
+            onChange={setAllMonthlyPaid}
           />
         </div>
         {(card.terms ?? []).length === 0 ? (
@@ -983,6 +1145,24 @@ function MonthCardView({
           <ul className="mb-2.5 space-y-1.5">
             {card.terms.map((term) => (
               <li key={term.id} className="flex items-center gap-2">
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={term.paid}
+                  onClick={() => setTermPaid(term.id, !term.paid)}
+                  title={term.paid ? "Mark unpaid" : "Mark paid"}
+                  className="shrink-0"
+                >
+                  <span
+                    className={`inline-flex h-5 w-5 items-center justify-center rounded-md border transition-all ${
+                      term.paid
+                        ? "border-emerald-500 bg-emerald-500 text-white shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
+                        : "border-gray-300 bg-white text-transparent hover:border-emerald-400"
+                    }`}
+                  >
+                    <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
+                  </span>
+                </button>
                 <input
                   value={term.title}
                   onChange={(e) => updateTerm(term.id, { title: e.target.value })}
@@ -1044,7 +1224,7 @@ function MonthCardView({
           </p>
           <p
             className={`text-base font-bold tabular-nums ${
-              card.monthlyPaid ? "text-gray-400 line-through" : "text-emerald-600"
+              t.monthlyFullyPaid ? "text-gray-400 line-through" : "text-emerald-600"
             }`}
           >
             {formatMoney(termsTotal(card), currency)}
@@ -1083,7 +1263,7 @@ function MonthCardView({
                     type="button"
                     role="checkbox"
                     aria-checked={y.paid}
-                    onClick={() => updateYearly(y.id, { paid: !y.paid })}
+                    onClick={() => setYearlyPaid(y.id, !y.paid)}
                     title={y.paid ? "Mark unpaid" : "Mark paid"}
                     className="shrink-0"
                   >
@@ -1188,7 +1368,7 @@ function MonthCardView({
                     type="button"
                     role="checkbox"
                     aria-checked={o.paid}
-                    onClick={() => updateOneTime(o.id, { paid: !o.paid })}
+                    onClick={() => setOneTimePaid(o.id, !o.paid)}
                     title={o.paid ? "Mark unpaid" : "Mark paid"}
                     className="shrink-0"
                   >
@@ -1289,6 +1469,7 @@ function MonthCardView({
                 hourlyRate={hourlyRate}
                 currency={currency}
                 onChange={(patch) => updateFeature(f.id, patch)}
+                onTogglePaid={() => setFeaturePaid(f.id, !f.paid)}
                 onDelete={() => deleteFeature(f.id)}
               />
             ))}
@@ -1348,12 +1529,14 @@ function FeatureRow({
   hourlyRate,
   currency,
   onChange,
+  onTogglePaid,
   onDelete,
 }: {
   feature: MonthFeature;
   hourlyRate: number;
   currency: string;
   onChange: (patch: Partial<MonthFeature>) => void;
+  onTogglePaid: () => void;
   onDelete: () => void;
 }) {
   const subtotal = feature.hours * hourlyRate;
@@ -1369,7 +1552,7 @@ function FeatureRow({
           type="button"
           role="checkbox"
           aria-checked={feature.paid}
-          onClick={() => onChange({ paid: !feature.paid })}
+          onClick={onTogglePaid}
           className="mt-3 shrink-0"
           title={feature.paid ? "Mark unpaid" : "Mark paid"}
         >
@@ -1494,26 +1677,24 @@ function InvoiceView({ cards, meta }: { cards: MonthCard[]; meta: Meta }) {
                   <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <tbody className="divide-y divide-gray-100">
-                      {!card.monthlyPaid
-                        ? (card.terms ?? [])
-                            .filter((term) => term.price > 0)
-                            .map((term) => (
-                              <tr key={term.id}>
-                                <td className="py-2 text-gray-700">
-                                  <span className="font-medium">
-                                    {term.title || "Monthly term"}
-                                  </span>
-                                </td>
-                                <td className="py-2 text-right tabular-nums text-gray-800">
-                                  <PriceWithDiscount
-                                    price={term.price}
-                                    originalPrice={term.originalPrice}
-                                    currency={meta.currency}
-                                  />
-                                </td>
-                              </tr>
-                            ))
-                        : null}
+                      {(card.terms ?? [])
+                        .filter((term) => !term.paid && term.price > 0)
+                        .map((term) => (
+                          <tr key={term.id}>
+                            <td className="py-2 text-gray-700">
+                              <span className="font-medium">
+                                {term.title || "Monthly term"}
+                              </span>
+                            </td>
+                            <td className="py-2 text-right tabular-nums text-gray-800">
+                              <PriceWithDiscount
+                                price={term.price}
+                                originalPrice={term.originalPrice}
+                                currency={meta.currency}
+                              />
+                            </td>
+                          </tr>
+                        ))}
                       {(card.yearly ?? [])
                         .filter((y) => !y.paid && (Number(y.price) || 0) > 0)
                         .map((y) => (
