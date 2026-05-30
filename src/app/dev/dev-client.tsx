@@ -1188,6 +1188,8 @@ function MonthCardView({
                   <input
                     type="number"
                     inputMode="decimal"
+                    dir="ltr"
+                    lang="en"
                     value={term.originalPrice ?? ""}
                     step="any"
                     min={0}
@@ -1205,6 +1207,8 @@ function MonthCardView({
                   <input
                     type="number"
                     inputMode="decimal"
+                    dir="ltr"
+                    lang="en"
                     value={term.price}
                     step="any"
                     min={0}
@@ -1309,6 +1313,8 @@ function MonthCardView({
                     <input
                       type="number"
                       inputMode="decimal"
+                      dir="ltr"
+                      lang="en"
                       value={y.originalPrice ?? ""}
                       step="any"
                       min={0}
@@ -1326,6 +1332,8 @@ function MonthCardView({
                     <input
                       type="number"
                       inputMode="decimal"
+                      dir="ltr"
+                      lang="en"
                       value={y.price}
                       step="any"
                       min={0}
@@ -1421,6 +1429,8 @@ function MonthCardView({
                     <input
                       type="number"
                       inputMode="decimal"
+                      dir="ltr"
+                      lang="en"
                       value={o.originalPrice ?? ""}
                       step="any"
                       min={0}
@@ -1438,6 +1448,8 @@ function MonthCardView({
                     <input
                       type="number"
                       inputMode="decimal"
+                      dir="ltr"
+                      lang="en"
                       value={o.price}
                       step="any"
                       min={0}
@@ -1615,6 +1627,8 @@ function FeatureRow({
           <input
             type="number"
             inputMode="decimal"
+            dir="ltr"
+            lang="en"
             value={feature.hours}
             step={0.25}
             min={0}
@@ -1864,6 +1878,8 @@ function SettingsFields({
           <input
             type="number"
             inputMode="decimal"
+            dir="ltr"
+            lang="en"
             min={0}
             step={10}
             value={topUp}
@@ -1991,11 +2007,13 @@ function SettingsField({
   onChange: (v: string) => void;
   type?: string;
 }) {
+  const isNumeric = type === "number";
   return (
     <div>
       <label className="mb-1 block text-xs font-medium text-gray-600">{label}</label>
       <input
         type={type}
+        {...(isNumeric ? { inputMode: "decimal" as const, dir: "ltr", lang: "en" } : {})}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30"
