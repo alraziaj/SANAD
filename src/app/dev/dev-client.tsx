@@ -188,10 +188,11 @@ function formatMoney(n: number, currency: string) {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
       currency,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: 3,
+      maximumFractionDigits: 3,
     }).format(n);
   } catch {
-    return `${n.toFixed(2)} ${currency}`;
+    return `${n.toFixed(3)} ${currency}`;
   }
 }
 
@@ -1144,68 +1145,75 @@ function MonthCardView({
         ) : (
           <ul className="mb-2.5 space-y-1.5">
             {card.terms.map((term) => (
-              <li key={term.id} className="flex items-center gap-2">
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={term.paid}
-                  onClick={() => setTermPaid(term.id, !term.paid)}
-                  title={term.paid ? "Mark unpaid" : "Mark paid"}
-                  className="shrink-0"
-                >
-                  <span
-                    className={`inline-flex h-5 w-5 items-center justify-center rounded-md border transition-all ${
-                      term.paid
-                        ? "border-emerald-500 bg-emerald-500 text-white shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
-                        : "border-gray-300 bg-white text-transparent hover:border-emerald-400"
-                    }`}
+              <li
+                key={term.id}
+                className="rounded-md border border-emerald-100/60 bg-white/60 px-2 py-1.5"
+              >
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={term.paid}
+                    onClick={() => setTermPaid(term.id, !term.paid)}
+                    title={term.paid ? "Mark unpaid" : "Mark paid"}
+                    className="shrink-0"
                   >
-                    <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
-                  </span>
-                </button>
-                <input
-                  value={term.title}
-                  onChange={(e) => updateTerm(term.id, { title: e.target.value })}
-                  placeholder="Term"
-                  className="min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm text-gray-700 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30"
-                />
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  value={term.originalPrice ?? ""}
-                  step="any"
-                  min={0}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    updateTerm(term.id, {
-                      originalPrice: v === "" ? undefined : Number(v) || 0,
-                    });
-                  }}
-                  placeholder="Was"
-                  title="Original price (before discount). Leave empty for no discount."
-                  className="w-20 rounded-md border border-dashed border-gray-300 bg-white px-2 py-1.5 text-right text-xs tabular-nums text-gray-500 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30"
-                />
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  value={term.price}
-                  step="any"
-                  min={0}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => updateTerm(term.id, { price: Number(e.target.value) || 0 })}
-                  placeholder="0"
-                  className="w-24 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-right text-sm tabular-nums text-gray-900 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30"
-                />
-                <button
-                  type="button"
-                  onClick={() => deleteTerm(term.id)}
-                  aria-label="Delete term"
-                  title="Delete term"
-                  className="shrink-0 rounded-md p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
-                >
-                  ✕
-                </button>
+                    <span
+                      className={`inline-flex h-5 w-5 items-center justify-center rounded-md border transition-all ${
+                        term.paid
+                          ? "border-emerald-500 bg-emerald-500 text-white shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
+                          : "border-gray-300 bg-white text-transparent hover:border-emerald-400"
+                      }`}
+                    >
+                      <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
+                    </span>
+                  </button>
+                  <input
+                    value={term.title}
+                    onChange={(e) => updateTerm(term.id, { title: e.target.value })}
+                    placeholder="Term"
+                    className="min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm text-gray-700 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => deleteTerm(term.id)}
+                    aria-label="Delete term"
+                    title="Delete term"
+                    className="shrink-0 rounded-md p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="mt-1.5 flex items-center justify-end gap-2 ps-7">
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    value={term.originalPrice ?? ""}
+                    step="any"
+                    min={0}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      updateTerm(term.id, {
+                        originalPrice: v === "" ? undefined : Number(v) || 0,
+                      });
+                    }}
+                    placeholder="Was"
+                    title="Original price (before discount). Leave empty for no discount."
+                    className="w-20 rounded-md border border-dashed border-gray-300 bg-white px-2 py-1 text-right text-xs tabular-nums text-gray-500 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30"
+                  />
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    value={term.price}
+                    step="any"
+                    min={0}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => updateTerm(term.id, { price: Number(e.target.value) || 0 })}
+                    placeholder="0"
+                    className="w-24 rounded-md border border-gray-300 bg-white px-2 py-1 text-right text-sm tabular-nums text-gray-900 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30"
+                  />
+                </div>
               </li>
             ))}
           </ul>
@@ -1258,70 +1266,77 @@ function MonthCardView({
           <>
             <ul className="mb-2.5 space-y-1.5">
               {card.yearly.map((y) => (
-                <li key={y.id} className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={y.paid}
-                    onClick={() => setYearlyPaid(y.id, !y.paid)}
-                    title={y.paid ? "Mark unpaid" : "Mark paid"}
-                    className="shrink-0"
-                  >
-                    <span
-                      className={`inline-flex h-5 w-5 items-center justify-center rounded-md border transition-all ${
-                        y.paid
-                          ? "border-indigo-500 bg-indigo-500 text-white shadow-[0_0_0_3px_rgba(99,102,241,0.15)]"
-                          : "border-gray-300 bg-white text-transparent hover:border-indigo-400"
-                      }`}
+                <li
+                  key={y.id}
+                  className="rounded-md border border-indigo-100/60 bg-white/60 px-2 py-1.5"
+                >
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={y.paid}
+                      onClick={() => setYearlyPaid(y.id, !y.paid)}
+                      title={y.paid ? "Mark unpaid" : "Mark paid"}
+                      className="shrink-0"
                     >
-                      <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
-                    </span>
-                  </button>
-                  <input
-                    value={y.title}
-                    onChange={(e) => updateYearly(y.id, { title: e.target.value })}
-                    placeholder="e.g. Domain renewal"
-                    className="min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm text-gray-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-300/40"
-                  />
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    value={y.originalPrice ?? ""}
-                    step="any"
-                    min={0}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      updateYearly(y.id, {
-                        originalPrice: v === "" ? undefined : Number(v) || 0,
-                      });
-                    }}
-                    placeholder="Was"
-                    title="Original price (before discount). Leave empty for no discount."
-                    className="w-20 rounded-md border border-dashed border-indigo-200 bg-white px-2 py-1.5 text-right text-xs tabular-nums text-gray-500 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-300/40"
-                  />
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    value={y.price}
-                    step="any"
-                    min={0}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) =>
-                      updateYearly(y.id, { price: Number(e.target.value) || 0 })
-                    }
-                    placeholder="0"
-                    className="w-24 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-right text-sm tabular-nums text-gray-900 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-300/40"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => deleteYearly(y.id)}
-                    aria-label="Delete yearly"
-                    title="Delete yearly"
-                    className="shrink-0 rounded-md p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
-                  >
-                    ✕
-                  </button>
+                      <span
+                        className={`inline-flex h-5 w-5 items-center justify-center rounded-md border transition-all ${
+                          y.paid
+                            ? "border-indigo-500 bg-indigo-500 text-white shadow-[0_0_0_3px_rgba(99,102,241,0.15)]"
+                            : "border-gray-300 bg-white text-transparent hover:border-indigo-400"
+                        }`}
+                      >
+                        <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
+                      </span>
+                    </button>
+                    <input
+                      value={y.title}
+                      onChange={(e) => updateYearly(y.id, { title: e.target.value })}
+                      placeholder="e.g. Domain renewal"
+                      className="min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm text-gray-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-300/40"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => deleteYearly(y.id)}
+                      aria-label="Delete yearly"
+                      title="Delete yearly"
+                      className="shrink-0 rounded-md p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-end gap-2 ps-7">
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      value={y.originalPrice ?? ""}
+                      step="any"
+                      min={0}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        updateYearly(y.id, {
+                          originalPrice: v === "" ? undefined : Number(v) || 0,
+                        });
+                      }}
+                      placeholder="Was"
+                      title="Original price (before discount). Leave empty for no discount."
+                      className="w-20 rounded-md border border-dashed border-indigo-200 bg-white px-2 py-1 text-right text-xs tabular-nums text-gray-500 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-300/40"
+                    />
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      value={y.price}
+                      step="any"
+                      min={0}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) =>
+                        updateYearly(y.id, { price: Number(e.target.value) || 0 })
+                      }
+                      placeholder="0"
+                      className="w-24 rounded-md border border-gray-300 bg-white px-2 py-1 text-right text-sm tabular-nums text-gray-900 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-300/40"
+                    />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -1363,70 +1378,77 @@ function MonthCardView({
           <>
             <ul className="mb-2.5 space-y-1.5">
               {card.oneTime.map((o) => (
-                <li key={o.id} className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={o.paid}
-                    onClick={() => setOneTimePaid(o.id, !o.paid)}
-                    title={o.paid ? "Mark unpaid" : "Mark paid"}
-                    className="shrink-0"
-                  >
-                    <span
-                      className={`inline-flex h-5 w-5 items-center justify-center rounded-md border transition-all ${
-                        o.paid
-                          ? "border-rose-500 bg-rose-500 text-white shadow-[0_0_0_3px_rgba(244,63,94,0.15)]"
-                          : "border-gray-300 bg-white text-transparent hover:border-rose-400"
-                      }`}
+                <li
+                  key={o.id}
+                  className="rounded-md border border-rose-100/60 bg-white/60 px-2 py-1.5"
+                >
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={o.paid}
+                      onClick={() => setOneTimePaid(o.id, !o.paid)}
+                      title={o.paid ? "Mark unpaid" : "Mark paid"}
+                      className="shrink-0"
                     >
-                      <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
-                    </span>
-                  </button>
-                  <input
-                    value={o.title}
-                    onChange={(e) => updateOneTime(o.id, { title: e.target.value })}
-                    placeholder="e.g. Setup fee"
-                    className="min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm text-gray-700 outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-300/40"
-                  />
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    value={o.originalPrice ?? ""}
-                    step="any"
-                    min={0}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      updateOneTime(o.id, {
-                        originalPrice: v === "" ? undefined : Number(v) || 0,
-                      });
-                    }}
-                    placeholder="Was"
-                    title="Original price (before discount). Leave empty for no discount."
-                    className="w-20 rounded-md border border-dashed border-rose-200 bg-white px-2 py-1.5 text-right text-xs tabular-nums text-gray-500 outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-300/40"
-                  />
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    value={o.price}
-                    step="any"
-                    min={0}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) =>
-                      updateOneTime(o.id, { price: Number(e.target.value) || 0 })
-                    }
-                    placeholder="0"
-                    className="w-24 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-right text-sm tabular-nums text-gray-900 outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-300/40"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => deleteOneTime(o.id)}
-                    aria-label="Delete one-time"
-                    title="Delete one-time"
-                    className="shrink-0 rounded-md p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
-                  >
-                    ✕
-                  </button>
+                      <span
+                        className={`inline-flex h-5 w-5 items-center justify-center rounded-md border transition-all ${
+                          o.paid
+                            ? "border-rose-500 bg-rose-500 text-white shadow-[0_0_0_3px_rgba(244,63,94,0.15)]"
+                            : "border-gray-300 bg-white text-transparent hover:border-rose-400"
+                        }`}
+                      >
+                        <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
+                      </span>
+                    </button>
+                    <input
+                      value={o.title}
+                      onChange={(e) => updateOneTime(o.id, { title: e.target.value })}
+                      placeholder="e.g. Setup fee"
+                      className="min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm text-gray-700 outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-300/40"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => deleteOneTime(o.id)}
+                      aria-label="Delete one-time"
+                      title="Delete one-time"
+                      className="shrink-0 rounded-md p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-end gap-2 ps-7">
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      value={o.originalPrice ?? ""}
+                      step="any"
+                      min={0}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        updateOneTime(o.id, {
+                          originalPrice: v === "" ? undefined : Number(v) || 0,
+                        });
+                      }}
+                      placeholder="Was"
+                      title="Original price (before discount). Leave empty for no discount."
+                      className="w-20 rounded-md border border-dashed border-rose-200 bg-white px-2 py-1 text-right text-xs tabular-nums text-gray-500 outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-300/40"
+                    />
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      value={o.price}
+                      step="any"
+                      min={0}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) =>
+                        updateOneTime(o.id, { price: Number(e.target.value) || 0 })
+                      }
+                      placeholder="0"
+                      className="w-24 rounded-md border border-gray-300 bg-white px-2 py-1 text-right text-sm tabular-nums text-gray-900 outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-300/40"
+                    />
+                  </div>
                 </li>
               ))}
             </ul>

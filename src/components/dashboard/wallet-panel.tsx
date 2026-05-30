@@ -186,10 +186,11 @@ function formatMoney(n: number, currency: string) {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
       currency,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: 3,
+      maximumFractionDigits: 3,
     }).format(n);
   } catch {
-    return `${n.toFixed(2)} ${currency}`;
+    return `${n.toFixed(3)} ${currency}`;
   }
 }
 
