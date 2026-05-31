@@ -9,8 +9,10 @@ import {
 import {
   CalendarDays,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Download,
   Eye,
   EyeOff,
@@ -935,6 +937,10 @@ function MonthCardView({
   onDelete: () => void;
 }) {
   const t = cardTotal(card, hourlyRate);
+  /* Local per-card collapse state. Mirrors the wallet panel's show/hide
+   * details affordance. Sections (monthly / yearly / one-time / features)
+   * are hidden when collapsed; the header and the total footer stay visible. */
+  const [collapsed, setCollapsed] = useState(false);
 
   function addFeature() {
     onChange({
@@ -1091,6 +1097,19 @@ function MonthCardView({
         <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
+            onClick={() => setCollapsed((v) => !v)}
+            aria-expanded={!collapsed}
+            title={collapsed ? "Show details" : "Hide details"}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-gray-200 bg-white text-gray-500 transition hover:border-brand-light hover:text-brand-dark"
+          >
+            {collapsed ? (
+              <ChevronDown className="h-4 w-4" aria-hidden />
+            ) : (
+              <ChevronUp className="h-4 w-4" aria-hidden />
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => onChange({ approved: !card.approved })}
             aria-pressed={card.approved}
             title={
@@ -1128,6 +1147,8 @@ function MonthCardView({
       </div>
 
       {/* Monthly payment row */}
+      {!collapsed ? (
+        <>
       <div className="mb-2 rounded-xl border border-emerald-100 bg-emerald-50/40 p-3.5 sm:mb-4 sm:p-4">
         <div className="mb-2.5 flex items-center justify-between sm:mb-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
@@ -1510,6 +1531,8 @@ function MonthCardView({
           </ul>
         )}
       </div>
+        </>
+      ) : null}
 
       {/* Card footer: total + paid/owed breakdown */}
       <div className="flex items-center justify-between gap-3 border-t border-gray-100 pt-2 sm:pt-4">
