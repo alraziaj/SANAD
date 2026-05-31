@@ -23,6 +23,7 @@ import {
 import { DashboardModalProvider, useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { DASHBOARD_ROUTE_TRANSITION_START } from "@/components/dashboard/dashboard-route-transition";
 import { WalletProvider, WalletTrigger } from "@/components/dashboard/wallet-panel";
+import { AnnouncementToast } from "@/components/dashboard/announcement-toast";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { DashboardTopbarActionsProvider, useDashboardTopbarActions } from "@/components/dashboard/dashboard-topbar-actions";
 
@@ -408,6 +409,7 @@ export function DashboardShell({
           <DashboardShellInner role={role} permissions={permissions}>
             {children}
           </DashboardShellInner>
+          <AnnouncementToast />
         </WalletProvider>
       </DashboardTopbarActionsProvider>
     </DashboardModalProvider>

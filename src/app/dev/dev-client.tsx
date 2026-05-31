@@ -7,6 +7,7 @@ import {
   saveDevBalanceState,
 } from "@/backend/actions/dev-balance-actions";
 import {
+  Bell,
   CalendarDays,
   Check,
   ChevronDown,
@@ -16,7 +17,6 @@ import {
   Download,
   Eye,
   EyeOff,
-  FileText,
   LogOut,
   Menu,
   Plus,
@@ -82,6 +82,20 @@ type MonthCard = {
 const CLIENT_NAME = "ALTAMAYOZLINE";
 const PROJECT_NAME = "Logistics website";
 
+/** Small reminder shown to signed-in users as a side toast. The dev publishes
+ *  these from /dev → Announcements. Each is dismissed per-browser (the client
+ *  remembers ids in localStorage so a closed reminder doesn't reappear). */
+type Announcement = {
+  id: string;
+  title: string;
+  message: string;
+  /** When false the toast is hidden from clients. Same gate as `approved` on
+   *  month cards — lets the dev draft a message before publishing. */
+  active: boolean;
+  /** ISO timestamp set at creation; used to sort newest-first. */
+  createdAt: string;
+};
+
 type Meta = {
   currency: string;
   hourlyRate: number;
@@ -91,6 +105,9 @@ type Meta = {
    *  Defaults to false so a fresh top-up isn't surfaced to the client until
    *  the dev approves it. */
   balanceApproved: boolean;
+  /** Side-toast reminders shown on the dashboard. Stored inside meta so we
+   *  reuse the existing version-polling channel without a Prisma migration. */
+  announcements: Announcement[];
 };
 
 const DEFAULT_META: Meta = {
@@ -99,9 +116,10 @@ const DEFAULT_META: Meta = {
   defaultMonthlyFee: 500,
   clientBalance: 0,
   balanceApproved: false,
+  announcements: [],
 };
 
-type DevView = "balance" | "invoice" | "settings";
+type DevView = "balance" | "announcements" | "settings";
 
 function uid() {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -362,7 +380,7 @@ function LoginScreen({ onSuccess }: { onSuccess: () => void }) {
 
 const DEV_NAV: { id: DevView; label: string; icon: typeof Wallet }[] = [
   { id: "balance", label: "Balance", icon: Wallet },
-  { id: "invoice", label: "Invoice preview", icon: FileText },
+  { id: "announcements", label: "Announcements", icon: Bell },
 ];
 
 function DashboardShell({ onLogout }: { onLogout: () => void }) {
@@ -388,9 +406,15 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
   const applyServerSnapshot = useCallback(
     (rawCards: unknown, rawMeta: unknown, version: number) => {
       const migrated = migrateCards(rawCards);
+      const rawMetaObj =
+        rawMeta && typeof rawMeta === "object" ? (rawMeta as Partial<Meta>) : {};
       const m: Meta = {
         ...DEFAULT_META,
-        ...(rawMeta && typeof rawMeta === "object" ? (rawMeta as Partial<Meta>) : {}),
+        ...rawMetaObj,
+        // Legacy rows predate announcements — force array shape.
+        announcements: Array.isArray(rawMetaObj.announcements)
+          ? rawMetaObj.announcements
+          : [],
       };
       lastSyncedRef.current = { cards: migrated, meta: m };
       versionRef.current = version;
@@ -602,7 +626,9 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
               onExport={exportJson}
             />
           ) : null}
-          {view === "invoice" ? <InvoiceView cards={cards} meta={meta} /> : null}
+          {view === "announcements" ? (
+            <AnnouncementsView meta={meta} setMeta={setMeta} />
+          ) : null}
           {view === "settings" ? (
             <SettingsView
               meta={meta}
@@ -1679,152 +1705,189 @@ function FeatureRow({
   );
 }
 
-/* ============================ Invoice ================================== */
+/* ============================ Announcements ============================ */
 
-function InvoiceView({ cards, meta }: { cards: MonthCard[]; meta: Meta }) {
-  const unpaidCards = cards
-    .map((c) => ({ card: c, totals: cardTotal(c, meta.hourlyRate) }))
-    .filter((x) => !x.totals.fullyPaid);
-  const grandTotal = unpaidCards.reduce((s, x) => s + x.totals.unpaid, 0);
+function AnnouncementsView({
+  meta,
+  setMeta,
+}: {
+  meta: Meta;
+  setMeta: React.Dispatch<React.SetStateAction<Meta>>;
+}) {
+  const list = meta.announcements ?? [];
+  const sorted = useMemo(
+    () => [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [list],
+  );
+
+  function addAnnouncement() {
+    setMeta((m) => ({
+      ...m,
+      announcements: [
+        {
+          id: uid(),
+          title: "",
+          message: "",
+          active: false,
+          createdAt: new Date().toISOString(),
+        },
+        ...(m.announcements ?? []),
+      ],
+    }));
+  }
+
+  function updateAnnouncement(id: string, patch: Partial<Announcement>) {
+    setMeta((m) => ({
+      ...m,
+      announcements: (m.announcements ?? []).map((a) =>
+        a.id === id ? { ...a, ...patch } : a,
+      ),
+    }));
+  }
+
+  function deleteAnnouncement(id: string) {
+    if (!window.confirm("Delete this announcement?")) return;
+    setMeta((m) => ({
+      ...m,
+      announcements: (m.announcements ?? []).filter((a) => a.id !== id),
+    }));
+  }
+
+  const publishedCount = sorted.filter((a) => a.active).length;
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-brand-dark">Invoice preview</h1>
+      <div className="mb-6 flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold text-brand-dark">Announcements</h1>
           <p className="text-sm text-gray-500">
-            Unpaid items for {CLIENT_NAME}.
+            Small side reminders shown to clients on sign-in.{" "}
+            <span className="font-medium text-emerald-700">{publishedCount}</span>{" "}
+            active.
           </p>
         </div>
+      </div>
+
+      <div className="mb-4">
         <button
-          onClick={() => window.print()}
-          className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-4 py-2 text-sm font-semibold text-white shadow-md transition hover:bg-brand-accent"
+          onClick={addAnnouncement}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-brand-accent"
         >
-          Print
+          <Plus className="h-4 w-4" aria-hidden />
+          New announcement
         </button>
       </div>
 
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-        <div className="mb-6 flex items-center justify-between">
-          <div>
-            <p className="text-xs uppercase tracking-widest text-gray-500">Project</p>
-            <p className="text-lg font-semibold text-brand-dark">{PROJECT_NAME}</p>
-          </div>
-          <div className="text-right">
-            <p className="text-xs uppercase tracking-widest text-gray-500">Client</p>
-            <p className="text-lg font-semibold text-brand-dark">{CLIENT_NAME}</p>
-          </div>
+      {sorted.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-12 text-center text-gray-500">
+          <Bell className="mx-auto mb-2 h-6 w-6 text-gray-400" aria-hidden />
+          <p className="text-lg">No announcements yet.</p>
+          <p className="mt-1 text-sm">
+            Click “New announcement” to draft your first reminder.
+          </p>
         </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 sm:gap-4">
+          {sorted.map((a) => (
+            <AnnouncementCard
+              key={a.id}
+              announcement={a}
+              onChange={(patch) => updateAnnouncement(a.id, patch)}
+              onDelete={() => deleteAnnouncement(a.id)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
-        {unpaidCards.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center text-gray-500">
-            No unpaid items.
-          </div>
-        ) : (
-          <>
-            <div className="space-y-6">
-              {unpaidCards.map(({ card, totals }) => (
-                <div key={card.id} className="rounded-lg border border-gray-200 p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <h3 className="text-base font-semibold text-brand-dark">
-                      {monthLabel(card.month)}
-                    </h3>
-                    <p className="text-sm font-semibold tabular-nums text-emerald-600">
-                      {formatMoney(totals.unpaid, meta.currency)}
-                    </p>
-                  </div>
-                  <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <tbody className="divide-y divide-gray-100">
-                      {(card.terms ?? [])
-                        .filter((term) => !term.paid && term.price > 0)
-                        .map((term) => (
-                          <tr key={term.id}>
-                            <td className="py-2 text-gray-700">
-                              <span className="font-medium">
-                                {term.title || "Monthly term"}
-                              </span>
-                            </td>
-                            <td className="py-2 text-right tabular-nums text-gray-800">
-                              <PriceWithDiscount
-                                price={term.price}
-                                originalPrice={term.originalPrice}
-                                currency={meta.currency}
-                              />
-                            </td>
-                          </tr>
-                        ))}
-                      {(card.yearly ?? [])
-                        .filter((y) => !y.paid && (Number(y.price) || 0) > 0)
-                        .map((y) => (
-                          <tr key={y.id}>
-                            <td className="py-2 text-gray-700">
-                              <span className="font-medium">
-                                {y.title || "Yearly item"}
-                              </span>
-                              <span className="text-xs text-indigo-600"> — yearly</span>
-                            </td>
-                            <td className="py-2 text-right tabular-nums text-gray-800">
-                              <PriceWithDiscount
-                                price={Number(y.price) || 0}
-                                originalPrice={y.originalPrice}
-                                currency={meta.currency}
-                              />
-                            </td>
-                          </tr>
-                        ))}
-                      {(card.oneTime ?? [])
-                        .filter((o) => !o.paid && (Number(o.price) || 0) > 0)
-                        .map((o) => (
-                          <tr key={o.id}>
-                            <td className="py-2 text-gray-700">
-                              <span className="font-medium">
-                                {o.title || "One-time item"}
-                              </span>
-                              <span className="text-xs text-rose-600"> — one-time</span>
-                            </td>
-                            <td className="py-2 text-right tabular-nums text-gray-800">
-                              <PriceWithDiscount
-                                price={Number(o.price) || 0}
-                                originalPrice={o.originalPrice}
-                                currency={meta.currency}
-                              />
-                            </td>
-                          </tr>
-                        ))}
-                      {card.features
-                        .filter((f) => !f.paid)
-                        .map((f) => (
-                          <tr key={f.id}>
-                            <td className="py-2 text-gray-700">
-                              <span className="font-medium">{f.title}</span>
-                              <span className="text-xs text-gray-500">
-                                {" "}
-                                — {f.hours}h × {formatMoney(meta.hourlyRate, meta.currency)}
-                              </span>
-                            </td>
-                            <td className="py-2 text-right tabular-nums text-gray-800">
-                              {formatMoney(f.hours * meta.hourlyRate, meta.currency)}
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="mt-6 flex items-center justify-between border-t border-gray-200 pt-4">
-              <p className="text-sm font-semibold uppercase tracking-wide text-gray-600">
-                Grand total
-              </p>
-              <p className="text-2xl font-bold tabular-nums text-emerald-600">
-                {formatMoney(grandTotal, meta.currency)}
-              </p>
-            </div>
-          </>
-        )}
+function AnnouncementCard({
+  announcement,
+  onChange,
+  onDelete,
+}: {
+  announcement: Announcement;
+  onChange: (patch: Partial<Announcement>) => void;
+  onDelete: () => void;
+}) {
+  const created = new Date(announcement.createdAt);
+  return (
+    <div
+      className={`group rounded-2xl border bg-white p-4 shadow-sm transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-lg sm:p-5 ${
+        announcement.active
+          ? "border-emerald-300 hover:border-emerald-500 hover:shadow-emerald-200/40"
+          : "border-gray-200 hover:border-brand-light hover:shadow-brand-light/20"
+      }`}
+    >
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <Bell
+            className={`h-4 w-4 shrink-0 ${
+              announcement.active ? "text-emerald-600" : "text-gray-400"
+            }`}
+            aria-hidden
+          />
+          <p className="text-[10px] font-medium uppercase tracking-widest text-gray-500">
+            {created.toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            })}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onChange({ active: !announcement.active })}
+            aria-pressed={announcement.active}
+            title={
+              announcement.active
+                ? "Hide from clients"
+                : "Publish to clients"
+            }
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide transition ${
+              announcement.active
+                ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"
+                : "bg-amber-50 text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100"
+            }`}
+          >
+            {announcement.active ? (
+              <>
+                <Eye className="h-3 w-3" aria-hidden />
+                Published
+              </>
+            ) : (
+              <>
+                <EyeOff className="h-3 w-3" aria-hidden />
+                Draft
+              </>
+            )}
+          </button>
+          <button
+            onClick={onDelete}
+            className="rounded-md p-1 text-gray-400 transition hover:bg-red-50 hover:text-red-600 sm:opacity-0 sm:group-hover:opacity-100"
+            aria-label="Delete announcement"
+            title="Delete"
+          >
+            ✕
+          </button>
+        </div>
       </div>
+
+      <input
+        value={announcement.title}
+        onChange={(e) => onChange({ title: e.target.value })}
+        placeholder="Title (e.g. Scheduled maintenance)"
+        className="mb-2 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-brand-dark outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30"
+      />
+      <textarea
+        value={announcement.message}
+        onChange={(e) => onChange({ message: e.target.value })}
+        placeholder="Short message — keep it brief so it fits in the side toast."
+        rows={3}
+        className="w-full resize-y rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-brand-light focus:ring-2 focus:ring-brand-light/30"
+      />
     </div>
   );
 }
@@ -1967,32 +2030,6 @@ function SettingsFields({
 }
 
 /* ============================ Atoms ==================================== */
-
-function PriceWithDiscount({
-  price,
-  originalPrice,
-  currency,
-}: {
-  price: number;
-  originalPrice?: number;
-  currency: string;
-}) {
-  const hasDiscount =
-    typeof originalPrice === "number" && originalPrice > price;
-  if (!hasDiscount) {
-    return <span className="tabular-nums">{formatMoney(price, currency)}</span>;
-  }
-  return (
-    <span className="inline-flex items-baseline gap-2 tabular-nums">
-      <span className="text-xs text-gray-400 line-through">
-        {formatMoney(originalPrice, currency)}
-      </span>
-      <span className="font-semibold text-emerald-600">
-        {formatMoney(price, currency)}
-      </span>
-    </span>
-  );
-}
 
 function Stat({
   label,
