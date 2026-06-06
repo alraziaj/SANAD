@@ -6,9 +6,6 @@ import React from "react";
 import { TaxReportPdfTemplate } from "@/backend/pdf/tax-report-template";
 import { interCompanyPurchaseInvoiceWhere } from "@/backend/internal-company";
 import { getExchangeSettings } from "@/backend/exchange-settings";
-import {
-  resolveInterCompanyPurchaseDebitAmount,
-} from "@/backend/tax-report-amounts";
 import { convertCurrencyAmount } from "@/frontend/currency/exchange-rates";
 import { InvoiceStatus } from "@/generated/prisma/enums";
 
@@ -49,15 +46,20 @@ function safeMoney(n: unknown): number {
   return Number.isFinite(x) ? x : 0;
 }
 
-async function loadTaxRatesByCurrency(): Promise<Record<string, unknown>> {
-  const settings = await prisma.companySettings.findFirst({
-    select: { taxRatesByCurrency: true },
-  });
-  const raw = (settings as { taxRatesByCurrency?: unknown } | null)?.taxRatesByCurrency;
-  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-    return raw as Record<string, unknown>;
-  }
-  return {};
+function invoiceTaxAmount(inv: {
+  taxAmount: unknown;
+  subtotal?: unknown;
+  total?: unknown;
+  taxRate?: unknown;
+}): number {
+  const tax = safeMoney(inv.taxAmount);
+  if (tax > 0) return tax;
+  const sub = safeMoney(inv.subtotal);
+  const rate = safeMoney(inv.taxRate);
+  if (sub > 0 && rate > 0) return (sub * rate) / 100;
+  const total = safeMoney(inv.total);
+  if (total > sub && sub > 0) return total - sub;
+  return 0;
 }
 
 export async function GET(request: NextRequest) {
@@ -97,7 +99,6 @@ export async function GET(request: NextRequest) {
       statusWhere,
     );
     const exchange = await getExchangeSettings();
-    const taxRatesByCurrency = await loadTaxRatesByCurrency();
 
     const [sales, purchases, creditNotes, debitNotes, interCompanyPurchases] = await Promise.all([
       prisma.invoice.findMany({
@@ -208,15 +209,15 @@ export async function GET(request: NextRequest) {
       });
     }
     for (const inv of interCompanyPurchases) {
-      const amountSource = resolveInterCompanyPurchaseDebitAmount(inv, taxRatesByCurrency);
+      const taxSource = invoiceTaxAmount(inv);
       const invCur = String(inv.currency ?? "").trim().toUpperCase();
-      const amountConverted =
-        convertCurrencyAmount(amountSource, invCur, currency, exchange) ?? amountSource;
+      const taxConverted =
+        convertCurrencyAmount(taxSource, invCur, currency, exchange) ?? taxSource;
       entries.push({
         date: inv.issueDate,
         ref: String(inv.invoiceNumber ?? ""),
         details: `فاتورة شراء — ${inv.client?.name ?? "—"}`,
-        debit: Math.max(0, safeMoney(amountConverted)),
+        debit: Math.max(0, safeMoney(taxConverted)),
         credit: 0,
       });
     }
