@@ -846,13 +846,13 @@ model CompanySettings {
   internationalWeightRequired Boolean @default(true)
   /** Weight unit label shown in UI/PDF (e.g. kg). */
   internationalWeightUnit     String  @default("kg")
-  /** العملة الأساسية لعرض الإحصائيات. */
-  statsBaseCurrency  String   @default("USD")
+  /** العملة الأساسية لعرض الإحصائيات والتحويل بين العملات. */
+  statsBaseCurrency  String   @default("BHD")
   /**
-   * أسعار الصرف إلى العملة الأساسية للإحصائيات.
-   * مثال عند base = SAR: { "BHD": 10 } يعني 1 BHD = 10 SAR.
+   * أسعار الصرف: عدد وحدات العملة الأجنبية مقابل 1 وحدة من العملة الأساسية.
+   * مثال عند base = BHD: { "SAR": 10 } يعني 1 BHD = 10 SAR.
    */
-  currencyRates      Json     @default("{}")
+  currencyRates      Json     @default("{\"SAR\":10}")
   /** قائمة أسماء الدول المعتمدة لعروض الأسعار والفواتير (JSON array of strings). */
   operatingCountries Json     @default("[]")
   /** خريطة اسم الدولة → رمز العملة (مثال: {"السعودية":"SAR","مصر":"EGP"}). */

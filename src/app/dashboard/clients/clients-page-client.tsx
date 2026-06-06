@@ -14,7 +14,6 @@ import { formatNumber } from "@/frontend/format";
 import { normalizeArabic } from "@/frontend/arabic-search";
 import {
   INTERNAL_COMPANY_OPTIONS,
-  internalCompanyLabelAr,
 } from "@/frontend/constants/internal-companies";
 import { Loader2, Pencil, Plus, Search, Trash2, Users, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -458,13 +457,6 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
                       {c.company ? (
                         <div className="mt-0.5 text-xs text-gray-500">{c.company}</div>
                       ) : null}
-                      {c.linkedInternalCompany ? (
-                        <div className="mt-1">
-                          <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 ring-1 ring-amber-200/80">
-                            شركة داخلية: {internalCompanyLabelAr(c.linkedInternalCompany)}
-                          </span>
-                        </div>
-                      ) : null}
                     </td>
                     <td className="px-4 py-3">
                       {isGeneralClient ? (
@@ -542,11 +534,6 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
                     <div className="min-w-0">
                       <p className="truncate text-base font-bold text-brand-dark">{c.name}</p>
                       {c.company ? <p className="mt-0.5 truncate text-xs text-gray-500">{c.company}</p> : null}
-                      {c.linkedInternalCompany ? (
-                        <p className="mt-1 text-[11px] font-medium text-amber-800">
-                          شركة داخلية · {internalCompanyLabelAr(c.linkedInternalCompany)}
-                        </p>
-                      ) : null}
                     </div>
                     {isGeneralClient ? (
                       <span className="text-xs text-gray-400">—</span>
@@ -690,7 +677,7 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
                       {draft.name.trim() !== "عميل عام" ? (
                         <div>
                           <label className="mb-1 block text-sm font-medium text-gray-700">
-                            ربط بشركة داخلية (اختياري)
+                            الجهة المسجّلة (اختياري)
                           </label>
                           <select
                             value={draft.linkedInternalCompany}
@@ -702,18 +689,13 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
                             }
                             className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                           >
-                            <option value="">— ليس شركة داخلية —</option>
+                            <option value="">— بدون —</option>
                             {selectableInternalCompanies.map((o) => (
                               <option key={o.value} value={o.value}>
                                 {o.labelAr}
                               </option>
                             ))}
                           </select>
-                          <p className="mt-1.5 text-xs leading-relaxed text-gray-500">
-                            اختر إحدى شركتيك إذا كان هذا العميل يمثلها. الفواتير الصادرة له تُحسب ضمن
-                            سجل تلك الشركة (مثلاً: فاتورة من السعودية للبحرين تظهر في كشوف البحرين).
-                            كل شركة داخلية تُربط مرة واحدة فقط.
-                          </p>
                         </div>
                       ) : null}
                       <div>

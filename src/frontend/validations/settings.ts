@@ -18,11 +18,11 @@ export const settingsSchema = z.object({
   taxRatesByCurrency: z.record(z.string(), z.number().min(0).max(100)).optional(),
   internationalWeightRequired: z.boolean().optional(),
   internationalWeightUnit: z.string().trim().min(1).max(20).optional(),
-  /** العملة الأساسية لعرض الإحصائيات. */
+  /** العملة الأساسية للإحصائيات والتحويل بين العملات. */
   statsBaseCurrency: z.string().optional(),
   /**
-   * أسعار الصرف إلى العملة الأساسية للإحصائيات.
-   * مثال: { "BHD": 10 } يعني 1 BHD = 10 (من عملة statsBaseCurrency).
+   * أسعار الصرف: عدد وحدات العملة الأجنبية مقابل 1 وحدة من العملة الأساسية.
+   * مثال: base = BHD و { "SAR": 10 } يعني 1 BHD = 10 SAR.
    */
   currencyRates: z.record(z.string(), z.number().positive()).optional(),
   /** أسماء الدول المعتمدة لعروض الأسعار والفواتير (قائمة عرض سعر: من/إلى). */

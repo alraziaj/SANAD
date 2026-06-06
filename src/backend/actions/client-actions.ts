@@ -18,7 +18,7 @@ async function assertUniqueInternalCompanyLink(
     select: { id: true, name: true },
   });
   if (taken) {
-    return `شركتك الداخلية مربوطة مسبقاً بالعميل «${taken.name}». يمكن ربط كل شركة داخلية بعميل واحد فقط.`;
+    return `الجهة المسجّلة مربوطة مسبقاً بالعميل «${taken.name}». يمكن ربط كل جهة بعميل واحد فقط.`;
   }
   return null;
 }

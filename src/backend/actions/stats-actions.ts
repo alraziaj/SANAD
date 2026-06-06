@@ -6,6 +6,10 @@ import { parseOperatingCountries } from "@/frontend/settings/operating-countries
 import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { resolveStatsRange } from "@/frontend/stats/dashboard-stats-range";
 import { invoiceEntityCurrencyWhere } from "@/backend/internal-company";
+import {
+  convertCurrencyAmount,
+  resolveExchangeSettings,
+} from "@/frontend/currency/exchange-rates";
 import { InvoiceStatus, QuoteStatus } from "@/generated/prisma/enums";
 import {
   differenceInCalendarDays,
@@ -161,12 +165,11 @@ export async function getDashboardStats(raw: unknown) {
   const dateWhere = { gte: start, lte: end };
 
   const settings = await prisma.companySettings.findFirst();
-  const statsBaseRaw = (settings as unknown as { statsBaseCurrency?: unknown } | null)?.statsBaseCurrency;
-  const statsBaseCurrency = normalizeQuoteCurrencyCode(
-    typeof statsBaseRaw === "string" ? statsBaseRaw : settings?.defaultCurrency,
+  const exchange = resolveExchangeSettings(
+    (settings as unknown as { statsBaseCurrency?: unknown } | null)?.statsBaseCurrency,
+    (settings as unknown as { currencyRates?: unknown } | null)?.currencyRates,
   );
-  const currencyRates =
-    ((settings as unknown as { currencyRates?: unknown })?.currencyRates as Record<string, unknown> | undefined) ?? {};
+  const statsBaseCurrency = exchange.baseCurrency;
   const operatingCountries = parseOperatingCountries(settings?.operatingCountries);
   const currencyFilter = normalizeQuoteCurrencyCode(currency) || "ALL";
   const entityCurrencyWhere = invoiceEntityCurrencyWhere(currencyFilter);
@@ -252,23 +255,17 @@ export async function getDashboardStats(raw: unknown) {
     .filter(Boolean)
     .sort();
 
-  function rateToBase(code: string): number | null {
-    if (!code) return null;
-    if (code === statsBaseCurrency) return 1;
-    const raw = currencyRates[code];
-    const n = typeof raw === "number" ? raw : typeof raw === "string" ? parseFloat(raw) : parseFloat(String(raw));
-    return Number.isFinite(n) && n > 0 ? n : null;
-  }
-
   const missingRatesSet = new Set<string>();
+  const displayCurrency = currencyFilter === "ALL" ? statsBaseCurrency : currencyFilter;
+
   function convertMaybe(amount: number, code: string): number {
-    if (currencyFilter !== "ALL") return amount; // display in that currency
-    const r = rateToBase(code);
-    if (r == null) {
-      if (code && code !== statsBaseCurrency) missingRatesSet.add(code);
+    const from = normalizeQuoteCurrencyCode(code);
+    const converted = convertCurrencyAmount(amount, from, displayCurrency, exchange);
+    if (converted === null) {
+      if (from && from !== displayCurrency) missingRatesSet.add(from);
       return 0;
     }
-    return amount * r;
+    return converted;
   }
 
   let invoiceTotal = 0;

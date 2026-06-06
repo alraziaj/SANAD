@@ -5,8 +5,9 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import React from "react";
 import { TaxReportPdfTemplate } from "@/backend/pdf/tax-report-template";
 import { interCompanyPurchaseInvoiceWhere } from "@/backend/internal-company";
-import { internalCompanyLabelAr } from "@/frontend/constants/internal-companies";
-import { InvoiceStatus, InternalCompanyEntity } from "@/generated/prisma/enums";
+import { getExchangeSettings } from "@/backend/exchange-settings";
+import { convertCurrencyAmount } from "@/frontend/currency/exchange-rates";
+import { InvoiceStatus } from "@/generated/prisma/enums";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,6 +46,22 @@ function safeMoney(n: unknown): number {
   return Number.isFinite(x) ? x : 0;
 }
 
+function invoiceTaxAmount(inv: {
+  taxAmount: unknown;
+  subtotal?: unknown;
+  total?: unknown;
+  taxRate?: unknown;
+}): number {
+  const tax = safeMoney(inv.taxAmount);
+  if (tax > 0) return tax;
+  const sub = safeMoney(inv.subtotal);
+  const rate = safeMoney(inv.taxRate);
+  if (sub > 0 && rate > 0) return (sub * rate) / 100;
+  const total = safeMoney(inv.total);
+  if (total > sub && sub > 0) return total - sub;
+  return 0;
+}
+
 export async function GET(request: NextRequest) {
   try {
     await requireSession(request.headers);
@@ -81,6 +98,7 @@ export async function GET(request: NextRequest) {
       { gte: start, lte: end },
       statusWhere,
     );
+    const exchange = await getExchangeSettings();
 
     const [sales, purchases, creditNotes, debitNotes, interCompanyPurchases] = await Promise.all([
       prisma.invoice.findMany({
@@ -148,8 +166,11 @@ export async function GET(request: NextRequest) {
               issueDate: true,
               invoiceNumber: true,
               taxAmount: true,
+              subtotal: true,
+              total: true,
+              taxRate: true,
               currency: true,
-              client: { select: { name: true, linkedInternalCompany: true } },
+              client: { select: { name: true } },
             },
             orderBy: { issueDate: "asc" },
           })
@@ -188,14 +209,15 @@ export async function GET(request: NextRequest) {
       });
     }
     for (const inv of interCompanyPurchases) {
-      const tax = safeMoney(inv.taxAmount);
-      const entity = inv.client?.linkedInternalCompany as InternalCompanyEntity | null | undefined;
-      const entityLabel = entity ? internalCompanyLabelAr(entity) : "شركة داخلية";
+      const taxSource = invoiceTaxAmount(inv);
+      const invCur = String(inv.currency ?? "").trim().toUpperCase();
+      const taxConverted =
+        convertCurrencyAmount(taxSource, invCur, currency, exchange) ?? taxSource;
       entries.push({
         date: inv.issueDate,
         ref: String(inv.invoiceNumber ?? ""),
-        details: `شراء داخلي — ${inv.client?.name ?? entityLabel} (${String(inv.currency ?? "").toUpperCase()})`,
-        debit: Math.max(0, tax),
+        details: `فاتورة شراء — ${inv.client?.name ?? "—"}`,
+        debit: Math.max(0, safeMoney(taxConverted)),
         credit: 0,
       });
     }

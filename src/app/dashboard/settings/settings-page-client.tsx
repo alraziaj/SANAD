@@ -4,6 +4,7 @@ import { updateSettings } from "@/backend/actions/settings-actions";
 import type { EmployeeListRow } from "@/backend/actions/employee-actions";
 import type { Vehicle } from "@/generated/prisma/browser";
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES, normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
+import { DEFAULT_EXCHANGE_RATES } from "@/frontend/currency/exchange-rates";
 import { PREDEFINED_COUNTRIES } from "@/frontend/constants/predefined-countries";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -38,10 +39,25 @@ function toFiniteNumber(value: unknown, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function buildRateRows(baseCurrency: string, rawRates: Record<string, unknown> | undefined) {
+  const base = normalizeQuoteCurrencyCode(baseCurrency);
+  const rows = Object.entries(rawRates ?? {})
+    .map(([code, value]) => ({
+      code: normalizeQuoteCurrencyCode(code),
+      rate: String(toFiniteNumber(value, NaN)),
+    }))
+    .filter((r) => r.code && r.code !== base && Number.isFinite(parseFloat(r.rate)) && parseFloat(r.rate) > 0);
+  rows.sort((a, b) => a.code.localeCompare(b.code));
+  if (rows.length === 0 && base === "BHD" && DEFAULT_EXCHANGE_RATES.SAR) {
+    return [{ code: "SAR", rate: String(DEFAULT_EXCHANGE_RATES.SAR) }];
+  }
+  return rows;
+}
+
 const BASE_TABS: { id: SettingsTab; label: string }[] = [
   { id: "countries", label: "الدول المعتمدة" },
   { id: "vat", label: "إعدادات الضريبة" },
-  { id: "stats", label: "إعدادات الإحصائيات" },
+  { id: "stats", label: "العملة وأسعار الصرف" },
   { id: "vehicles", label: "المركبات والسائقون" },
   { id: "reset", label: "إعادة ضبط" },
 ];
@@ -103,17 +119,9 @@ export function SettingsPageClient({
   const [statsBaseCurrency, setStatsBaseCurrency] = useState(() =>
     normalizeQuoteCurrencyCode(initialStatsBaseCurrency || initialDefaultCurrency),
   );
-  const [rateRows, setRateRows] = useState<Array<{ code: string; rate: string }>>(() => {
-    const entries = Object.entries(initialCurrencyRates ?? {});
-    const rows = entries
-      .map(([code, value]) => ({
-        code: normalizeQuoteCurrencyCode(code),
-        rate: String(toFiniteNumber(value, NaN)),
-      }))
-      .filter((r) => r.code && Number.isFinite(parseFloat(r.rate)) && parseFloat(r.rate) > 0);
-    rows.sort((a, b) => a.code.localeCompare(b.code));
-    return rows;
-  });
+  const [rateRows, setRateRows] = useState<Array<{ code: string; rate: string }>>(() =>
+    buildRateRows(initialStatsBaseCurrency || initialDefaultCurrency, initialCurrencyRates),
+  );
 
   /** Derived list of active country names (for vehicles/employees sections). */
   const countries = PREDEFINED_COUNTRIES.filter((c) => countryActive[c.name]).map((c) => c.name);
@@ -152,15 +160,7 @@ export function SettingsPageClient({
     setIntlWeightRequired(Boolean(initialInternationalWeightRequired));
     setIntlWeightUnit(String(initialInternationalWeightUnit || "kg"));
     setStatsBaseCurrency(normalizeQuoteCurrencyCode(initialStatsBaseCurrency || initialDefaultCurrency));
-    const entries = Object.entries(initialCurrencyRates ?? {});
-    const rows = entries
-      .map(([code, value]) => ({
-        code: normalizeQuoteCurrencyCode(code),
-        rate: String(toFiniteNumber(value, NaN)),
-      }))
-      .filter((r) => r.code && Number.isFinite(parseFloat(r.rate)) && parseFloat(r.rate) > 0);
-    rows.sort((a, b) => a.code.localeCompare(b.code));
-    setRateRows(rows);
+    setRateRows(buildRateRows(initialStatsBaseCurrency || initialDefaultCurrency, initialCurrencyRates));
   }, [initialDefaultCurrency, initialVatPercent, initialStatsBaseCurrency, initialCurrencyRates]);
 
   function toggleCountry(name: string) {
@@ -319,7 +319,7 @@ export function SettingsPageClient({
         .filter((r) => r.code && Number.isFinite(parseFloat(r.rate)) && parseFloat(r.rate) > 0);
       rows.sort((a, b) => a.code.localeCompare(b.code));
       setRateRows(rows);
-      setMessage({ kind: "ok", text: "تم حفظ إعدادات الإحصائيات." });
+      setMessage({ kind: "ok", text: "تم حفظ إعدادات العملة وأسعار الصرف." });
     } finally {
       setSaving(false);
     }
@@ -628,14 +628,15 @@ export function SettingsPageClient({
 
         {activeTab === "stats" ? (
           <section className="max-w-2xl rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-            <h2 className="text-lg font-semibold text-brand-dark">إعدادات الإحصائيات</h2>
+            <h2 className="text-lg font-semibold text-brand-dark">العملة وأسعار الصرف</h2>
             <p className="mt-1 text-sm text-gray-600">
-              اختر العملة الأساسية للإحصائيات، ثم أضف أسعار الصرف (مثال: 1 BHD = 10 SAR).
+              اختر العملة الأساسية، ثم حدّد سعر صرف العملات الأخرى مقابلها (مثال: 1 BHD = 10 SAR).
+              تُستخدم هذه الأسعار في الإحصائيات وتقارير الضريبة عند تحويل فواتير بعملة مختلفة.
             </p>
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">العملة الأساسية للإحصائيات</label>
+                <label className="mb-1 block text-sm font-medium text-gray-700">العملة الأساسية</label>
                 <select
                   value={statsBaseCurrency}
                   onChange={(e) => setStatsBaseCurrency(e.target.value)}
@@ -694,7 +695,7 @@ export function SettingsPageClient({
                       </div>
                       <div>
                         <label className="mb-1 block text-xs font-medium text-gray-600">
-                          السعر (1 {row.code || "CUR"} = ? {statsBaseCurrency})
+                          السعر (1 {statsBaseCurrency} = ? {row.code || "…"})
                         </label>
                         <input
                           inputMode="decimal"
