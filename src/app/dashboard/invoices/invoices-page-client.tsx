@@ -25,6 +25,7 @@ import { PaymentReceiptDialog } from "@/components/dashboard/payment-receipt-dia
 import { InvoiceBulkDialog } from "@/components/dashboard/invoice-bulk-dialog";
 import { InvoiceUnpaidPdfDialog } from "@/components/dashboard/invoice-unpaid-pdf-dialog";
 import { AccountStatementDialog } from "@/components/dashboard/account-statement-dialog";
+import { ClientFilterCombobox } from "@/components/dashboard/client-filter-combobox";
 import { ClientSearchCombobox } from "@/components/dashboard/client-search-combobox";
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
@@ -1944,16 +1945,13 @@ export function InvoicesPageClient({
           </select>
 
           {/* العملاء */}
-          <select
+          <ClientFilterCombobox
+            clients={allUniqueClients}
             value={filterClientId}
-            onChange={(e) => setFilterClientId(e.target.value)}
-            className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto"
-          >
-            <option value="">العملاء: الكل</option>
-            {allUniqueClients.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
+            onChange={setFilterClientId}
+            emptyLabel="العملاء: الكل"
+            className="w-full sm:w-auto"
+          />
 
           {/* نوع المستند */}
           <select

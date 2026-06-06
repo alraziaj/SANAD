@@ -7,11 +7,16 @@ import {
   updateClient,
 } from "@/backend/actions/client-actions";
 import type { Client } from "@/generated/prisma/browser";
-import { ClientType } from "@/generated/prisma/enums";
+import { ClientType, InternalCompanyEntity } from "@/generated/prisma/enums";
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { formatNumber } from "@/frontend/format";
-import { Loader2, Pencil, Plus, Trash2, Users, X } from "lucide-react";
+import { normalizeArabic } from "@/frontend/arabic-search";
+import {
+  INTERNAL_COMPANY_OPTIONS,
+  internalCompanyLabelAr,
+} from "@/frontend/constants/internal-companies";
+import { Loader2, Pencil, Plus, Search, Trash2, Users, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -68,6 +73,7 @@ type FormDraft = {
   city: string;
   taxId: string;
   notes: string;
+  linkedInternalCompany: InternalCompanyEntity | "";
 };
 
 function emptyDraft(): FormDraft {
@@ -83,6 +89,7 @@ function emptyDraft(): FormDraft {
     city: "",
     taxId: "",
     notes: "",
+    linkedInternalCompany: "",
   };
 }
 
@@ -99,6 +106,7 @@ function draftFromClient(c: ClientListRow): FormDraft {
     city: c.city ?? "",
     taxId: c.taxId ?? "",
     notes: c.notes ?? "",
+    linkedInternalCompany: c.linkedInternalCompany ?? "",
   };
 }
 
@@ -115,6 +123,7 @@ function toPayload(d: FormDraft) {
     city: d.city.trim() || null,
     taxId: d.taxId.trim() || null,
     notes: d.notes.trim() || null,
+    linkedInternalCompany: d.linkedInternalCompany || null,
   };
 }
 
@@ -127,7 +136,10 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [clients, setClients] = useState(initialClients);
+  const [nameFilter, setNameFilter] = useState("");
   const [countryFilter, setCountryFilter] = useState<string>("");
+  const [typeFilter, setTypeFilter] = useState<string>("");
+  const [sortByTransactions, setSortByTransactions] = useState<"" | "asc" | "desc">("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<FormDraft>(emptyDraft);
@@ -135,6 +147,22 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
   const [formError, setFormError] = useState("");
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   const approvedCountries = operatingCountries;
+
+  const takenInternalCompanies = useMemo(() => {
+    const set = new Set<InternalCompanyEntity>();
+    for (const c of clients) {
+      if (c.linkedInternalCompany && c.id !== editingId) {
+        set.add(c.linkedInternalCompany);
+      }
+    }
+    return set;
+  }, [clients, editingId]);
+
+  const selectableInternalCompanies = useMemo(() => {
+    return INTERNAL_COMPANY_OPTIONS.filter(
+      (o) => !takenInternalCompanies.has(o.value) || draft.linkedInternalCompany === o.value,
+    );
+  }, [takenInternalCompanies, draft.linkedInternalCompany]);
 
   const actionIcon = "h-5 w-5 shrink-0";
 
@@ -161,10 +189,48 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
   }
 
   const filteredClients = useMemo(() => {
-    const c = countryFilter.trim();
-    if (!c) return clients;
-    return clients.filter((x) => (x.country ?? "").trim() === c);
-  }, [clients, countryFilter]);
+    let list = clients;
+
+    if (countryFilter.trim()) {
+      list = list.filter((x) => (x.country ?? "").trim() === countryFilter.trim());
+    }
+
+    if (typeFilter) {
+      list = list.filter((x) => x.clientType === typeFilter);
+    }
+
+    if (nameFilter.trim()) {
+      const q = normalizeArabic(nameFilter.trim());
+      list = list.filter(
+        (x) =>
+          normalizeArabic(x.name).includes(q) ||
+          normalizeArabic(x.company ?? "").includes(q) ||
+          normalizeArabic(x.email ?? "").includes(q) ||
+          normalizeArabic(x.phone ?? "").includes(q) ||
+          normalizeArabic(x.whatsapp ?? "").includes(q),
+      );
+    }
+
+    if (sortByTransactions === "asc" || sortByTransactions === "desc") {
+      list = [...list].sort((a, b) => {
+        const diff = totalDealings(a) - totalDealings(b);
+        return sortByTransactions === "asc" ? diff : -diff;
+      });
+    }
+
+    return list;
+  }, [clients, countryFilter, typeFilter, nameFilter, sortByTransactions]);
+
+  const hasActiveFilters = Boolean(
+    nameFilter.trim() || countryFilter.trim() || typeFilter || sortByTransactions,
+  );
+
+  function clearFilters() {
+    setNameFilter("");
+    setCountryFilter("");
+    setTypeFilter("");
+    setSortByTransactions("");
+  }
 
   const availableCountries = useMemo(() => {
     const set = new Set<string>();
@@ -283,6 +349,76 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
         </div>
       </div>
 
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
+          <Search className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text"
+            value={nameFilter}
+            onChange={(e) => setNameFilter(e.target.value)}
+            placeholder="ابحث بالاسم أو الشركة أو التواصل…"
+            className={`h-10 w-full rounded-xl border border-gray-300 bg-white pe-9 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 ${nameFilter ? "ps-9" : "ps-3"}`}
+          />
+          {nameFilter ? (
+            <button
+              type="button"
+              onClick={() => setNameFilter("")}
+              className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+              aria-label="مسح البحث"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          ) : null}
+        </div>
+
+        <select
+          value={countryFilter}
+          onChange={(e) => setCountryFilter(e.target.value)}
+          className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto"
+        >
+          <option value="">الدولة: الكل</option>
+          {availableCountries.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value)}
+          className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto"
+        >
+          <option value="">النوع: الكل</option>
+          {CLIENT_TYPE_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={sortByTransactions}
+          onChange={(e) => setSortByTransactions(e.target.value as "" | "asc" | "desc")}
+          className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto"
+        >
+          <option value="">الترتيب: الافتراضي</option>
+          <option value="desc">المعاملات: الأكثر ← الأقل</option>
+          <option value="asc">المعاملات: الأقل ← الأكثر</option>
+        </select>
+
+        {hasActiveFilters ? (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 sm:h-9"
+          >
+            <X className="h-4 w-4" />
+            مسح الفلاتر
+          </button>
+        ) : null}
+      </div>
+
       {/* Desktop: table */}
       <div className="mt-6 hidden w-full min-w-0 overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-sm md:block">
         <table className="w-full min-w-0 table-fixed divide-y divide-gray-200 text-sm [&_th]:break-words [&_td]:break-words">
@@ -306,7 +442,9 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
             {filteredClients.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-10 text-center text-gray-500">
-                  لا يوجد عملاء بعد. اضغط «إضافة عميل» للبدء.
+                  {hasActiveFilters
+                    ? "لا يوجد عملاء يطابقون الفلاتر المحددة."
+                    : "لا يوجد عملاء بعد. اضغط «إضافة عميل» للبدء."}
                 </td>
               </tr>
             ) : (
@@ -319,6 +457,13 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
                       <div className="font-medium">{c.name}</div>
                       {c.company ? (
                         <div className="mt-0.5 text-xs text-gray-500">{c.company}</div>
+                      ) : null}
+                      {c.linkedInternalCompany ? (
+                        <div className="mt-1">
+                          <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 ring-1 ring-amber-200/80">
+                            شركة داخلية: {internalCompanyLabelAr(c.linkedInternalCompany)}
+                          </span>
+                        </div>
                       ) : null}
                     </td>
                     <td className="px-4 py-3">
@@ -378,27 +523,13 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
 
       </div>
 
-      {/* Mobile: cards (directly in main view) */}
+      {/* Mobile: cards */}
       <div className="mt-6 md:hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
-          <label className="text-sm font-medium text-gray-700">الدولة</label>
-          <select
-            value={countryFilter}
-            onChange={(e) => setCountryFilter(e.target.value)}
-            className="h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-          >
-            <option value="">الكل</option>
-            {availableCountries.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </div>
-
         {filteredClients.length === 0 ? (
-          <div className="mt-3 rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
-            لا يوجد عملاء بعد. اضغط «إضافة عميل» للبدء.
+          <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
+            {hasActiveFilters
+              ? "لا يوجد عملاء يطابقون الفلاتر المحددة."
+              : "لا يوجد عملاء بعد. اضغط «إضافة عميل» للبدء."}
           </div>
         ) : (
           <div className="mt-3 space-y-3">
@@ -411,6 +542,11 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
                     <div className="min-w-0">
                       <p className="truncate text-base font-bold text-brand-dark">{c.name}</p>
                       {c.company ? <p className="mt-0.5 truncate text-xs text-gray-500">{c.company}</p> : null}
+                      {c.linkedInternalCompany ? (
+                        <p className="mt-1 text-[11px] font-medium text-amber-800">
+                          شركة داخلية · {internalCompanyLabelAr(c.linkedInternalCompany)}
+                        </p>
+                      ) : null}
                     </div>
                     {isGeneralClient ? (
                       <span className="text-xs text-gray-400">—</span>
@@ -551,6 +687,35 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
                           ))}
                         </select>
                       </div>
+                      {draft.name.trim() !== "عميل عام" ? (
+                        <div>
+                          <label className="mb-1 block text-sm font-medium text-gray-700">
+                            ربط بشركة داخلية (اختياري)
+                          </label>
+                          <select
+                            value={draft.linkedInternalCompany}
+                            onChange={(e) =>
+                              setDraft((d) => ({
+                                ...d,
+                                linkedInternalCompany: e.target.value as InternalCompanyEntity | "",
+                              }))
+                            }
+                            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          >
+                            <option value="">— ليس شركة داخلية —</option>
+                            {selectableInternalCompanies.map((o) => (
+                              <option key={o.value} value={o.value}>
+                                {o.labelAr}
+                              </option>
+                            ))}
+                          </select>
+                          <p className="mt-1.5 text-xs leading-relaxed text-gray-500">
+                            اختر إحدى شركتيك إذا كان هذا العميل يمثلها. الفواتير الصادرة له تُحسب ضمن
+                            سجل تلك الشركة (مثلاً: فاتورة من السعودية للبحرين تظهر في كشوف البحرين).
+                            كل شركة داخلية تُربط مرة واحدة فقط.
+                          </p>
+                        </div>
+                      ) : null}
                       <div>
                         <label className="mb-1 block text-sm font-medium text-gray-700">
                           اسم المنشأة (اختياري)

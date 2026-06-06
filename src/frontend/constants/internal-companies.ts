@@ -1,0 +1,35 @@
+import { InternalCompanyEntity } from "@/generated/prisma/enums";
+
+export const INTERNAL_COMPANY_OPTIONS: {
+  value: InternalCompanyEntity;
+  labelAr: string;
+  currency: "BHD" | "SAR";
+  countryAr: string;
+}[] = [
+  {
+    value: InternalCompanyEntity.BAHRAIN,
+    labelAr: "التميز للتجارة العامة والخدمات اللوجستية (البحرين · BHD)",
+    currency: "BHD",
+    countryAr: "البحرين",
+  },
+  {
+    value: InternalCompanyEntity.SAUDI,
+    labelAr: "مؤسسة التميز لاين (السعودية · SAR)",
+    currency: "SAR",
+    countryAr: "السعودية",
+  },
+];
+
+export function internalCompanyLabelAr(entity: InternalCompanyEntity | null | undefined): string {
+  if (!entity) return "";
+  return INTERNAL_COMPANY_OPTIONS.find((o) => o.value === entity)?.labelAr ?? entity;
+}
+
+export function internalCompanyCurrency(entity: InternalCompanyEntity): "BHD" | "SAR" {
+  return entity === InternalCompanyEntity.BAHRAIN ? "BHD" : "SAR";
+}
+
+/** Counterparty currency for inter-company invoices (seller entity → buyer entity). */
+export function interCompanySourceCurrency(buyerEntity: InternalCompanyEntity): "BHD" | "SAR" {
+  return buyerEntity === InternalCompanyEntity.BAHRAIN ? "SAR" : "BHD";
+}

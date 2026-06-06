@@ -5,6 +5,7 @@ import { getOwnerUserId } from "@/backend/auth-utils";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
 import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { resolveStatsRange } from "@/frontend/stats/dashboard-stats-range";
+import { invoiceEntityCurrencyWhere } from "@/backend/internal-company";
 import { InvoiceStatus, QuoteStatus } from "@/generated/prisma/enums";
 import {
   differenceInCalendarDays,
@@ -168,12 +169,14 @@ export async function getDashboardStats(raw: unknown) {
     ((settings as unknown as { currencyRates?: unknown })?.currencyRates as Record<string, unknown> | undefined) ?? {};
   const operatingCountries = parseOperatingCountries(settings?.operatingCountries);
   const currencyFilter = normalizeQuoteCurrencyCode(currency) || "ALL";
+  const entityCurrencyWhere = invoiceEntityCurrencyWhere(currencyFilter);
 
   const invoiceBaseWhere = {
     userId,
     issueDate: dateWhere,
     status: { not: InvoiceStatus.CANCELLED },
     deletedAt: null,
+    ...(entityCurrencyWhere ?? (currencyFilter !== "ALL" ? { currency: currencyFilter } : {})),
   };
 
   const [
@@ -204,17 +207,11 @@ export async function getDashboardStats(raw: unknown) {
       _count: { id: true },
     }),
     prisma.invoice.findMany({
-      where: {
-        ...invoiceBaseWhere,
-        ...(currencyFilter !== "ALL" ? { currency: currencyFilter } : {}),
-      },
+      where: invoiceBaseWhere,
       select: { currency: true, total: true, amountPaid: true },
     }),
     prisma.invoice.findMany({
-      where: {
-        ...invoiceBaseWhere,
-        ...(currencyFilter !== "ALL" ? { currency: currencyFilter } : {}),
-      },
+      where: invoiceBaseWhere,
       select: { issueDate: true, currency: true, total: true, amountPaid: true },
     }),
     prisma.invoice.groupBy({

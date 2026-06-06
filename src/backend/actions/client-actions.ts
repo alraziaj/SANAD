@@ -3,6 +3,25 @@
 import { prisma } from "@/backend/prisma";
 import { clientSchema } from "@/frontend/validations/client";
 import { requireSession } from "@/backend/auth-utils";
+import type { InternalCompanyEntity } from "@/generated/prisma/enums";
+
+async function assertUniqueInternalCompanyLink(
+  linkedInternalCompany: InternalCompanyEntity | null | undefined,
+  excludeClientId?: string,
+): Promise<string | null> {
+  if (!linkedInternalCompany) return null;
+  const taken = await prisma.client.findFirst({
+    where: {
+      linkedInternalCompany,
+      ...(excludeClientId ? { id: { not: excludeClientId } } : {}),
+    },
+    select: { id: true, name: true },
+  });
+  if (taken) {
+    return `شركتك الداخلية مربوطة مسبقاً بالعميل «${taken.name}». يمكن ربط كل شركة داخلية بعميل واحد فقط.`;
+  }
+  return null;
+}
 
 export async function ensureGeneralClient() {
   await requireSession();
@@ -122,6 +141,9 @@ export async function createClient(data: unknown) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
+  const linkErr = await assertUniqueInternalCompanyLink(parsed.data.linkedInternalCompany);
+  if (linkErr) return { success: false as const, error: linkErr };
+
   const client = await prisma.client.create({
     data: parsed.data,
   });
@@ -135,6 +157,11 @@ export async function updateClient(id: string, data: unknown) {
   const parsed = clientSchema.partial().safeParse(data);
   if (!parsed.success) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
+  }
+
+  if ("linkedInternalCompany" in parsed.data) {
+    const linkErr = await assertUniqueInternalCompanyLink(parsed.data.linkedInternalCompany, id);
+    if (linkErr) return { success: false as const, error: linkErr };
   }
 
   const client = await prisma.client.update({

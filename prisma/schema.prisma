@@ -58,6 +58,12 @@ enum ClientType {
   ORGANIZATION
 }
 
+/** One of the owner's internal operating companies (Bahrain / Saudi). */
+enum InternalCompanyEntity {
+  BAHRAIN
+  SAUDI
+}
+
 // ─── Auth Tables (Better Auth) ───────────────────────────
 
 model User {
@@ -197,6 +203,8 @@ model Client {
   country    String?
   taxId      String?
   notes      String?
+  /** When set, this client record represents one of the owner's internal companies (inter-company sales). */
+  linkedInternalCompany InternalCompanyEntity?
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
 
@@ -205,6 +213,8 @@ model Client {
   shipments       Shipment[]
   purchases       Purchase[]
   paymentReceipts PaymentReceipt[]
+
+  @@unique([linkedInternalCompany])
 }
 
 model Purchase {

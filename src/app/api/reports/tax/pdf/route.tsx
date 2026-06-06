@@ -4,7 +4,9 @@ import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
 import { renderToBuffer } from "@react-pdf/renderer";
 import React from "react";
 import { TaxReportPdfTemplate } from "@/backend/pdf/tax-report-template";
-import { InvoiceStatus } from "@/generated/prisma/enums";
+import { interCompanyPurchaseInvoiceWhere } from "@/backend/internal-company";
+import { internalCompanyLabelAr } from "@/frontend/constants/internal-companies";
+import { InvoiceStatus, InternalCompanyEntity } from "@/generated/prisma/enums";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,16 +70,26 @@ export async function GET(request: NextRequest) {
     const end = new Date(to);
     end.setHours(23, 59, 59, 999);
 
-    const [sales, purchases, creditNotes, debitNotes] = await Promise.all([
+    const statusWhere =
+      invoicesScope === "PAID_ONLY"
+        ? { status: InvoiceStatus.PAID }
+        : { status: { not: InvoiceStatus.CANCELLED } };
+
+    const interCompanyWhere = interCompanyPurchaseInvoiceWhere(
+      currency,
+      ownerId,
+      { gte: start, lte: end },
+      statusWhere,
+    );
+
+    const [sales, purchases, creditNotes, debitNotes, interCompanyPurchases] = await Promise.all([
       prisma.invoice.findMany({
         where: {
           userId: ownerId,
           currency,
           issueDate: { gte: start, lte: end },
           deletedAt: null,
-          ...(invoicesScope === "PAID_ONLY"
-            ? { status: InvoiceStatus.PAID }
-            : { status: { not: InvoiceStatus.CANCELLED } }),
+          ...statusWhere,
         },
         select: {
           issueDate: true,
@@ -129,6 +141,19 @@ export async function GET(request: NextRequest) {
         },
         orderBy: { issueDate: "asc" },
       }),
+      interCompanyWhere
+        ? prisma.invoice.findMany({
+            where: interCompanyWhere,
+            select: {
+              issueDate: true,
+              invoiceNumber: true,
+              taxAmount: true,
+              currency: true,
+              client: { select: { name: true, linkedInternalCompany: true } },
+            },
+            orderBy: { issueDate: "asc" },
+          })
+        : Promise.resolve([]),
     ]);
 
     const entries: Array<{ date: Date; ref: string; details: string; debit: number; credit: number }> = [];
@@ -160,6 +185,18 @@ export async function GET(request: NextRequest) {
         details: `${typeAr} — ${p.supplierName ?? "—"}`,
         debit: entryType === "CREDIT" ? 0 : Math.max(0, tax),
         credit: entryType === "CREDIT" ? Math.max(0, tax) : 0,
+      });
+    }
+    for (const inv of interCompanyPurchases) {
+      const tax = safeMoney(inv.taxAmount);
+      const entity = inv.client?.linkedInternalCompany as InternalCompanyEntity | null | undefined;
+      const entityLabel = entity ? internalCompanyLabelAr(entity) : "شركة داخلية";
+      entries.push({
+        date: inv.issueDate,
+        ref: String(inv.invoiceNumber ?? ""),
+        details: `شراء داخلي — ${inv.client?.name ?? entityLabel} (${String(inv.currency ?? "").toUpperCase()})`,
+        debit: Math.max(0, tax),
+        credit: 0,
       });
     }
     for (const cn of creditNotes) {

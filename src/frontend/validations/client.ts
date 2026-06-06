@@ -1,4 +1,4 @@
-import { ClientType } from "@/generated/prisma/enums";
+import { ClientType, InternalCompanyEntity } from "@/generated/prisma/enums";
 import { z } from "zod";
 
 export const clientSchema = z.object({
@@ -13,6 +13,7 @@ export const clientSchema = z.object({
   country: z.string().optional().nullable(),
   taxId: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
+  linkedInternalCompany: z.nativeEnum(InternalCompanyEntity).optional().nullable(),
 });
 
 export type ClientFormData = z.infer<typeof clientSchema>;
