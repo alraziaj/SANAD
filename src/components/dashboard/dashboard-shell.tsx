@@ -66,6 +66,10 @@ const NAV: readonly NavItem[] = [
 
 function filterNav(role: "ADMIN" | "USER", permissions: string[]): readonly NavItem[] {
   if (role === "ADMIN") return NAV;
+  const storesOnly = role === "USER" && permissions.length === 1 && permissions[0] === "stores";
+  if (storesOnly) {
+    return NAV.filter((item) => item.href === "/dashboard/stores");
+  }
   return NAV.filter((item) => {
     if (!item.gate) return true;
     if (item.gate === "admin") return false;

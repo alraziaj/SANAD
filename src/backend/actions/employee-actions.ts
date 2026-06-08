@@ -3,7 +3,8 @@
 import { z } from "zod";
 import { hashPassword } from "better-auth/crypto";
 import { prisma } from "@/backend/prisma";
-import { requireAdmin, parsePermissions } from "@/backend/auth-utils";
+import { getDashboardAccess, requireAdmin, parsePermissions } from "@/backend/auth-utils";
+import { resolveEmployeeEmail } from "@/backend/employee-email";
 import { UserRole } from "@/generated/prisma/client";
 
 const PERMISSION_KEYS = [
@@ -28,28 +29,73 @@ const imageField = z
   .optional()
   .nullable();
 
-const employeeSchema = z.object({
-  name: z.string().trim().min(2).max(200),
-  email: z.string().trim().email().max(200),
-  password: z.string().min(6).max(100),
-  username: z.string().trim().min(2).max(100),
-  position: z.string().trim().max(200).optional().nullable(),
-  placeOfWork: z.string().trim().max(500).optional().nullable(),
-  permissions: z.array(z.enum(PERMISSION_KEYS)).default([]),
-  image: imageField,
-});
+const optionalEmailField = z
+  .string()
+  .trim()
+  .max(200)
+  .optional()
+  .nullable()
+  .transform((v) => (v && v.length > 0 ? v : null))
+  .refine((v) => v === null || z.email().safeParse(v).success, {
+    message: "بريد إلكتروني غير صالح.",
+  });
 
-const employeeUpdateSchema = z.object({
+const employeeBaseFields = {
   name: z.string().trim().min(2).max(200),
-  email: z.string().trim().email().max(200),
-  /** Empty string means "leave password unchanged". */
-  password: z.string().max(100).optional().default(""),
+  email: optionalEmailField,
   username: z.string().trim().min(2).max(100),
   position: z.string().trim().max(200).optional().nullable(),
   placeOfWork: z.string().trim().max(500).optional().nullable(),
   permissions: z.array(z.enum(PERMISSION_KEYS)).default([]),
+  assignedStoreId: z.string().trim().optional().nullable(),
   image: imageField,
-});
+};
+
+function refineWarehouseKeeper<T extends z.ZodTypeAny>(schema: T) {
+  return schema.superRefine((data, ctx) => {
+    const perms = (data as { permissions: PermissionKey[] }).permissions;
+    if (!perms.includes("stores")) return;
+
+    const country = (data as { placeOfWork?: string | null }).placeOfWork?.trim();
+    if (!country) {
+      ctx.addIssue({
+        code: "custom",
+        message: "اختر دولة العمل لأمين المستودع.",
+        path: ["placeOfWork"],
+      });
+    } else if (country.includes(",")) {
+      ctx.addIssue({
+        code: "custom",
+        message: "أمين المستودع يعمل في دولة واحدة فقط.",
+        path: ["placeOfWork"],
+      });
+    }
+
+    const storeId = (data as { assignedStoreId?: string | null }).assignedStoreId?.trim();
+    if (!storeId) {
+      ctx.addIssue({
+        code: "custom",
+        message: "اختر المستودع المخصص لأمين المستودع.",
+        path: ["assignedStoreId"],
+      });
+    }
+  });
+}
+
+const employeeSchema = refineWarehouseKeeper(
+  z.object({
+    ...employeeBaseFields,
+    password: z.string().min(6).max(100),
+  }),
+);
+
+const employeeUpdateSchema = refineWarehouseKeeper(
+  z.object({
+    ...employeeBaseFields,
+    /** Empty string means "leave password unchanged". */
+    password: z.string().max(100).optional().default(""),
+  }),
+);
 
 export type EmployeeListRow = {
   id: string;
@@ -58,6 +104,8 @@ export type EmployeeListRow = {
   username: string | null;
   position: string | null;
   placeOfWork: string | null;
+  assignedStoreId: string | null;
+  assignedStore: { id: string; name: string; country: string; city: string } | null;
   permissions: string[];
   role: UserRole;
   createdAt: string;
@@ -75,6 +123,8 @@ function mapEmployee(u: {
   username: string | null;
   position: string | null;
   placeOfWork: string | null;
+  assignedStoreId: string | null;
+  assignedStore: { id: string; name: string; country: string; city: string } | null;
   permissions: string;
   role: UserRole;
   createdAt: Date;
@@ -87,11 +137,41 @@ function mapEmployee(u: {
     username: u.username,
     position: u.position,
     placeOfWork: u.placeOfWork,
+    assignedStoreId: u.assignedStoreId,
+    assignedStore: u.assignedStore,
     permissions: parsePermissions(u.permissions),
     role: u.role,
     createdAt: u.createdAt.toISOString(),
     image: u.image,
   };
+}
+
+async function validateAssignedStore(
+  adminId: string,
+  permissions: readonly PermissionKey[],
+  placeOfWork: string | null | undefined,
+  assignedStoreId: string | null | undefined,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!permissions.includes("stores")) return { ok: true };
+
+  const storeId = assignedStoreId?.trim();
+  const country = placeOfWork?.trim();
+  if (!storeId || !country) {
+    return { ok: false, error: "دولة العمل والمستودع مطلوبان لأمين المستودع." };
+  }
+
+  const store = await prisma.store.findFirst({
+    where: { id: storeId, userId: adminId },
+    select: { id: true, country: true },
+  });
+  if (!store) {
+    return { ok: false, error: "المستودع المختار غير موجود." };
+  }
+  if (store.country !== country) {
+    return { ok: false, error: "المستودع لا يتبع الدولة المختارة." };
+  }
+
+  return { ok: true };
 }
 
 export async function createEmployee(data: unknown) {
@@ -107,9 +187,29 @@ export async function createEmployee(data: unknown) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  const { name, email, password, username, position, placeOfWork, permissions, image } = parsed.data;
+  const {
+    name,
+    email,
+    password,
+    username,
+    position,
+    placeOfWork,
+    permissions,
+    assignedStoreId,
+    image,
+  } = parsed.data;
 
-  const existingEmail = await prisma.user.findUnique({ where: { email } });
+  const storeCheck = await validateAssignedStore(
+    adminAccess.userId,
+    permissions,
+    placeOfWork,
+    assignedStoreId,
+  );
+  if (!storeCheck.ok) return { success: false as const, error: storeCheck.error };
+
+  const finalEmail = resolveEmployeeEmail(email, username, adminAccess.userId);
+
+  const existingEmail = await prisma.user.findUnique({ where: { email: finalEmail } });
   if (existingEmail) {
     return { success: false as const, error: "البريد الإلكتروني مستخدم مسبقاً." };
   }
@@ -122,18 +222,35 @@ export async function createEmployee(data: unknown) {
   const user = await prisma.user.create({
     data: {
       name,
-      email,
+      email: finalEmail,
       emailVerified: true,
       role: UserRole.USER,
       username,
       position: position?.trim() || null,
       placeOfWork: placeOfWork?.trim() || null,
       permissions: serializePermissions(permissions),
+      assignedStoreId: permissions.includes("stores")
+        ? assignedStoreId?.trim() || null
+        : null,
       image: image ?? null,
       // `adminId` exists in the DB/schema, but some generated client typings omit it in create inputs.
       // Keep runtime behavior correct while unblocking typecheck in production builds.
       adminId: adminAccess.userId,
     } as any,
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      username: true,
+      position: true,
+      placeOfWork: true,
+      assignedStoreId: true,
+      assignedStore: { select: { id: true, name: true, country: true, city: true } },
+      permissions: true,
+      role: true,
+      createdAt: true,
+      image: true,
+    },
   });
 
   await prisma.account.create({
@@ -165,6 +282,8 @@ export async function listEmployees() {
       username: true,
       position: true,
       placeOfWork: true,
+      assignedStoreId: true,
+      assignedStore: { select: { id: true, name: true, country: true, city: true } },
       permissions: true,
       role: true,
       createdAt: true,
@@ -184,7 +303,7 @@ export async function updateEmployee(id: string, data: unknown) {
 
   const target = await prisma.user.findUnique({
     where: { id },
-    select: { id: true, role: true },
+    select: { id: true, role: true, adminId: true },
   });
   if (!target) return { success: false as const, error: "الموظف غير موجود." };
   if (target.role === UserRole.ADMIN) {
@@ -196,14 +315,38 @@ export async function updateEmployee(id: string, data: unknown) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  const { name, email, password, username, position, placeOfWork, permissions, image } = parsed.data;
+  const {
+    name,
+    email,
+    password,
+    username,
+    position,
+    placeOfWork,
+    permissions,
+    assignedStoreId,
+    image,
+  } = parsed.data;
+
+  const adminAccess = await getDashboardAccess();
+  if (!adminAccess) return { success: false as const, error: "Unauthorized" };
+
+  const storeCheck = await validateAssignedStore(
+    adminAccess.userId,
+    permissions,
+    placeOfWork,
+    assignedStoreId,
+  );
+  if (!storeCheck.ok) return { success: false as const, error: storeCheck.error };
 
   if (password && password.length > 0 && password.length < 6) {
     return { success: false as const, error: "كلمة المرور يجب ألا تقل عن 6 أحرف." };
   }
 
+  const ownerAdminId = target.adminId ?? adminAccess.userId;
+  const finalEmail = resolveEmployeeEmail(email, username, ownerAdminId);
+
   const emailClash = await prisma.user.findFirst({
-    where: { email, NOT: { id } },
+    where: { email: finalEmail, NOT: { id } },
     select: { id: true },
   });
   if (emailClash) {
@@ -222,12 +365,29 @@ export async function updateEmployee(id: string, data: unknown) {
     where: { id },
     data: {
       name,
-      email,
+      email: finalEmail,
       username,
       position: position?.trim() || null,
       placeOfWork: placeOfWork?.trim() || null,
       permissions: serializePermissions(permissions),
+      assignedStoreId: permissions.includes("stores")
+        ? assignedStoreId?.trim() || null
+        : null,
       image: image === undefined ? undefined : image,
+    },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      username: true,
+      position: true,
+      placeOfWork: true,
+      assignedStoreId: true,
+      assignedStore: { select: { id: true, name: true, country: true, city: true } },
+      permissions: true,
+      role: true,
+      createdAt: true,
+      image: true,
     },
   });
 

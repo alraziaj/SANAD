@@ -1,4 +1,5 @@
 import { getSettings } from "@/backend/actions/settings-actions";
+import { getStores } from "@/backend/actions/store-actions";
 import { getVehicles } from "@/backend/actions/vehicle-actions";
 import { listEmployees } from "@/backend/actions/employee-actions";
 import { getDashboardAccess, requirePermissionOrRedirect } from "@/backend/auth-utils";
@@ -56,8 +57,9 @@ export default async function DashboardSettingsPage() {
       ? initialInternationalWeightUnitRaw.trim()
       : "kg";
 
-  const vehiclesRes = await getVehicles();
+  const [vehiclesRes, storesRes] = await Promise.all([getVehicles(), getStores()]);
   const initialVehicles = vehiclesRes.success ? vehiclesRes.data : [];
+  const initialStores = storesRes.success ? storesRes.data : [];
 
   const access = await getDashboardAccess();
   const isAdmin = access?.role === UserRole.ADMIN;
@@ -69,6 +71,7 @@ export default async function DashboardSettingsPage() {
       initialCountries={initialCountries}
       initialCountryCurrencyMap={initialCountryCurrencyMap}
       initialVehicles={initialVehicles}
+      initialStores={initialStores}
       initialDefaultCurrency={initialDefaultCurrency}
       initialVatPercent={initialVatPercent}
       initialTaxRatesByCurrency={initialTaxRatesByCurrency}

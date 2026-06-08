@@ -9,15 +9,18 @@ import { PREDEFINED_COUNTRIES } from "@/frontend/constants/predefined-countries"
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SettingsResetSection } from "./settings-reset-section";
+import { SettingsStoresSection } from "./settings-stores-section";
 import { SettingsVehiclesSection } from "./settings-vehicles-section";
 import { EmployeesPageClient } from "@/app/dashboard/employees/employees-page-client";
+import type { Store } from "@/generated/prisma/browser";
 
-type SettingsTab = "countries" | "vat" | "stats" | "vehicles" | "employees" | "reset";
+type SettingsTab = "countries" | "vat" | "stats" | "vehicles" | "stores" | "employees" | "reset";
 
 type Props = {
   initialCountries: string[];
   initialCountryCurrencyMap: Record<string, string>;
   initialVehicles: Vehicle[];
+  initialStores: Store[];
   initialDefaultCurrency: string;
   initialVatPercent: number;
   initialTaxRatesByCurrency: Record<string, unknown>;
@@ -59,6 +62,7 @@ const BASE_TABS: { id: SettingsTab; label: string }[] = [
   { id: "vat", label: "إعدادات الضريبة" },
   { id: "stats", label: "العملة وأسعار الصرف" },
   { id: "vehicles", label: "المركبات والسائقون" },
+  { id: "stores", label: "المستودعات" },
   { id: "reset", label: "إعادة ضبط" },
 ];
 
@@ -68,6 +72,7 @@ export function SettingsPageClient({
   initialCountries,
   initialCountryCurrencyMap,
   initialVehicles,
+  initialStores,
   initialDefaultCurrency,
   initialVatPercent,
   initialTaxRatesByCurrency,
@@ -79,7 +84,7 @@ export function SettingsPageClient({
   initialEmployees,
 }: Props) {
   const TABS = isAdmin
-    ? [...BASE_TABS.slice(0, 4), EMPLOYEES_TAB, ...BASE_TABS.slice(4)]
+    ? [...BASE_TABS.slice(0, 5), EMPLOYEES_TAB, ...BASE_TABS.slice(5)]
     : BASE_TABS;
   const [activeTab, setActiveTab] = useState<SettingsTab>("countries");
   /** Toggle map: country name → active */
@@ -746,6 +751,10 @@ export function SettingsPageClient({
           </section>
         ) : null}
 
+        {activeTab === "stores" ? (
+          <SettingsStoresSection initialStores={initialStores} approvedCountries={countries} />
+        ) : null}
+
         {activeTab === "vehicles" ? (
           <SettingsVehiclesSection initialVehicles={initialVehicles} approvedCountries={countries} />
         ) : null}
@@ -754,6 +763,7 @@ export function SettingsPageClient({
           <EmployeesPageClient
             initialEmployees={initialEmployees}
             operatingCountries={countries}
+            stores={initialStores}
           />
         ) : null}
 

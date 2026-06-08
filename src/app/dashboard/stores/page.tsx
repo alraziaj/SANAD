@@ -1,14 +1,25 @@
-import { getStores } from "@/backend/actions/store-actions";
-import { getSettings } from "@/backend/actions/settings-actions";
-import { requirePermissionOrRedirect } from "@/backend/auth-utils";
-import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
-import { StoresPageClient } from "./stores-page-client";
+import { getClientOptions } from "@/backend/actions/client-actions";
+import {
+  getStoreMovements,
+  getStores,
+  listWarehouseKeepers,
+} from "@/backend/actions/store-actions";
+import { getDashboardAccess, requirePermissionOrRedirect } from "@/backend/auth-utils";
+import { UserRole } from "@/generated/prisma/client";
+import { StoresPageClient, type StoreMovementRow } from "./stores-page-client";
 
 export default async function DashboardStoresPage() {
   await requirePermissionOrRedirect("stores");
-  const [storesRes, settingsRes] = await Promise.all([getStores(), getSettings()]);
+  const access = await getDashboardAccess();
+  const isAdmin = access?.role === UserRole.ADMIN;
+  const [movementsRes, storesRes, keepersRes, clientsRes] = await Promise.all([
+    getStoreMovements(),
+    getStores(),
+    listWarehouseKeepers(),
+    isAdmin ? getClientOptions({ limit: 500 }) : Promise.resolve(null),
+  ]);
 
-  if (!storesRes.success || !settingsRes.success) {
+  if (!movementsRes.success || !storesRes.success || !keepersRes.success) {
     return (
       <div dir="rtl" lang="ar">
         <h1 className="text-2xl font-bold text-brand-dark">المستودعات</h1>
@@ -19,9 +30,15 @@ export default async function DashboardStoresPage() {
     );
   }
 
-  const operatingCountries = parseOperatingCountries(settingsRes.data.operatingCountries);
+  const clients = clientsRes?.success ? clientsRes.data : [];
 
   return (
-    <StoresPageClient initialStores={storesRes.data} operatingCountries={operatingCountries} />
+    <StoresPageClient
+      initialMovements={movementsRes.data as StoreMovementRow[]}
+      stores={storesRes.data}
+      keepers={keepersRes.data}
+      isAdmin={isAdmin}
+      clients={clients}
+    />
   );
 }

@@ -1,9 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/backend/prisma";
 import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
+import { getExchangeSettings } from "@/backend/exchange-settings";
+import { interCompanyPurchaseInvoiceWhere } from "@/backend/internal-company";
+import {
+  interCompanySellerEntity,
+  internalCompanyLabelAr,
+} from "@/frontend/constants/internal-companies";
+import {
+  convertCurrencyAmount,
+  type ExchangeSettings,
+} from "@/frontend/currency/exchange-rates";
 import JSZip from "jszip";
 import * as XLSX from "xlsx";
-import { InvoiceStatus } from "@/generated/prisma/enums";
+import { InternalCompanyEntity, InvoiceStatus } from "@/generated/prisma/enums";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,6 +37,14 @@ function formatDate(d: Date): string {
 
 function fmt(n: number): string {
   return n.toFixed(2);
+}
+
+/** ZATCA import/export reports are SAR-only — convert foreign amounts using settings exchange rates. */
+function convertToSar(amount: number, fromCurrency: string, exchange: ExchangeSettings | null): number {
+  const from = String(fromCurrency ?? "SAR").trim().toUpperCase();
+  if (from === "SAR") return amount;
+  if (!exchange) return amount;
+  return convertCurrencyAmount(amount, from, "SAR", exchange) ?? amount;
 }
 
 function xlsxBuffer(wb: XLSX.WorkBook): Buffer {
@@ -166,7 +184,7 @@ export async function GET(request: NextRequest) {
     let invoices: any[], purchases: any[], paymentReceipts: any[];
     // International export/import are Saudi-only by ZATCA scope — locked to SAR data regardless of caller's currency.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let internationalInvoices: any[], internationalPurchases: any[];
+    let internationalInvoices: any[], internationalPurchases: any[], interCompanyImports: any[];
 
     if (isDemo) {
       const demo = makeDemoData(currency);
@@ -175,9 +193,17 @@ export async function GET(request: NextRequest) {
       paymentReceipts = demo.paymentReceipts;
       internationalInvoices = [];
       internationalPurchases = [];
+      interCompanyImports = [];
     } else {
+      const interCompanyImportWhere = interCompanyPurchaseInvoiceWhere(
+        "SAR",
+        ownerId,
+        { gte: start, lte: end },
+        { status: { not: InvoiceStatus.CANCELLED } },
+      );
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      [invoices, purchases, paymentReceipts, internationalInvoices, internationalPurchases] = await Promise.all([
+      [invoices, purchases, paymentReceipts, internationalInvoices, internationalPurchases, interCompanyImports] =
+        await Promise.all([
         (prisma.invoice as any).findMany({
           where: {
             userId: ownerId,
@@ -246,8 +272,21 @@ export async function GET(request: NextRequest) {
           },
           orderBy: { issueDate: "asc" },
         }),
+        // Saudi imports — inter-company (e.g. Bahrain entity → Saudi linked client, billed in BHD)
+        interCompanyImportWhere
+          ? (prisma.invoice as any).findMany({
+              where: interCompanyImportWhere,
+              include: {
+                client: { select: { name: true, taxId: true, company: true } },
+                items: { orderBy: { sortOrder: "asc" } },
+              },
+              orderBy: { issueDate: "asc" },
+            })
+          : Promise.resolve([]),
       ]);
     }
+
+    const exchange: ExchangeSettings | null = isDemo ? null : await getExchangeSettings();
 
     // ─── Generate all file buffers ────────────────────────────────────────────
 
@@ -559,9 +598,14 @@ export async function GET(request: NextRequest) {
 
     // ── 6. International Purchases (Imports) — standalone XLSX ───────────────
     // يحترم نسبة الضريبة المسجَّلة على كل فاتورة مشتريات استيراد.
-    const intlPurchaseRows = internationalPurchases.map((p: any) => {
-      const subtotal = safeMoney(p.subtotal);
-      const tax = safeMoney(p.taxAmount);
+    const saudiImportSeller = internalCompanyLabelAr(
+      interCompanySellerEntity(InternalCompanyEntity.SAUDI),
+    );
+    const customsImportRows = internationalPurchases.map((p: any) => {
+      const invCur = String(p.currency ?? "SAR").trim().toUpperCase();
+      const subtotal = convertToSar(safeMoney(p.subtotal), invCur, exchange);
+      const tax = convertToSar(safeMoney(p.taxAmount), invCur, exchange);
+      const total = convertToSar(safeMoney(p.total), invCur, exchange);
       const qty = (p.items as any[]).reduce((s: number, it: any) => s + safeMoney(it.quantity), 0);
       const type = p.paymentType === "CUSTOMS" ? "جمارك"
         : p.paymentType === "SALARIES" ? "رواتب"
@@ -573,14 +617,37 @@ export async function GET(request: NextRequest) {
         "قيمة المشتريات": fmt(subtotal),
         "ضريبة القيمة المضافة": fmt(tax),
         "نسبة الضريبة %": fmt(safeMoney(p.taxRate)),
-        "إجمالي الفاتورة": fmt(safeMoney(p.total)),
+        "إجمالي الفاتورة": fmt(total),
         "اسم المورد": p.supplierName ?? "",
         "رقم التسجيل الضريبي للمورد": (p.supplierTaxId as string | null | undefined)?.trim() || "—",
         "نوعية المشتريات": type,
         "كمية المشتريات": fmt(qty),
-        "العملة": String(p.currency ?? "").toUpperCase(),
+        "العملة": "SAR",
       };
     });
+    const interCompanyImportRows = interCompanyImports.map((inv: any) => {
+      const invCur = String(inv.currency ?? "BHD").trim().toUpperCase();
+      const subtotal = convertToSar(safeMoney(inv.subtotal), invCur, exchange);
+      const tax = convertToSar(safeMoney(inv.taxAmount), invCur, exchange);
+      const total = convertToSar(safeMoney(inv.total), invCur, exchange);
+      const qty = (inv.items as any[]).reduce((s: number, it: any) => s + safeMoney(it.quantity), 0);
+      return {
+        "رقم الفاتورة": inv.invoiceNumber,
+        "تاريخ الفاتورة": formatDate(inv.issueDate),
+        "قيمة المشتريات": fmt(subtotal),
+        "ضريبة القيمة المضافة": fmt(tax),
+        "نسبة الضريبة %": fmt(safeMoney(inv.taxRate)),
+        "إجمالي الفاتورة": fmt(total),
+        "اسم المورد": saudiImportSeller,
+        "رقم التسجيل الضريبي للمورد": "—",
+        "نوعية المشتريات": "استيراد — شركة مرتبطة",
+        "كمية المشتريات": fmt(qty),
+        "العملة": "SAR",
+      };
+    });
+    const intlPurchaseRows = [...customsImportRows, ...interCompanyImportRows].sort((a, b) =>
+      String(a["تاريخ الفاتورة"]).localeCompare(String(b["تاريخ الفاتورة"])),
+    );
 
     const intlPurchasesWb = XLSX.utils.book_new();
     const intlPurchasesWs = makeSheet(intlPurchaseRows.length > 0 ? intlPurchaseRows : [

@@ -311,6 +311,7 @@ export const ar = {
     login: {
       title: "تسجيل الدخول",
       email: "البريد الإلكتروني",
+      identifier: "اسم المستخدم أو البريد الإلكتروني",
       password: "كلمة المرور",
       submit: "دخول",
       loading: "جاري الدخول…",

@@ -33,3 +33,10 @@ export function internalCompanyCurrency(entity: InternalCompanyEntity): "BHD" | 
 export function interCompanySourceCurrency(buyerEntity: InternalCompanyEntity): "BHD" | "SAR" {
   return buyerEntity === InternalCompanyEntity.BAHRAIN ? "SAR" : "BHD";
 }
+
+/** Seller entity when the linked client represents the buyer. */
+export function interCompanySellerEntity(buyerEntity: InternalCompanyEntity): InternalCompanyEntity {
+  return buyerEntity === InternalCompanyEntity.BAHRAIN
+    ? InternalCompanyEntity.SAUDI
+    : InternalCompanyEntity.BAHRAIN;
+}

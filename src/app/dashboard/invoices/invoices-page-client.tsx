@@ -21,6 +21,7 @@ import { ConfirmedInvoiceDeleteWarningDialog } from "@/components/dashboard/conf
 import { InvoiceEmailPreviewDialog } from "@/components/dashboard/invoice-email-preview-dialog";
 import { InvoiceWhatsAppPreviewDialog } from "@/components/dashboard/invoice-whatsapp-preview-dialog";
 import { ReceiptWhatsAppPreviewDialog } from "@/components/dashboard/receipt-whatsapp-preview-dialog";
+import { InvoicePartialClaimDialog } from "@/components/dashboard/invoice-partial-claim-dialog";
 import { PaymentReceiptDialog } from "@/components/dashboard/payment-receipt-dialog";
 import { InvoiceBulkDialog } from "@/components/dashboard/invoice-bulk-dialog";
 import { InvoiceUnpaidPdfDialog } from "@/components/dashboard/invoice-unpaid-pdf-dialog";
@@ -52,6 +53,7 @@ import {
   RefreshCw,
   Search,
   Send,
+  Split,
   TrendingDown,
   TrendingUp,
   Trash2,
@@ -310,7 +312,6 @@ type Props = {
   taxRatesByCurrency: Record<string, unknown>;
   internationalWeightRequired: boolean;
   internationalWeightUnit: string;
-  warehouses: Array<{ id: string; name: string; country: string; city: string }>;
   /** null = admin/no restriction. string[] = allowed currency codes for this employee. */
   employeeCurrencies?: string[] | null;
   /** يسمح بتعديل بنود الفاتورة بعد التأكيد (غير المسودة) مع تحذير — حساب info@tamayozline.com فقط. */
@@ -328,7 +329,6 @@ export function InvoicesPageClient({
   taxRatesByCurrency,
   internationalWeightRequired,
   internationalWeightUnit,
-  warehouses,
   employeeCurrencies,
   canEditConfirmedInvoiceBody = false,
 }: Props) {
@@ -528,7 +528,6 @@ export function InvoicesPageClient({
   const [addFromCity, setAddFromCity] = useState("");
   const [addToCountry, setAddToCountry] = useState("");
   const [addToCity, setAddToCity] = useState("");
-  const [addStoreId, setAddStoreId] = useState("");
   const [lines, setLines] = useState<LineDraft[]>(() => [newLine()]);
   /** كجم — يظهر ويُحفَظ مع العملة SAR فقط */
   const [addTotalWeightKg, setAddTotalWeightKg] = useState("");
@@ -585,6 +584,7 @@ export function InvoicesPageClient({
   const [adjustmentSaving, setAdjustmentSaving] = useState(false);
 
   const [paymentReceiptTarget, setPaymentReceiptTarget] = useState<InvoiceListRow | null>(null);
+  const [partialClaimTarget, setPartialClaimTarget] = useState<InvoiceListRow | null>(null);
 
   const invoiceActionIcon = "h-5 w-5 shrink-0";
 
@@ -894,7 +894,6 @@ export function InvoicesPageClient({
     setAddFromCity("");
     setAddToCountry("");
     setAddToCity("");
-    setAddStoreId("");
     setLines([newLine()]);
     setAddTotalWeightKg("");
     setAddInternationalWeight("");
@@ -929,7 +928,6 @@ export function InvoicesPageClient({
     setAddFromCity(inv.fromCity ?? "");
     setAddToCountry(inv.toCountry ?? "");
     setAddToCity(inv.toCity ?? "");
-    setAddStoreId(inv.storeId ?? "");
     setLines(
       inv.items.length > 0
         ? [...inv.items]
@@ -1253,7 +1251,6 @@ export function InvoicesPageClient({
         fromCity: isInternational || routeEnabled ? addFromCity.trim() : "",
         toCountry: isInternational || routeEnabled ? addToCountry : "",
         toCity: isInternational || routeEnabled ? addToCity.trim() : "",
-        ...(addStoreId.trim() ? { storeId: addStoreId.trim() } : {}),
         docType,
         periodFrom: docType === "STORAGE" && periodFrom ? periodFrom : null,
         periodTo: docType === "STORAGE" && periodTo ? periodTo : null,
@@ -1337,6 +1334,11 @@ export function InvoicesPageClient({
     if (inv.status === InvoiceStatus.CANCELLED) return false;
     if (inv.status === InvoiceStatus.DRAFT) return false;
     return isFullyPaid(inv);
+  }
+
+  function canPartialClaim(inv: InvoiceListRow): boolean {
+    if (inv.status === InvoiceStatus.CANCELLED) return false;
+    return inv.total > 1e-4;
   }
 
   function openAdjustmentModal(kind: "credit" | "debit", inv: InvoiceListRow) {
@@ -2238,6 +2240,13 @@ export function InvoicesPageClient({
                             disabled: archived || rowDisabled,
                           },
                           {
+                            id: "partial-claim",
+                            label: "تجزيئ الفاتورة / مطالبة جزء من فاتورة",
+                            icon: <Split className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
+                            onClick: () => setPartialClaimTarget(inv),
+                            disabled: archived || rowDisabled || !canPartialClaim(inv),
+                          },
+                          {
                             id: "attachments",
                             label: "مستندات مرافقة",
                             icon: <Paperclip className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
@@ -2507,6 +2516,13 @@ export function InvoicesPageClient({
                               ),
                               onClick: () => setPaymentReceiptTarget(inv),
                               disabled: archived || rowDisabled,
+                            },
+                            {
+                              id: "partial-claim",
+                              label: "تجزيئ الفاتورة / مطالبة جزء من فاتورة",
+                              icon: <Split className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
+                              onClick: () => setPartialClaimTarget(inv),
+                              disabled: archived || rowDisabled || !canPartialClaim(inv),
                             },
                             {
                               id: "attachments",
@@ -3116,28 +3132,6 @@ export function InvoicesPageClient({
                                   إلغاء
                                 </button>
                               </div>
-                            </div>
-                          ) : null}
-                          {warehouses.length > 0 ? (
-                            <div className="sm:col-span-2">
-                              <label className="mb-1 block text-sm font-medium text-gray-700">
-                                المستودع (اختياري)
-                              </label>
-                              <p className="mb-2 text-xs text-gray-500">
-                                لربط الفاتورة بموقع تخزين؛ يُعرض ضمن صفحة المستودعات ولاحقاً في خيارات الشحن.
-                              </p>
-                              <select
-                                value={addStoreId}
-                                onChange={(e) => setAddStoreId(e.target.value)}
-                                className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                              >
-                                <option value="">— بدون —</option>
-                                {warehouses.map((w) => (
-                                  <option key={w.id} value={w.id}>
-                                    {w.name} ({w.country} — {w.city})
-                                  </option>
-                                ))}
-                              </select>
                             </div>
                           ) : null}
                           <div>
@@ -4605,6 +4599,26 @@ export function InvoicesPageClient({
         onClose={() => setAcctStmtOpen(false)}
         clients={clients}
       />
+
+      {partialClaimTarget ? (
+        <InvoicePartialClaimDialog
+          invoice={{
+            id: partialClaimTarget.id,
+            invoiceNumber: partialClaimTarget.invoiceNumber,
+            total: partialClaimTarget.total,
+            subtotal: partialClaimTarget.subtotal,
+            taxAmount: partialClaimTarget.taxAmount,
+            taxRate: partialClaimTarget.taxRate,
+            amountPaid: partialClaimTarget.amountPaid,
+            currency: partialClaimTarget.currency,
+            client: {
+              name: partialClaimTarget.client.name,
+              company: partialClaimTarget.client.company,
+            },
+          }}
+          onClose={() => setPartialClaimTarget(null)}
+        />
+      ) : null}
 
       {paymentReceiptTarget ? (
         <PaymentReceiptDialog

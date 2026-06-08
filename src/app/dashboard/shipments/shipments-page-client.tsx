@@ -1,6 +1,7 @@
 "use client";
 
 import { assignInvoiceToTrip, updateInvoiceLogisticsRoute } from "@/backend/actions/invoice-actions";
+import { assignInvoiceToStore } from "@/backend/actions/store-actions";
 import {
   continueInvoiceShipment,
   createShipmentTrip,
@@ -22,6 +23,7 @@ import {
   MapPin,
   Plus,
   Truck,
+  Warehouse,
   X,
 } from "lucide-react";
 
@@ -285,6 +287,11 @@ export function ShipmentsPageClient({
   const [reToCity, setReToCity] = useState("");
   const [reSaving, setReSaving] = useState(false);
 
+  const [storeLinkOpen, setStoreLinkOpen] = useState(false);
+  const [storeLinkTarget, setStoreLinkTarget] = useState<InvoiceLogisticsRow | null>(null);
+  const [storeLinkStoreId, setStoreLinkStoreId] = useState("");
+  const [storeLinkSaving, setStoreLinkSaving] = useState(false);
+
   const eligibleVehicles = useMemo(() => {
     if (!fromCountry || !toCountry) return [];
     return initialVehicles.filter((v) => {
@@ -490,6 +497,39 @@ export function ShipmentsPageClient({
     }
     setReToCountry(p.country);
     setReToCity("");
+  }
+
+  function openStoreLinkModal(inv: InvoiceLogisticsRow) {
+    setMsg(null);
+    setStoreLinkTarget(inv);
+    setStoreLinkStoreId(inv.storeId ?? "");
+    setStoreLinkOpen(true);
+  }
+
+  async function handleStoreLinkSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!storeLinkTarget || !storeLinkStoreId.trim()) {
+      setMsg({ kind: "err", text: "اختر المستودع." });
+      return;
+    }
+    setStoreLinkSaving(true);
+    setMsg(null);
+    try {
+      const r = await assignInvoiceToStore({
+        invoiceId: storeLinkTarget.id,
+        storeId: storeLinkStoreId.trim(),
+      });
+      if (!r.success) {
+        setMsg({ kind: "err", text: r.error });
+        return;
+      }
+      setStoreLinkOpen(false);
+      setStoreLinkTarget(null);
+      setMsg({ kind: "ok", text: "تم ربط الفاتورة بالمستودع." });
+      router.refresh();
+    } finally {
+      setStoreLinkSaving(false);
+    }
   }
 
   function openRouteEditModal(inv: InvoiceLogisticsRow) {
@@ -873,6 +913,13 @@ export function ShipmentsPageClient({
                               onClick: () => openContinuationModal(inv),
                               disabled: !canContinue,
                             },
+                            {
+                              id: "store",
+                              label: "ربط بمستودع",
+                              icon: <Warehouse className="h-4 w-4 text-brand-dark" aria-hidden />,
+                              onClick: () => openStoreLinkModal(inv),
+                              disabled: warehouseOptions.length === 0,
+                            },
                           ]}
                         />
                       </div>
@@ -1035,6 +1082,13 @@ export function ShipmentsPageClient({
                               icon: <CornerDownRight className="h-4 w-4 text-brand-dark" aria-hidden />,
                               onClick: () => openContinuationModal(inv),
                               disabled: !canContinue,
+                            },
+                            {
+                              id: "store",
+                              label: "ربط بمستودع",
+                              icon: <Warehouse className="h-4 w-4 text-brand-dark" aria-hidden />,
+                              onClick: () => openStoreLinkModal(inv),
+                              disabled: warehouseOptions.length === 0,
                             },
                           ]}
                         />
@@ -1613,6 +1667,66 @@ export function ShipmentsPageClient({
                   className="rounded-lg bg-brand-dark px-5 py-2 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
                 >
                   {updatingTripId === postponeTarget.id ? "جاري الحفظ…" : "تأكيد التأجيل"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {storeLinkOpen && storeLinkTarget ? (
+        <div className="fixed inset-0 z-[2147483646] flex items-center justify-center p-4" dir="rtl" lang="ar">
+          <button
+            type="button"
+            className="absolute inset-0 bg-slate-900/55"
+            aria-label="إغلاق"
+            onClick={() => setStoreLinkOpen(false)}
+          />
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-brand-dark">ربط فاتورة بمستودع</h2>
+              <button
+                type="button"
+                onClick={() => setStoreLinkOpen(false)}
+                className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="mb-4 text-sm text-gray-600">
+              الفاتورة: <span className="font-semibold" dir="ltr">{storeLinkTarget.invoiceNumber}</span>
+            </p>
+            <form onSubmit={(e) => void handleStoreLinkSubmit(e)} className="space-y-4">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">المستودع</label>
+                <select
+                  value={storeLinkStoreId}
+                  onChange={(e) => setStoreLinkStoreId(e.target.value)}
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2"
+                  required
+                >
+                  <option value="">— اختر المستودع —</option>
+                  {warehouseOptions.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name} ({w.country} — {w.city})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setStoreLinkOpen(false)}
+                  className="rounded-lg border border-gray-300 px-4 py-2 text-sm"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  disabled={storeLinkSaving}
+                  className="rounded-lg bg-brand-light px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                >
+                  {storeLinkSaving ? "جاري الربط…" : "ربط"}
                 </button>
               </div>
             </form>

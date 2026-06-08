@@ -1,6 +1,5 @@
 import { ensureGeneralClient, getClientOptions } from "@/backend/actions/client-actions";
 import { getInvoices } from "@/backend/actions/invoice-actions";
-import { getStores } from "@/backend/actions/store-actions";
 import { getSettings } from "@/backend/actions/settings-actions";
 import { getSession, requirePermissionOrRedirect } from "@/backend/auth-utils";
 import { canEditConfirmedInvoiceBody } from "@/backend/confirmed-invoice-edit-privilege";
@@ -23,16 +22,15 @@ export default async function DashboardInvoicesPage() {
   const access = await requirePermissionOrRedirect("invoices");
   const session = await getSession();
   const privilegedConfirmedEdit = canEditConfirmedInvoiceBody(session?.user?.email);
-  const [general, invRes, clientsRes, settingsRes, storesRes] = await Promise.all([
+  const [general, invRes, clientsRes, settingsRes] = await Promise.all([
     ensureGeneralClient(),
     // Default to showing all invoices so newly created manual invoices don't "disappear" after refresh.
     getInvoices({ limit: 500 }),
     getClientOptions({ limit: 500 }),
     getSettings(),
-    getStores(),
   ]);
 
-  if (!general.success || !invRes.success || !clientsRes.success || !settingsRes.success || !storesRes.success) {
+  if (!general.success || !invRes.success || !clientsRes.success || !settingsRes.success) {
     return (
       <div>
         <h1 className="text-2xl font-bold text-brand-dark">الفواتير</h1>
@@ -60,13 +58,6 @@ export default async function DashboardInvoicesPage() {
   const countryCurrencyMap = parseCountryCurrencyMap(settingsRes.data);
   const employeeCurrencies = resolveEmployeeCurrencies(access, countryCurrencyMap);
 
-  const warehouses = storesRes.data.map((s) => ({
-    id: s.id,
-    name: s.name,
-    country: s.country,
-    city: s.city,
-  }));
-
   return (
     <InvoicesPageClient
       initialInvoices={invRes.data.data}
@@ -79,7 +70,6 @@ export default async function DashboardInvoicesPage() {
       taxRatesByCurrency={taxRatesByCurrency}
       internationalWeightRequired={internationalWeightRequired}
       internationalWeightUnit={internationalWeightUnit}
-      warehouses={warehouses}
       employeeCurrencies={employeeCurrencies}
       canEditConfirmedInvoiceBody={privilegedConfirmedEdit}
     />

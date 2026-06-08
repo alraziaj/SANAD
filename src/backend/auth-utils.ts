@@ -24,6 +24,7 @@ export type DashboardAccess = {
   role: UserRole;
   permissions: string[];
   placeOfWork: string | null;
+  assignedStoreId: string | null;
 };
 
 /**
@@ -36,7 +37,14 @@ export async function getDashboardAccess(requestHeaders?: Headers): Promise<Dash
   if (!userId) return null;
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, role: true, permissions: true, placeOfWork: true, adminId: true },
+    select: {
+      id: true,
+      role: true,
+      permissions: true,
+      placeOfWork: true,
+      adminId: true,
+      assignedStoreId: true,
+    },
   });
   if (!user) return null;
   return {
@@ -44,6 +52,7 @@ export async function getDashboardAccess(requestHeaders?: Headers): Promise<Dash
     role: user.role,
     permissions: parsePermissions(user.permissions),
     placeOfWork: user.placeOfWork ?? null,
+    assignedStoreId: user.assignedStoreId ?? null,
   };
 }
 
@@ -70,6 +79,13 @@ export function parsePermissions(raw: string | null | undefined): string[] {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+/** Employee with stores permission only — limited to warehouse tab. */
+export function isStoresOnlyAccess(access: DashboardAccess): boolean {
+  if (access.role === UserRole.ADMIN) return false;
+  const p = access.permissions;
+  return p.length === 1 && p[0] === "stores";
 }
 
 /** Throws `Unauthorized` for unauthenticated users, and `Forbidden` for non-admins. */
@@ -99,6 +115,8 @@ export async function requirePermissionOrRedirect(
   const access = await getDashboardAccess(requestHeaders);
   if (!access) redirect("/login");
   if (access.role === UserRole.ADMIN) return access;
-  if (!access.permissions.includes(permission)) redirect("/dashboard");
+  if (!access.permissions.includes(permission)) {
+    redirect(isStoresOnlyAccess(access) ? "/dashboard/stores" : "/dashboard");
+  }
   return access;
 }

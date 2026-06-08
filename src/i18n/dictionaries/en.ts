@@ -314,6 +314,7 @@ export const en: Messages = {
     login: {
       title: "Log in",
       email: "Email",
+      identifier: "Username or email",
       password: "Password",
       submit: "Sign in",
       loading: "Signing in…",

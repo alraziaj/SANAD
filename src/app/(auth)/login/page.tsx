@@ -1,5 +1,6 @@
 "use client";
 
+import { resolveLoginEmail } from "@/backend/actions/auth-actions";
 import { signIn, useSession } from "@/frontend/auth-client";
 import { useLocale } from "@/i18n/locale-context";
 import { LoadingOverlay } from "@/components/ui/loading-overlay";
@@ -37,7 +38,7 @@ export default function LoginPage() {
     [searchParams],
   );
   const { data: session, isPending: sessionLoading } = useSession();
-  const [email, setEmail] = useState("");
+  const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -53,7 +54,14 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      const res = await signIn.email({ email, password });
+      const resolved = await resolveLoginEmail(loginId);
+      if (!resolved.success) {
+        setError(resolved.error);
+        setLoading(false);
+        return;
+      }
+
+      const res = await signIn.email({ email: resolved.email, password });
       if (res.error) {
         setError(messageFromAuthError(res.error) ?? a.error);
         setLoading(false);
@@ -77,18 +85,18 @@ export default function LoginPage() {
       <h1 className="mb-6 text-center text-2xl font-bold text-brand-dark">{a.title}</h1>
       <form onSubmit={onSubmit} className="space-y-4">
         <div>
-          <label htmlFor="email" className="mb-1 block text-sm font-medium text-gray-700">
-            {a.email}
+          <label htmlFor="loginId" className="mb-1 block text-sm font-medium text-gray-700">
+            {a.identifier}
           </label>
           <input
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="email"
+            id="loginId"
+            name="loginId"
+            type="text"
+            autoComplete="username"
             required
             dir="ltr"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            value={loginId}
+            onChange={(e) => setLoginId(e.target.value)}
             className="w-full rounded-lg border border-gray-300 px-4 py-3 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
           />
         </div>

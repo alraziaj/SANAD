@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import type { Store } from "@/generated/prisma/browser";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AtSign,
@@ -23,6 +24,7 @@ import {
   updateEmployee,
   type EmployeeListRow,
 } from "@/backend/actions/employee-actions";
+import { isPlaceholderEmployeeEmail } from "@/backend/employee-email";
 
 type PermissionKey =
   | "stats"
@@ -56,6 +58,8 @@ type FormState = {
   username: string;
   position: string;
   placesOfWork: string[];
+  workCountry: string;
+  assignedStoreId: string;
   permissions: PermissionKey[];
   image: string | null;
 };
@@ -67,9 +71,15 @@ const EMPTY: FormState = {
   username: "",
   position: "",
   placesOfWork: [],
+  workCountry: "",
+  assignedStoreId: "",
   permissions: [],
   image: null,
 };
+
+function isWarehouseKeeperForm(permissions: PermissionKey[]): boolean {
+  return permissions.includes("stores");
+}
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
@@ -85,9 +95,11 @@ function fileToDataUrl(file: File): Promise<string> {
 export function EmployeesPageClient({
   initialEmployees,
   operatingCountries,
+  stores,
 }: {
   initialEmployees: EmployeeListRow[];
   operatingCountries: string[];
+  stores: Store[];
 }) {
   const [employees, setEmployees] = useState<EmployeeListRow[]>(initialEmployees);
   const [form, setForm] = useState<FormState>(EMPTY);
@@ -103,18 +115,35 @@ export function EmployeesPageClient({
     setAddOpen(true);
   }
 
+  function openAddWarehouseKeeper() {
+    setEditingId(null);
+    setForm({
+      ...EMPTY,
+      position: "أمين مستودع",
+      permissions: ["stores"],
+    });
+    setAddOpen(true);
+  }
+
   function openEditDialog(emp: EmployeeListRow) {
+    const perms = emp.permissions.filter((p): p is PermissionKey =>
+      PERMISSIONS.some((x) => x.key === p),
+    );
+    const keeper = isWarehouseKeeperForm(perms);
+    const places = emp.placeOfWork ? emp.placeOfWork.split(",").map((s) => s.trim()).filter(Boolean) : [];
     setEditingId(emp.id);
     setForm({
       name: emp.name,
-      email: emp.email,
+      email: isPlaceholderEmployeeEmail(emp.email) ? "" : emp.email,
       password: "",
       username: emp.username ?? "",
       position: emp.position ?? "",
-      placesOfWork: emp.placeOfWork ? emp.placeOfWork.split(",").map((s) => s.trim()).filter(Boolean) : [],
-      permissions: emp.permissions.filter((p): p is PermissionKey =>
-        PERMISSIONS.some((x) => x.key === p),
-      ),
+      placesOfWork: keeper ? [] : places,
+      workCountry: keeper
+        ? emp.assignedStore?.country ?? places[0] ?? ""
+        : "",
+      assignedStoreId: emp.assignedStoreId ?? "",
+      permissions: perms,
       image: emp.image,
     });
     setAddOpen(true);
@@ -150,13 +179,35 @@ export function EmployeesPageClient({
   }
 
   function togglePermission(key: PermissionKey) {
-    setForm((prev) => ({
-      ...prev,
-      permissions: prev.permissions.includes(key)
+    setForm((prev) => {
+      const nextPermissions = prev.permissions.includes(key)
         ? prev.permissions.filter((p) => p !== key)
-        : [...prev.permissions, key],
-    }));
+        : [...prev.permissions, key];
+      if (key !== "stores") {
+        return { ...prev, permissions: nextPermissions };
+      }
+      if (nextPermissions.includes("stores")) {
+        return {
+          ...prev,
+          permissions: nextPermissions,
+          workCountry: prev.workCountry || prev.placesOfWork[0] || "",
+        };
+      }
+      return {
+        ...prev,
+        permissions: nextPermissions,
+        workCountry: "",
+        assignedStoreId: "",
+      };
+    });
   }
+
+  const warehouseKeeperMode = isWarehouseKeeperForm(form.permissions);
+
+  const storesInWorkCountry = useMemo(
+    () => stores.filter((s) => s.country === form.workCountry),
+    [stores, form.workCountry],
+  );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -164,8 +215,8 @@ export function EmployeesPageClient({
 
     const isEditing = editingId !== null;
 
-    if (!form.name.trim() || !form.email.trim() || !form.username.trim()) {
-      toast.error("الاسم والبريد الإلكتروني واسم المستخدم مطلوبة.");
+    if (!form.name.trim() || !form.username.trim()) {
+      toast.error("الاسم واسم المستخدم مطلوبان.");
       return;
     }
     if (!isEditing && !form.password) {
@@ -176,16 +227,31 @@ export function EmployeesPageClient({
       toast.error("كلمة المرور يجب ألا تقل عن 6 أحرف.");
       return;
     }
+    if (warehouseKeeperMode) {
+      if (!form.workCountry.trim()) {
+        toast.error("اختر دولة العمل لأمين المستودع.");
+        return;
+      }
+      if (!form.assignedStoreId.trim()) {
+        toast.error("اختر المستودع المخصص لأمين المستودع.");
+        return;
+      }
+    }
 
     setSaving(true);
     try {
       const payload = {
         name: form.name.trim(),
-        email: form.email.trim(),
+        email: form.email.trim() || null,
         password: form.password,
         username: form.username.trim(),
         position: form.position.trim() || null,
-        placeOfWork: form.placesOfWork.length > 0 ? form.placesOfWork.join(", ") : null,
+        placeOfWork: warehouseKeeperMode
+          ? form.workCountry.trim() || null
+          : form.placesOfWork.length > 0
+            ? form.placesOfWork.join(", ")
+            : null,
+        assignedStoreId: warehouseKeeperMode ? form.assignedStoreId.trim() || null : null,
         permissions: form.permissions,
         image: form.image,
       };
@@ -233,14 +299,24 @@ export function EmployeesPageClient({
             قائمة الموظفين وصلاحياتهم على لوحة التحكم.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openAddDialog}
-          className="inline-flex items-center gap-2 rounded-lg bg-brand-light px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-accent"
-        >
-          <Plus className="h-4 w-4" aria-hidden />
-          إضافة موظف
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={openAddDialog}
+            className="inline-flex items-center gap-2 rounded-lg bg-brand-light px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-accent"
+          >
+            <Plus className="h-4 w-4" aria-hidden />
+            إضافة موظف
+          </button>
+          <button
+            type="button"
+            onClick={openAddWarehouseKeeper}
+            className="inline-flex items-center gap-2 rounded-lg border border-brand-light bg-white px-4 py-2 text-sm font-semibold text-brand-light hover:bg-sky-50"
+          >
+            <Shield className="h-4 w-4" aria-hidden />
+            إضافة أمين مستودع
+          </button>
+        </div>
       </div>
 
       {addOpen ? (
@@ -344,16 +420,14 @@ export function EmployeesPageClient({
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-gray-600">
-              البريد الإلكتروني <span className="text-red-600">*</span>
-            </label>
+            <label className="block text-xs font-medium text-gray-600">البريد الإلكتروني (اختياري)</label>
             <input
               type="email"
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
               dir="ltr"
+              placeholder="للتسجيل باسم المستخدم يكفي تركه فارغاً"
               className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand-light focus:outline-none"
-              required
             />
           </div>
           <div>
@@ -383,45 +457,6 @@ export function EmployeesPageClient({
               className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand-light focus:outline-none"
             />
           </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-gray-600">مكان العمل</label>
-            {operatingCountries.length === 0 ? (
-              <p className="mt-1 text-[11px] text-amber-700">
-                لا توجد دول معتمدة. أضف الدول المعتمدة من الإعدادات أولاً.
-              </p>
-            ) : (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {operatingCountries.map((c) => {
-                  const checked = form.placesOfWork.includes(c);
-                  return (
-                    <label
-                      key={c}
-                      className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
-                        checked
-                          ? "border-brand-light bg-brand-light/10 text-brand-dark"
-                          : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() =>
-                          setForm((prev) => ({
-                            ...prev,
-                            placesOfWork: checked
-                              ? prev.placesOfWork.filter((p) => p !== c)
-                              : [...prev.placesOfWork, c],
-                          }))
-                        }
-                        className="h-4 w-4 accent-brand-light"
-                      />
-                      {c}
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-          </div>
 
           <div className="sm:col-span-2">
             <label className="block text-xs font-medium text-gray-600">الصلاحيات</label>
@@ -449,9 +484,124 @@ export function EmployeesPageClient({
               })}
             </div>
             <p className="mt-1 text-[11px] text-gray-500">
-              سيظهر للموظف فقط الأقسام التي مُنح صلاحية الوصول إليها.
+              {warehouseKeeperMode
+                ? "أمين المستودع يرى مستودعه المخصص فقط — اختر الدولة والمستودع أدناه."
+                : "سيظهر للموظف فقط الأقسام التي مُنح صلاحية الوصول إليها."}
             </p>
           </div>
+
+          {warehouseKeeperMode ? (
+            <>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-gray-600">
+                  دولة العمل <span className="text-red-600">*</span>
+                </label>
+                {operatingCountries.length === 0 ? (
+                  <p className="mt-1 text-[11px] text-amber-700">
+                    لا توجد دول معتمدة. أضف الدول المعتمدة من الإعدادات أولاً.
+                  </p>
+                ) : (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {operatingCountries.map((c) => {
+                      const checked = form.workCountry === c;
+                      return (
+                        <label
+                          key={c}
+                          className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
+                            checked
+                              ? "border-brand-light bg-brand-light/10 text-brand-dark"
+                              : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="warehouse-work-country"
+                            checked={checked}
+                            onChange={() =>
+                              setForm((prev) => ({
+                                ...prev,
+                                workCountry: c,
+                                assignedStoreId: "",
+                              }))
+                            }
+                            className="h-4 w-4 accent-brand-light"
+                            required
+                          />
+                          {c}
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-gray-600">
+                  المستودع <span className="text-red-600">*</span>
+                </label>
+                {!form.workCountry ? (
+                  <p className="mt-1 text-[11px] text-gray-500">اختر الدولة أولاً لعرض المستودعات المتاحة.</p>
+                ) : storesInWorkCountry.length === 0 ? (
+                  <p className="mt-1 text-[11px] text-amber-700">
+                    لا توجد مستودعات في هذه الدولة. أضف مستودعاً من الإعدادات ← المستودعات.
+                  </p>
+                ) : (
+                  <select
+                    value={form.assignedStoreId}
+                    onChange={(e) => setForm((prev) => ({ ...prev, assignedStoreId: e.target.value }))}
+                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand-light focus:outline-none"
+                    required
+                  >
+                    <option value="">— اختر المستودع —</option>
+                    {storesInWorkCountry.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.city})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-gray-600">مكان العمل</label>
+              {operatingCountries.length === 0 ? (
+                <p className="mt-1 text-[11px] text-amber-700">
+                  لا توجد دول معتمدة. أضف الدول المعتمدة من الإعدادات أولاً.
+                </p>
+              ) : (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {operatingCountries.map((c) => {
+                    const checked = form.placesOfWork.includes(c);
+                    return (
+                      <label
+                        key={c}
+                        className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
+                          checked
+                            ? "border-brand-light bg-brand-light/10 text-brand-dark"
+                            : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setForm((prev) => ({
+                              ...prev,
+                              placesOfWork: checked
+                                ? prev.placesOfWork.filter((p) => p !== c)
+                                : [...prev.placesOfWork, c],
+                            }))
+                          }
+                          className="h-4 w-4 accent-brand-light"
+                        />
+                        {c}
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="shrink-0 border-t border-gray-100 bg-white px-6 py-4">
@@ -574,10 +724,12 @@ export function EmployeesPageClient({
                         <span className="truncate font-mono text-[11px]">{emp.username}</span>
                       </p>
                     ) : null}
-                    <p className="flex items-center gap-2 text-xs text-gray-600" dir="ltr">
-                      <Mail className="h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden />
-                      <span className="truncate font-mono text-[11px]">{emp.email}</span>
-                    </p>
+                    {emp.email && !isPlaceholderEmployeeEmail(emp.email) ? (
+                      <p className="flex items-center gap-2 text-xs text-gray-600" dir="ltr">
+                        <Mail className="h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden />
+                        <span className="truncate font-mono text-[11px]">{emp.email}</span>
+                      </p>
+                    ) : null}
                     {emp.placeOfWork ? (
                       <div className="flex items-start gap-2 text-xs text-gray-600">
                         <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden />
@@ -592,6 +744,12 @@ export function EmployeesPageClient({
                           ))}
                         </div>
                       </div>
+                    ) : null}
+                    {emp.assignedStore ? (
+                      <p className="text-xs text-gray-600">
+                        <span className="font-medium text-gray-700">المستودع:</span>{" "}
+                        {emp.assignedStore.name} ({emp.assignedStore.city})
+                      </p>
                     ) : null}
                   </div>
 
