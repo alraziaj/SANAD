@@ -7,7 +7,7 @@ import {
   updateClient,
 } from "@/backend/actions/client-actions";
 import type { Client } from "@/generated/prisma/browser";
-import { ClientType, InternalCompanyEntity } from "@/generated/prisma/enums";
+import { ClientType, ClientLanguage, InternalCompanyEntity } from "@/generated/prisma/enums";
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { formatNumber } from "@/frontend/format";
@@ -63,6 +63,7 @@ function clientErrorMessage(msg: string): string {
 type FormDraft = {
   name: string;
   clientType: ClientType;
+  language: ClientLanguage;
   company: string;
   email: string;
   phone: string;
@@ -79,6 +80,7 @@ function emptyDraft(): FormDraft {
   return {
     name: "",
     clientType: ClientType.COMPANY,
+    language: ClientLanguage.AR,
     company: "",
     email: "",
     phone: "",
@@ -96,6 +98,7 @@ function draftFromClient(c: ClientListRow): FormDraft {
   return {
     name: c.name,
     clientType: c.clientType,
+    language: c.language ?? ClientLanguage.AR,
     company: c.company ?? "",
     email: c.email ?? "",
     phone: c.phone ?? "",
@@ -113,6 +116,7 @@ function toPayload(d: FormDraft) {
   return {
     name: d.name.trim(),
     clientType: d.clientType,
+    language: d.language,
     company: d.company.trim() || null,
     email: d.email.trim() || null,
     phone: d.phone.trim() || null,
@@ -673,6 +677,22 @@ export function ClientsPageClient({ initialClients, operatingCountries }: Props)
                             </option>
                           ))}
                         </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-sm font-medium text-gray-700">لغة المراسلة</label>
+                        <select
+                          value={draft.language}
+                          onChange={(e) =>
+                            setDraft((d) => ({ ...d, language: e.target.value as ClientLanguage }))
+                          }
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                        >
+                          <option value={ClientLanguage.AR}>العربية</option>
+                          <option value={ClientLanguage.EN}>الإنجليزية</option>
+                        </select>
+                        <p className="mt-1 text-xs text-gray-500">
+                          تُستخدم لاختيار نسخة القالب (عربي/إنجليزي) عند إرسال البريد لهذا العميل.
+                        </p>
                       </div>
                       {draft.name.trim() !== "عميل عام" ? (
                         <div>

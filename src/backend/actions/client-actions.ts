@@ -110,6 +110,31 @@ export async function getClientOptions(params?: { search?: string; limit?: numbe
   return { success: true as const, data: clients };
 }
 
+/** Lightweight client list for the email composer — includes email + language for auto-fill. */
+export async function getClientsForEmail(params?: { search?: string; limit?: number }) {
+  await requireSession();
+
+  const limit = params?.limit || 1000;
+  const where = params?.search
+    ? {
+        OR: [
+          { name: { contains: params.search, mode: "insensitive" as const } },
+          { company: { contains: params.search, mode: "insensitive" as const } },
+          { email: { contains: params.search, mode: "insensitive" as const } },
+        ],
+      }
+    : {};
+
+  const clients = await prisma.client.findMany({
+    where,
+    orderBy: { name: "asc" },
+    take: limit,
+    select: { id: true, name: true, company: true, email: true, phone: true, language: true },
+  });
+
+  return { success: true as const, data: clients };
+}
+
 export async function getClient(id: string) {
   await requireSession();
 

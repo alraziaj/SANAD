@@ -64,6 +64,12 @@ enum InternalCompanyEntity {
   SAUDI
 }
 
+/** Preferred correspondence language for a client — drives which template version is sent. */
+enum ClientLanguage {
+  AR
+  EN
+}
+
 enum StoreMovementType {
   INVOICE_LINK
   GOODS_RECEIPT
@@ -222,6 +228,8 @@ model Client {
   country    String?
   taxId      String?
   notes      String?
+  /** Preferred correspondence language — picks the Arabic/English version of an email template. */
+  language   ClientLanguage @default(AR)
   /** When set, this client record represents one of the owner's internal companies (inter-company sales). */
   linkedInternalCompany InternalCompanyEntity?
   createdAt  DateTime   @default(now())
@@ -235,6 +243,26 @@ model Client {
   invoicePartialClaims InvoicePartialClaim[]
 
   @@unique([linkedInternalCompany])
+}
+
+/**
+ * A reusable, bilingual email template. Holds an Arabic and an English version
+ * (subject + body); when sending to a client the version matching the client's
+ * `language` is used. Bodies may contain {{name}}, {{email}}, {{phone}},
+ * {{company}} placeholders that are filled per-recipient at send time.
+ */
+model EmailTemplate {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  subjectAr String   @default("")
+  subjectEn String   @default("")
+  bodyAr    String   @default("")
+  bodyEn    String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }
 
 model Purchase {

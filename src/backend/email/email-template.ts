@@ -29,6 +29,25 @@ export function renderBidiParagraphs(message: string): string {
     .join("");
 }
 
+/** Placeholder tokens supported in template bodies/subjects. */
+export const EMAIL_PLACEHOLDERS = ["name", "email", "phone", "company"] as const;
+export type EmailPlaceholder = (typeof EMAIL_PLACEHOLDERS)[number];
+
+/**
+ * Replace `{{name}}`, `{{email}}`, `{{phone}}`, `{{company}}` (any surrounding
+ * whitespace allowed, e.g. `{{ name }}`) with the recipient's values. Unknown
+ * tokens are left untouched; missing values resolve to an empty string.
+ */
+export function fillPlaceholders(
+  text: string,
+  values: Partial<Record<EmailPlaceholder, string | null | undefined>>,
+): string {
+  return text.replace(/\{\{\s*(name|email|phone|company)\s*\}\}/g, (_match, key: EmailPlaceholder) => {
+    const v = values[key];
+    return v == null ? "" : String(v);
+  });
+}
+
 /** Brand palette — keep in sync with globals.css */
 const BRAND_BLUE      = "#0058ab"; // --ikea-blue
 const BRAND_BLUE_DARK = "#003f7a"; // --ikea-blue-dark

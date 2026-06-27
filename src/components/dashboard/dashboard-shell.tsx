@@ -12,6 +12,7 @@ import {
   FileText,
   Home,
   LogOut,
+  Mail,
   Menu,
   QrCode,
   Settings,
@@ -44,6 +45,7 @@ type NavItem = {
     | "notes"
     | "shipments"
     | "stores"
+    | "emails"
     | "settings";
 };
 
@@ -59,6 +61,7 @@ const NAV: readonly NavItem[] = [
   { href: "/dashboard/notes", label: "إشعار دائن/مدين", icon: ArrowLeftRight, gate: "notes" },
   { href: "/dashboard/shipments", label: "الشحنات", icon: Truck, gate: "shipments" },
   { href: "/dashboard/stores", label: "المستودعات", icon: Warehouse, gate: "stores" },
+  { href: "/dashboard/emails", label: "البريد الإلكتروني", icon: Mail, gate: "emails" },
   { href: "/dashboard/qr-code", label: "رمز QR", icon: QrCode },
   { href: "/dashboard/trash", label: "المحذوفات", icon: Trash2 },
   { href: "/dashboard/settings", label: "الإعدادات", icon: Settings, gate: "settings" },
