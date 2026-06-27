@@ -22,6 +22,12 @@ function parseDateParam(v: string | null): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/** Company a payment belongs to: the linked internal company when set, else inferred from currency. */
+function purchaseCompany(currency: string | null, linked: string | null): "SAUDI" | "BAHRAIN" {
+  if (linked === "SAUDI" || linked === "BAHRAIN") return linked;
+  return String(currency ?? "").trim().toUpperCase() === "BHD" ? "BAHRAIN" : "SAUDI";
+}
+
 export async function GET(request: NextRequest) {
   try {
     await requireSession(request.headers);
@@ -31,6 +37,8 @@ export async function GET(request: NextRequest) {
     const from = parseDateParam(sp.get("from"));
     const to = parseDateParam(sp.get("to"));
     const supplier = (sp.get("supplier") ?? "").trim();
+    const companyParam = (sp.get("company") ?? "ALL").trim().toUpperCase();
+    const wantCompany = companyParam === "SAUDI" || companyParam === "BAHRAIN" ? companyParam : null;
 
     if (!from || !to) {
       return NextResponse.json({ error: "اختر الفترة (من / إلى)." }, { status: 400 });
@@ -44,16 +52,29 @@ export async function GET(request: NextRequest) {
     const end = new Date(to);
     end.setHours(23, 59, 59, 999);
 
-    const purchases = await prisma.purchase.findMany({
+    const allPurchases = await prisma.purchase.findMany({
       where: {
         userId: ownerId,
         deletedAt: null,
         issueDate: { gte: start, lte: end },
         ...(supplier && supplier !== "ALL" ? { supplierName: supplier } : {}),
       },
-      select: { id: true, purchaseNumber: true, supplierName: true, issueDate: true },
+      select: {
+        id: true,
+        purchaseNumber: true,
+        supplierName: true,
+        issueDate: true,
+        currency: true,
+        client: { select: { linkedInternalCompany: true } },
+      },
       orderBy: [{ issueDate: "asc" }, { purchaseNumber: "asc" }],
     });
+
+    const purchases = wantCompany
+      ? allPurchases.filter(
+          (p) => purchaseCompany(p.currency, p.client?.linkedInternalCompany ?? null) === wantCompany,
+        )
+      : allPurchases;
 
     if (purchases.length === 0) {
       return NextResponse.json({ error: "لا توجد مدفوعات ضمن الفترة المحددة." }, { status: 404 });
@@ -111,7 +132,10 @@ export async function GET(request: NextRequest) {
       compressionOptions: { level: 6 },
     });
 
-    const baseName = supplier && supplier !== "ALL" ? `مستندات المدفوعات - ${supplier}` : "مستندات المدفوعات";
+    const companyLabel = wantCompany === "SAUDI" ? "السعودية" : wantCompany === "BAHRAIN" ? "البحرين" : "";
+    const supplierLabel = supplier && supplier !== "ALL" ? supplier : "";
+    const suffix = [companyLabel, supplierLabel].filter(Boolean).join(" - ");
+    const baseName = suffix ? `مستندات المدفوعات - ${suffix}` : "مستندات المدفوعات";
     const filename = `${safeName(baseName)} (${start.toISOString().slice(0, 10)} إلى ${end.toISOString().slice(0, 10)}).zip`;
     const encoded = encodeURIComponent(filename);
     return new NextResponse(out as unknown as BodyInit, {

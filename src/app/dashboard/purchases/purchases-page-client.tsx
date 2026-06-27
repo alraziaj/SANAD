@@ -142,6 +142,7 @@ export function PurchasesPageClient({
 
   const [exportOpen, setExportOpen] = useState(false);
   const [exportSupplier, setExportSupplier] = useState<string>("ALL");
+  const [exportCompany, setExportCompany] = useState<"ALL" | "SAUDI" | "BAHRAIN">("ALL");
   const [exportFrom, setExportFrom] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [exportTo, setExportTo] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [exportBusy, setExportBusy] = useState(false);
@@ -261,6 +262,7 @@ export function PurchasesPageClient({
         from: exportFrom,
         to: exportTo,
         supplier: exportSupplier || "ALL",
+        company: exportCompany || "ALL",
       });
       const res = await fetch(`/api/purchases/attachments/download-all?${qs.toString()}`, { credentials: "include" });
       if (!res.ok) {
@@ -276,10 +278,11 @@ export function PurchasesPageClient({
         return;
       }
       const blob = await res.blob();
-      const filename =
-        exportSupplier && exportSupplier !== "ALL"
-          ? `مستندات المدفوعات - ${exportSupplier}.zip`
-          : "مستندات المدفوعات.zip";
+      const companyLabel =
+        exportCompany === "SAUDI" ? "السعودية" : exportCompany === "BAHRAIN" ? "البحرين" : "";
+      const supplierLabel = exportSupplier && exportSupplier !== "ALL" ? exportSupplier : "";
+      const suffix = [companyLabel, supplierLabel].filter(Boolean).join(" - ");
+      const filename = suffix ? `مستندات المدفوعات - ${suffix}.zip` : "مستندات المدفوعات.zip";
       downloadBlob(blob, filename);
       toast.success("تم تنزيل المستندات");
       setExportOpen(false);
@@ -1263,6 +1266,19 @@ export function PurchasesPageClient({
                 </div>
 
                 <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label className="mb-1.5 block text-sm font-medium text-gray-800">الشركة</label>
+                    <select
+                      value={exportCompany}
+                      onChange={(e) => setExportCompany(e.target.value as "ALL" | "SAUDI" | "BAHRAIN")}
+                      disabled={exportBusy}
+                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+                    >
+                      <option value="ALL">كل الشركات</option>
+                      <option value="SAUDI">مؤسسة التميز لاين (السعودية · SAR)</option>
+                      <option value="BAHRAIN">التميز للتجارة العامة والخدمات اللوجستية (البحرين · BHD)</option>
+                    </select>
+                  </div>
                   <div className="sm:col-span-2">
                     <label className="mb-1.5 block text-sm font-medium text-gray-800">الجهة</label>
                     <select
