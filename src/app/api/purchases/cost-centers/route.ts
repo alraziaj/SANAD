@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/backend/prisma";
-import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
+import { requireSession } from "@/backend/auth-utils";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,14 +13,12 @@ function formatClientLabel(name: string, company: string | null | undefined): st
 export async function GET(request: NextRequest) {
   try {
     await requireSession(request.headers);
-    const ownerId = await getOwnerUserId(request.headers);
     const generalClient = await prisma.client.findFirst({
       where: { name: "عميل عام" },
       select: { id: true },
     });
     const generalClientId = generalClient?.id ?? "";
     const clients = await prisma.client.findMany({
-      where: { userId: ownerId },
       select: { id: true, name: true, company: true },
       orderBy: { name: "asc" },
       take: 500,
