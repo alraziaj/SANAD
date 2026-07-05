@@ -23,11 +23,6 @@
 npx create-next-app@latest . --typescript --tailwind --eslint --app --src-dir --turbopack
 ##
 ##
-##
-##
-##
-##
-##
 ####
 # 2. Install dependencies
 npm install prisma @prisma/client better-auth @react-pdf/renderer
