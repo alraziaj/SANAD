@@ -14,6 +14,10 @@ import {
 import JSZip from "jszip";
 import * as XLSX from "xlsx";
 import { InternalCompanyEntity, InvoiceStatus } from "@/generated/prisma/enums";
+import {
+  buildSupplierTaxIdMap,
+  resolveSupplierTaxIdFromMap,
+} from "@/backend/purchases/supplier-tax-id";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -288,10 +292,34 @@ export async function GET(request: NextRequest) {
 
     const exchange: ExchangeSettings | null = isDemo ? null : await getExchangeSettings();
 
+    const supplierTaxMap = isDemo
+      ? new Map<string, string>()
+      : buildSupplierTaxIdMap(
+          await prisma.purchase.findMany({
+            where: {
+              userId: ownerId,
+              deletedAt: null,
+              supplierTaxId: { not: null },
+              NOT: { supplierTaxId: "" },
+            },
+            select: { supplierName: true, supplierTaxId: true, issueDate: true },
+            orderBy: { issueDate: "desc" },
+          }),
+        );
+
+    function fmtSupplierTaxId(supplierName: string, raw: unknown): string {
+      return (
+        resolveSupplierTaxIdFromMap(
+          supplierName,
+          typeof raw === "string" ? raw : null,
+          supplierTaxMap,
+        ) ?? "—"
+      );
+    }
+
     // ─── Generate all file buffers ────────────────────────────────────────────
 
     // ── 1. Local Purchases 15% VAT ────────────────────────────────────────────
-    // ملاحظة: رقم ضريبة المورد غير مخزَّن في النظام — يُملأ يدوياً
     const purchaseRows = purchases
       .filter((p) => safeMoney(p.taxRate) === 15 || safeMoney(p.taxAmount) > 0)
       .map((p) => {
@@ -310,7 +338,7 @@ export async function GET(request: NextRequest) {
           "ضريبة القيمة المضافة": fmt(tax),
           "إجمالي الفاتورة": fmt(safeMoney(p.total)),
           "اسم المورد": p.supplierName ?? "",
-          "رقم التسجيل بضريبة القيمة المضافة": (p.supplierTaxId as string | null | undefined)?.trim() || "—",
+          "رقم التسجيل بضريبة القيمة المضافة": fmtSupplierTaxId(p.supplierName ?? "", p.supplierTaxId),
           "نوعية المشتريات": type,
           "كمية المشتريات": fmt(qty),
           "العملة": currency,
@@ -619,7 +647,7 @@ export async function GET(request: NextRequest) {
         "نسبة الضريبة %": fmt(safeMoney(p.taxRate)),
         "إجمالي الفاتورة": fmt(total),
         "اسم المورد": p.supplierName ?? "",
-        "رقم التسجيل الضريبي للمورد": (p.supplierTaxId as string | null | undefined)?.trim() || "—",
+        "رقم التسجيل الضريبي للمورد": fmtSupplierTaxId(p.supplierName ?? "", p.supplierTaxId),
         "نوعية المشتريات": type,
         "كمية المشتريات": fmt(qty),
         "العملة": "SAR",

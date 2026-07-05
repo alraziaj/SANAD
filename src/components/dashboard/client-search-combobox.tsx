@@ -64,8 +64,8 @@ export function ClientSearchCombobox({
   const selected = useMemo(() => clients.find((c) => c.id === value), [clients, value]);
 
   const closedLabel = useMemo(() => {
-    if (selected) return formatClientLabel(selected);
     if (generalClientId && value === generalClientId) return generalClientLabel;
+    if (selected) return formatClientLabel(selected);
     return "";
   }, [selected, value, generalClientId, generalClientLabel]);
 

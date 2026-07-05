@@ -1,5 +1,5 @@
 import { getSettings } from "@/backend/actions/settings-actions";
-import { getPurchases } from "@/backend/actions/purchase-actions";
+import { getPurchases, backfillMissingSupplierTaxIds } from "@/backend/actions/purchase-actions";
 import { requirePermissionOrRedirect } from "@/backend/auth-utils";
 import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { PurchasesPageClient } from "./purchases-page-client";
@@ -17,6 +17,8 @@ function toFiniteNumber(value: unknown, fallback = 0) {
 
 export default async function DashboardPurchasesPage() {
   await requirePermissionOrRedirect("purchases");
+
+  await backfillMissingSupplierTaxIds();
 
   const [pRes, settingsRes, clientsRes, generalClientRes] = await Promise.all([
     getPurchases({ limit: 200 }),

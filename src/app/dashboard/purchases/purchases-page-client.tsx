@@ -11,6 +11,7 @@ import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { ClientSearchCombobox } from "@/components/dashboard/client-search-combobox";
 import { createPurchase, updatePurchase, getPurchases, deletePurchase } from "@/backend/actions/purchase-actions";
+import { buildSupplierTaxIdMap } from "@/backend/purchases/supplier-tax-id";
 import { deletePurchaseAttachment, getPurchaseAttachments } from "@/backend/actions/purchase-attachment-actions";
 import { createClient } from "@/backend/actions/client-actions";
 import {
@@ -139,10 +140,12 @@ export function PurchasesPageClient({
   const [attachmentsBusy, setAttachmentsBusy] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const attachmentFileInputRef = useRef<HTMLInputElement>(null);
+  const supplierTaxIdManualRef = useRef(false);
 
   const [exportOpen, setExportOpen] = useState(false);
   const [exportSupplier, setExportSupplier] = useState<string>("ALL");
   const [exportCompany, setExportCompany] = useState<"ALL" | "SAUDI" | "BAHRAIN">("ALL");
+  const [exportCostCenter, setExportCostCenter] = useState<string>("ALL");
   const [exportFrom, setExportFrom] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [exportTo, setExportTo] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [exportBusy, setExportBusy] = useState(false);
@@ -211,6 +214,28 @@ export function PurchasesPageClient({
     return Array.from(unique).sort((a, b) => a.localeCompare(b, "ar"));
   }, [rows]);
 
+  const supplierTaxByName = useMemo(
+    () =>
+      buildSupplierTaxIdMap(
+        rows.map((r) => ({
+          supplierName: r.supplierName,
+          supplierTaxId: (r as unknown as { supplierTaxId?: string | null }).supplierTaxId,
+          issueDate: r.issueDate,
+        })),
+      ),
+    [rows],
+  );
+
+  function applySupplierName(next: string, opts?: { forceTaxLookup?: boolean }) {
+    setSupplierName(next);
+    const trimmed = next.trim();
+    if (!trimmed) return;
+    if (opts?.forceTaxLookup || !supplierTaxIdManualRef.current) {
+      const known = supplierTaxByName.get(trimmed);
+      if (known) setSupplierTaxId(known);
+    }
+  }
+
   const exportSupplierOptions = useMemo(() => ["ALL", ...supplierNameSuggestions], [supplierNameSuggestions]);
 
   const availableCurrencies = useMemo(() => {
@@ -247,6 +272,25 @@ export function PurchasesPageClient({
     return cur === "BHD" ? "التميز للتجارة العامة والخدمات اللوجستية" : "مؤسسة التميز لاين";
   }, [currency]);
 
+  const exportGeneralCostCenterLabel = useMemo(() => {
+    if (exportCompany === "BAHRAIN") return "مدفوعات لـ(التميز للتجارة العامة والخدمات اللوجستية)";
+    if (exportCompany === "SAUDI") return "مدفوعات لـ(مؤسسة التميز لاين)";
+    return "مدفوعات لـ(التميز — مركز التكلفة العام)";
+  }, [exportCompany]);
+
+  const exportCostCenterOptions = useMemo(() => {
+    const opts: Array<{ id: string; label: string }> = [];
+    for (const c of clients) {
+      if (c.id === generalClientId) continue;
+      opts.push({
+        id: c.id,
+        label: c.company?.trim() ? `${c.name} (${c.company})` : c.name,
+      });
+    }
+    opts.sort((a, b) => a.label.localeCompare(b.label, "ar"));
+    return opts;
+  }, [clients, generalClientId]);
+
   async function downloadPaymentsAttachmentsZip() {
     if (!exportFrom || !exportTo) {
       toast.error("اختر الفترة (من / إلى).");
@@ -263,6 +307,7 @@ export function PurchasesPageClient({
         to: exportTo,
         supplier: exportSupplier || "ALL",
         company: exportCompany || "ALL",
+        costCenter: exportCostCenter || "ALL",
       });
       const res = await fetch(`/api/purchases/attachments/download-all?${qs.toString()}`, { credentials: "include" });
       if (!res.ok) {
@@ -280,8 +325,14 @@ export function PurchasesPageClient({
       const blob = await res.blob();
       const companyLabel =
         exportCompany === "SAUDI" ? "السعودية" : exportCompany === "BAHRAIN" ? "البحرين" : "";
+      const costCenterLabel =
+        exportCostCenter && exportCostCenter !== "ALL"
+          ? exportCostCenter === generalClientId
+            ? exportGeneralCostCenterLabel
+            : exportCostCenterOptions.find((c) => c.id === exportCostCenter)?.label ?? ""
+          : "";
       const supplierLabel = exportSupplier && exportSupplier !== "ALL" ? exportSupplier : "";
-      const suffix = [companyLabel, supplierLabel].filter(Boolean).join(" - ");
+      const suffix = [companyLabel, costCenterLabel, supplierLabel].filter(Boolean).join(" - ");
       const filename = suffix ? `مستندات المدفوعات - ${suffix}.zip` : "مستندات المدفوعات.zip";
       downloadBlob(blob, filename);
       toast.success("تم تنزيل المستندات");
@@ -321,6 +372,7 @@ export function PurchasesPageClient({
     setQuickAddClientName("");
     setSupplierName("");
     setSupplierTaxId("");
+    supplierTaxIdManualRef.current = false;
     setIssueDate(new Date().toISOString().slice(0, 10));
     setCurrency(defaultCurrency || CURRENCIES[0].code);
     const code = (defaultCurrency ?? "").trim().toUpperCase();
@@ -344,8 +396,11 @@ export function PurchasesPageClient({
 
   function openEdit(p: PurchaseWithRelations) {
     setClientId((p as unknown as { clientId?: string | null }).clientId ?? generalClientId ?? "");
-    setSupplierName(p.supplierName ?? "");
-    setSupplierTaxId((p as unknown as { supplierTaxId?: string | null }).supplierTaxId ?? "");
+    const name = p.supplierName ?? "";
+    const savedTax = (p as unknown as { supplierTaxId?: string | null }).supplierTaxId ?? "";
+    setSupplierName(name);
+    setSupplierTaxId(savedTax.trim() || supplierTaxByName.get(name.trim()) || "");
+    supplierTaxIdManualRef.current = Boolean(savedTax.trim());
     setIssueDate(new Date(p.issueDate).toISOString().slice(0, 10));
     setCurrency(p.currency ?? defaultCurrency);
     setTaxRate(String(Number.isFinite(p.taxRate) ? p.taxRate : 0));
@@ -957,7 +1012,8 @@ export function PurchasesPageClient({
                             <label className="mb-1 block text-sm font-medium text-gray-700">اسم الجهة</label>
                             <input
                               value={supplierName}
-                              onChange={(e) => setSupplierName(e.target.value)}
+                              onChange={(e) => applySupplierName(e.target.value)}
+                              onBlur={(e) => applySupplierName(e.target.value, { forceTaxLookup: true })}
                               list="payments-supplier-suggestions"
                               className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                               placeholder="مثال: شركة..."
@@ -975,7 +1031,10 @@ export function PurchasesPageClient({
                             </label>
                             <input
                               value={supplierTaxId}
-                              onChange={(e) => setSupplierTaxId(e.target.value)}
+                              onChange={(e) => {
+                                supplierTaxIdManualRef.current = true;
+                                setSupplierTaxId(e.target.value);
+                              }}
                               className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                               placeholder="مثال: 300123456700003"
                               dir="ltr"
@@ -1251,7 +1310,7 @@ export function PurchasesPageClient({
                       مستندات المدفوعات
                     </h2>
                     <p className="mt-1 text-sm text-gray-600">
-                      اختر الجهة (كل الجهات أو جهة محددة) ثم الفترة لتنزيل ملف ZIP يحتوي على كل المستندات المرافقة.
+                      اختر مركز التكلفة والجهة والفترة لتنزيل ملف ZIP يحتوي على المستندات المرافقة.
                     </p>
                   </div>
                   <button
@@ -1280,7 +1339,26 @@ export function PurchasesPageClient({
                     </select>
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="mb-1.5 block text-sm font-medium text-gray-800">الجهة</label>
+                    <label className="mb-1.5 block text-sm font-medium text-gray-800">مركز التكلفة</label>
+                    <select
+                      value={exportCostCenter}
+                      onChange={(e) => setExportCostCenter(e.target.value)}
+                      disabled={exportBusy}
+                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+                    >
+                      <option value="ALL">كل مراكز التكلفة</option>
+                      {generalClientId ? (
+                        <option value={generalClientId}>{exportGeneralCostCenterLabel}</option>
+                      ) : null}
+                      {exportCostCenterOptions.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1.5 block text-sm font-medium text-gray-800">الجهة (المورد)</label>
                     <select
                       value={exportSupplier}
                       onChange={(e) => setExportSupplier(e.target.value)}

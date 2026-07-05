@@ -2,6 +2,11 @@
 
 import { prisma } from "@/backend/prisma";
 import { getOwnerUserId } from "@/backend/auth-utils";
+import {
+  buildSupplierTaxIdMap,
+  normalizeSupplierName,
+  normalizeSupplierTaxId,
+} from "@/backend/purchases/supplier-tax-id";
 import { purchaseSchema } from "@/frontend/validations/purchase";
 import { generateNumber } from "./numbering";
 
@@ -116,6 +121,72 @@ function computePurchaseTotals(input: {
   return { subtotal, taxAmount, total, taxableBase, taxableTotal, nonVatTotal, itemsToCreate };
 }
 
+async function lookupKnownSupplierTaxId(ownerId: string, supplierName: string): Promise<string | null> {
+  const name = normalizeSupplierName(supplierName);
+  if (!name) return null;
+  const row = await prisma.purchase.findFirst({
+    where: {
+      userId: ownerId,
+      deletedAt: null,
+      supplierName: name,
+      supplierTaxId: { not: null },
+      NOT: { supplierTaxId: "" },
+    },
+    orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }],
+    select: { supplierTaxId: true },
+  });
+  return normalizeSupplierTaxId(row?.supplierTaxId);
+}
+
+async function resolveSupplierTaxId(
+  ownerId: string,
+  supplierName: string,
+  explicit: string | null | undefined,
+): Promise<string | null> {
+  const explicitNorm = normalizeSupplierTaxId(explicit);
+  if (explicitNorm) return explicitNorm;
+  return lookupKnownSupplierTaxId(ownerId, supplierName);
+}
+
+async function propagateSupplierTaxId(
+  ownerId: string,
+  supplierName: string,
+  taxId: string | null,
+): Promise<void> {
+  const tax = normalizeSupplierTaxId(taxId);
+  const name = normalizeSupplierName(supplierName);
+  if (!tax || !name) return;
+  await prisma.purchase.updateMany({
+    where: {
+      userId: ownerId,
+      deletedAt: null,
+      supplierName: name,
+      OR: [{ supplierTaxId: null }, { supplierTaxId: "" }],
+    },
+    data: { supplierTaxId: tax },
+  });
+}
+
+/** Fill missing supplier tax ids from previously recorded values for the same supplier name. */
+export async function backfillMissingSupplierTaxIds() {
+  const ownerId = await getOwnerUserId();
+  const rows = await prisma.purchase.findMany({
+    where: { userId: ownerId, deletedAt: null },
+    select: { id: true, supplierName: true, supplierTaxId: true, issueDate: true },
+    orderBy: { issueDate: "desc" },
+  });
+  const lookup = buildSupplierTaxIdMap(rows);
+  let updated = 0;
+  for (const row of rows) {
+    if (normalizeSupplierTaxId(row.supplierTaxId)) continue;
+    const tax = lookup.get(normalizeSupplierName(row.supplierName));
+    if (!tax) continue;
+    await prisma.purchase.update({ where: { id: row.id }, data: { supplierTaxId: tax } });
+    updated++;
+  }
+  return { success: true as const, updated };
+}
+
 export async function getPurchases(params?: { page?: number; limit?: number }) {
   const ownerId = await getOwnerUserId();
   const page = params?.page || 1;
@@ -154,6 +225,8 @@ export async function createPurchase(data: unknown) {
   }
 
   const { notes, totalAmount, taxableInputMode, taxableAmount, nonVatLines, clientId, supplierTaxId, ...rest } = parsed.data;
+  const supplierName = rest.supplierName.trim();
+  const resolvedSupplierTaxId = await resolveSupplierTaxId(ownerId, supplierName, supplierTaxId);
   const computed = computePurchaseTotals({
     taxRate: rest.taxRate,
     taxableInputMode: taxableInputMode as "INCLUSIVE_TOTAL" | "VAT_ONLY" | "NON_TAX_INVOICE" | undefined,
@@ -168,8 +241,8 @@ export async function createPurchase(data: unknown) {
     data: {
       user: { connect: { id: ownerId } },
       purchaseNumber,
-      supplierName: rest.supplierName.trim(),
-      supplierTaxId: supplierTaxId?.trim() || null,
+      supplierName,
+      supplierTaxId: resolvedSupplierTaxId,
       client: clientId ? { connect: { id: clientId } } : undefined,
       issueDate: rest.issueDate,
       currency: rest.currency,
@@ -185,6 +258,8 @@ export async function createPurchase(data: unknown) {
     include: { items: true, attachments: true },
   });
 
+  await propagateSupplierTaxId(ownerId, supplierName, resolvedSupplierTaxId);
+
   return { success: true as const, data: row };
 }
 
@@ -199,6 +274,8 @@ export async function updatePurchase(id: string, data: unknown) {
   }
 
   const { notes, totalAmount, taxableInputMode, taxableAmount, nonVatLines, clientId, supplierTaxId, ...rest } = parsed.data;
+  const supplierName = rest.supplierName.trim();
+  const resolvedSupplierTaxId = await resolveSupplierTaxId(ownerId, supplierName, supplierTaxId);
   const computed = computePurchaseTotals({
     taxRate: rest.taxRate,
     taxableInputMode: taxableInputMode as "INCLUSIVE_TOTAL" | "VAT_ONLY" | "NON_TAX_INVOICE" | undefined,
@@ -212,8 +289,8 @@ export async function updatePurchase(id: string, data: unknown) {
     return tx.purchase.update({
       where: { id },
       data: {
-        supplierName: rest.supplierName.trim(),
-        supplierTaxId: supplierTaxId?.trim() || null,
+        supplierName,
+        supplierTaxId: resolvedSupplierTaxId,
         clientId: clientId ? clientId : null,
         issueDate: rest.issueDate,
         currency: rest.currency,
@@ -229,6 +306,8 @@ export async function updatePurchase(id: string, data: unknown) {
       include: { items: true, attachments: true },
     });
   });
+
+  await propagateSupplierTaxId(ownerId, supplierName, resolvedSupplierTaxId);
 
   return { success: true as const, data: row };
 }

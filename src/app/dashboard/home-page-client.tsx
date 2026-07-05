@@ -43,6 +43,16 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
   const [paymentsDocsSupplier, setPaymentsDocsSupplier] = useState<string>("ALL");
   const [paymentsDocsSuppliers, setPaymentsDocsSuppliers] = useState<string[]>([]);
   const [paymentsDocsSuppliersLoading, setPaymentsDocsSuppliersLoading] = useState(false);
+  const [paymentsDocsCompany, setPaymentsDocsCompany] = useState<"ALL" | "SAUDI" | "BAHRAIN">("ALL");
+  const [paymentsDocsCostCenter, setPaymentsDocsCostCenter] = useState<string>("ALL");
+  const [paymentsDocsGeneralClientId, setPaymentsDocsGeneralClientId] = useState<string>("");
+  const [paymentsDocsGeneralLabels, setPaymentsDocsGeneralLabels] = useState<{
+    ALL: string;
+    SAUDI: string;
+    BAHRAIN: string;
+  } | null>(null);
+  const [paymentsDocsCostCenters, setPaymentsDocsCostCenters] = useState<Array<{ id: string; label: string }>>([]);
+  const [paymentsDocsCostCentersLoading, setPaymentsDocsCostCentersLoading] = useState(false);
 
   const [acctStmtOpen, setAcctStmtOpen] = useState(false);
 
@@ -94,6 +104,51 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
       cancelled = true;
     };
   }, [paymentsDocsOpen, paymentsDocsSuppliers.length]);
+
+  useEffect(() => {
+    if (!paymentsDocsOpen) return;
+    if (paymentsDocsCostCenters.length > 0 || paymentsDocsGeneralClientId) return;
+    let cancelled = false;
+    setPaymentsDocsCostCentersLoading(true);
+    fetch("/api/purchases/cost-centers", { credentials: "include" })
+      .then(async (res) => {
+        const raw = await res.text().catch(() => "");
+        let j: unknown = {};
+        try {
+          j = JSON.parse(raw) as unknown;
+        } catch {
+          j = {};
+        }
+        if (!res.ok) {
+          const msg = (j as { error?: string })?.error;
+          throw new Error(msg ?? `تعذر تحميل مراكز التكلفة. (HTTP ${res.status})`);
+        }
+        const data = j as {
+          generalClientId?: string;
+          generalLabels?: { ALL: string; SAUDI: string; BAHRAIN: string };
+          costCenters?: Array<{ id: string; label: string }>;
+        };
+        if (!cancelled) {
+          setPaymentsDocsGeneralClientId(String(data.generalClientId ?? ""));
+          setPaymentsDocsGeneralLabels(data.generalLabels ?? null);
+          setPaymentsDocsCostCenters(Array.isArray(data.costCenters) ? data.costCenters : []);
+        }
+      })
+      .catch((e) => {
+        if (!cancelled) toast.error(e instanceof Error ? e.message : "تعذر تحميل مراكز التكلفة.");
+      })
+      .finally(() => {
+        if (!cancelled) setPaymentsDocsCostCentersLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [paymentsDocsOpen, paymentsDocsCostCenters.length, paymentsDocsGeneralClientId]);
+
+  const paymentsDocsGeneralCostCenterLabel = useMemo(() => {
+    if (!paymentsDocsGeneralLabels) return "مدفوعات لـ(التميز — مركز التكلفة العام)";
+    return paymentsDocsGeneralLabels[paymentsDocsCompany] ?? paymentsDocsGeneralLabels.ALL;
+  }, [paymentsDocsGeneralLabels, paymentsDocsCompany]);
 
   async function downloadTaxReport() {
     if (!taxFrom || !taxTo) {
@@ -153,7 +208,13 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
     setPaymentsDocsBusy(true);
     try {
       const sup = (paymentsDocsSupplier ?? "").trim() || "ALL";
-      const qs = new URLSearchParams({ from: paymentsDocsFrom, to: paymentsDocsTo, supplier: sup });
+      const qs = new URLSearchParams({
+        from: paymentsDocsFrom,
+        to: paymentsDocsTo,
+        supplier: sup,
+        company: paymentsDocsCompany,
+        costCenter: paymentsDocsCostCenter || "ALL",
+      });
       const res = await fetch(`/api/purchases/attachments/download-all?${qs.toString()}`, { credentials: "include" });
       if (!res.ok) {
         const rawText = await res.text().catch(() => "");
@@ -371,7 +432,9 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
                 <h2 id="payments-docs-title" className="text-lg font-bold text-brand-dark">
                   مستندات المدفوعات
                 </h2>
-                <p className="mt-1 text-sm text-gray-600">اختر الفترة لتنزيل ملف ZIP يحتوي على كل المرفقات للمدفوعات.</p>
+                <p className="mt-1 text-sm text-gray-600">
+                  اختر مركز التكلفة والجهة والفترة لتنزيل ملف ZIP يحتوي على المستندات المرافقة للمدفوعات.
+                </p>
               </div>
               <button
                 type="button"
@@ -386,7 +449,39 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
 
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-sm font-medium text-gray-800">الجهة</label>
+                <label className="mb-1.5 block text-sm font-medium text-gray-800">الشركة</label>
+                <select
+                  value={paymentsDocsCompany}
+                  onChange={(e) => setPaymentsDocsCompany(e.target.value as "ALL" | "SAUDI" | "BAHRAIN")}
+                  disabled={paymentsDocsBusy}
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
+                >
+                  <option value="ALL">كل الشركات</option>
+                  <option value="SAUDI">مؤسسة التميز لاين (السعودية · SAR)</option>
+                  <option value="BAHRAIN">التميز للتجارة العامة والخدمات اللوجستية (البحرين · BHD)</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1.5 block text-sm font-medium text-gray-800">مركز التكلفة</label>
+                <select
+                  value={paymentsDocsCostCenter}
+                  onChange={(e) => setPaymentsDocsCostCenter(e.target.value)}
+                  disabled={paymentsDocsBusy || paymentsDocsCostCentersLoading}
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:opacity-60"
+                >
+                  <option value="ALL">كل مراكز التكلفة</option>
+                  {paymentsDocsGeneralClientId ? (
+                    <option value={paymentsDocsGeneralClientId}>{paymentsDocsGeneralCostCenterLabel}</option>
+                  ) : null}
+                  {paymentsDocsCostCenters.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1.5 block text-sm font-medium text-gray-800">الجهة (المورد)</label>
                 <select
                   value={paymentsDocsSupplier}
                   onChange={(e) => setPaymentsDocsSupplier(e.target.value)}
