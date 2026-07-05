@@ -74,6 +74,80 @@ export type InvoiceListRow = Invoice & {
   _count?: { attachments: number };
 };
 
+type InvoiceSortKey =
+  | "issue-newest"
+  | "issue-oldest"
+  | "number-desc"
+  | "number-asc"
+  | "due-newest"
+  | "due-oldest"
+  | "total-desc"
+  | "paid-desc"
+  | "paid-asc";
+
+const INVOICE_SORT_KEYS: InvoiceSortKey[] = [
+  "issue-newest",
+  "issue-oldest",
+  "number-desc",
+  "number-asc",
+  "due-newest",
+  "due-oldest",
+  "total-desc",
+  "paid-desc",
+  "paid-asc",
+];
+
+function invoiceNumberSortKey(invoiceNumber: string): { primary: number; secondary: string } | null {
+  const s = String(invoiceNumber ?? "").trim();
+  const tagged = s.match(/^INV-([A-Z]+)-(\d+)$/i);
+  if (tagged) {
+    return { primary: Number(tagged[2]), secondary: tagged[1].toUpperCase() };
+  }
+  const legacy = s.match(/^INV-(\d{4})-(\d+)$/i);
+  if (legacy) {
+    return { primary: Number(legacy[2]), secondary: legacy[1] };
+  }
+  return null;
+}
+
+function compareInvoiceNumbers(a: string, b: string, direction: "asc" | "desc"): number {
+  const ka = invoiceNumberSortKey(a);
+  const kb = invoiceNumberSortKey(b);
+  if (ka === null && kb === null) {
+    const cmp = a.localeCompare(b, "en", { numeric: true });
+    return direction === "asc" ? cmp : -cmp;
+  }
+  if (ka === null) return 1;
+  if (kb === null) return -1;
+  const secCmp = ka.secondary.localeCompare(kb.secondary, "en");
+  const cmp = secCmp !== 0 ? secCmp : ka.primary - kb.primary;
+  return direction === "asc" ? cmp : -cmp;
+}
+
+function compareInvoiceRows(a: InvoiceListRow, b: InvoiceListRow, sortBy: InvoiceSortKey): number {
+  switch (sortBy) {
+    case "issue-oldest":
+      return new Date(a.issueDate).getTime() - new Date(b.issueDate).getTime();
+    case "number-desc":
+      return compareInvoiceNumbers(a.invoiceNumber, b.invoiceNumber, "desc");
+    case "number-asc":
+      return compareInvoiceNumbers(a.invoiceNumber, b.invoiceNumber, "asc");
+    case "due-newest":
+      return new Date(b.dueDate).getTime() - new Date(a.dueDate).getTime();
+    case "due-oldest":
+      return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+    case "total-desc":
+      return (b.total ?? 0) - (a.total ?? 0);
+    case "paid-desc":
+      return (b.amountPaid ?? 0) - (a.amountPaid ?? 0);
+    case "paid-asc":
+      return (a.amountPaid ?? 0) - (b.amountPaid ?? 0);
+    case "issue-newest":
+    default:
+      return new Date(b.issueDate).getTime() - new Date(a.issueDate).getTime();
+  }
+}
+
 function InvoiceOutcomeStatusCell({ inv }: { inv: InvoiceListRow }) {
   const creditNotes = inv.creditNotes ?? [];
   const debitNotes = inv.debitNotes ?? [];
@@ -446,6 +520,7 @@ export function InvoicesPageClient({
     "",
   );
   const [filterSearch, setFilterSearch] = useState("");
+  const [sortBy, setSortBy] = useState<InvoiceSortKey>("issue-newest");
   const [filtersVisible, setFiltersVisible] = useState(true);
   const toggleFilters = useCallback(() => {
     setFiltersVisible((v) => {
@@ -803,8 +878,8 @@ export function InvoicesPageClient({
           normalizeArabic(inv.notes ?? "").includes(q),
       );
     }
-    return result;
-  }, [filterCurrency, filterClientId, filterDocType, filterStatusGroup, filterSearch, employeeInvoices]);
+    return [...result].sort((a, b) => compareInvoiceRows(a, b, sortBy));
+  }, [filterCurrency, filterClientId, filterDocType, filterStatusGroup, filterSearch, employeeInvoices, sortBy]);
 
   const bulkFilteredInvoices = useMemo(() => {
     if (!bulkClientId) return [];
@@ -1984,6 +2059,26 @@ export function InvoicesPageClient({
             <option value="OVERDUE">متأخر</option>
             <option value="CANCELLED">مؤرشف</option>
             <option value="COLLECTING">قيد التحصيل</option>
+          </select>
+
+          {/* الترتيب */}
+          <select
+            value={sortBy}
+            onChange={(e) => {
+              const v = e.target.value;
+              setSortBy(INVOICE_SORT_KEYS.includes(v as InvoiceSortKey) ? (v as InvoiceSortKey) : "issue-newest");
+            }}
+            className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto sm:min-w-[12rem]"
+          >
+            <option value="issue-newest">تاريخ الإصدار: الأحدث أولاً</option>
+            <option value="issue-oldest">تاريخ الإصدار: الأقدم أولاً</option>
+            <option value="number-desc">رقم الفاتورة: الأكبر أولاً</option>
+            <option value="number-asc">رقم الفاتورة: الأصغر أولاً</option>
+            <option value="due-newest">تاريخ الاستحقاق: الأحدث أولاً</option>
+            <option value="due-oldest">تاريخ الاستحقاق: الأقدم أولاً</option>
+            <option value="total-desc">الإجمالي: الأعلى أولاً</option>
+            <option value="paid-desc">المدفوع: الأعلى أولاً</option>
+            <option value="paid-asc">المدفوع: الأقل أولاً</option>
           </select>
 
           {/* البحث */}
