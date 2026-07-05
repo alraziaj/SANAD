@@ -12,7 +12,7 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "seed": "prisma db seed",
-    "db:clear-demo": "tsx prisma/clear-demo-transactions.ts",
+    "db:backfill-purchase-numbers": "tsx prisma/backfill-purchase-numbers.ts",
     "env:init": "node scripts/init-env.mjs"
   },
   "dependencies": {

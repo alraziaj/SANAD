@@ -11,6 +11,9 @@ import { purchaseSchema } from "@/frontend/validations/purchase";
 import { generateNumber } from "./numbering";
 import { InvoiceStatus, InternalCompanyEntity } from "@/generated/prisma/enums";
 import { interCompanySellerLabelAr } from "@/frontend/constants/internal-companies";
+import {
+  resolvePurchaseCostCenterTagForClient,
+} from "@/backend/purchases/cost-center";
 
 export type InterCompanyPaymentMirrorRow = {
   id: string;
@@ -224,7 +227,12 @@ export async function getPurchases(params?: { page?: number; limit?: number }) {
   const [rows, total] = await Promise.all([
     prisma.purchase.findMany({
       where: { userId: ownerId, deletedAt: null },
-      include: { client: true, items: { orderBy: { sortOrder: "asc" } }, attachments: true },
+      include: {
+        client: true,
+        linkedSalesInvoice: { select: { id: true, invoiceNumber: true } },
+        items: { orderBy: { sortOrder: "asc" } },
+        attachments: true,
+      },
       orderBy: { createdAt: "desc" },
       skip,
       take: limit,
@@ -246,6 +254,11 @@ export async function getInterCompanyPaymentMirrors(params?: { limit?: number })
       deletedAt: null,
       status: { not: InvoiceStatus.CANCELLED },
       client: { linkedInternalCompany: { not: null } },
+      NOT: {
+        interCompanyPurchase: {
+          deletedAt: null,
+        },
+      },
     },
     include: {
       client: {
@@ -319,7 +332,9 @@ export async function createPurchase(data: unknown) {
     nonVatLines: Array.isArray(nonVatLines) ? (nonVatLines as Array<{ description: string; amount: number }>) : [],
   });
 
-  const purchaseNumber = await generateNumber("purchase", { currency: rest.currency });
+  const purchaseNumber = await generateNumber("purchase", {
+    tag: await resolvePurchaseCostCenterTagForClient(clientId, rest.currency),
+  });
 
   const row = await prisma.purchase.create({
     data: {

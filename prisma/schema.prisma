@@ -285,21 +285,25 @@ model Purchase {
   taxAmount      Float    @default(0)
   total          Float    @default(0)
   notes          String?
+  /** When set: auto-created from inter-company sales invoice (buyer cost-center perspective). */
+  linkedSalesInvoiceId String? @unique
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   /** Soft-delete: visible in «المحذوفات» tab when set. */
   deletedAt      DateTime?
 
-  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  client      Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
-  items       PurchaseItem[]
-  attachments PurchaseAttachment[]
+  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client             Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  linkedSalesInvoice Invoice?          @relation("InterCompanyPurchase", fields: [linkedSalesInvoiceId], references: [id], onDelete: Cascade)
+  items              PurchaseItem[]
+  attachments        PurchaseAttachment[]
 
   @@index([userId])
   @@index([issueDate])
   @@index([createdAt])
   @@index([clientId])
   @@index([deletedAt])
+  @@index([linkedSalesInvoiceId])
 }
 
 model Invoice {
@@ -366,6 +370,7 @@ model Invoice {
   paymentReceipts    PaymentReceipt[]
   partialClaims      InvoicePartialClaim[]
   storeMovements     StoreMovement[]
+  interCompanyPurchase Purchase? @relation("InterCompanyPurchase")
 
   @@index([clientId])
   @@index([userId])

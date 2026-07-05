@@ -19,6 +19,12 @@ type NumberType =
   | "receipt"
   | "purchaseOrder";
 
+function purchaseNumberTag(opts?: { currency?: string | null; tag?: string | null }): string {
+  const explicit = (opts?.tag ?? "").trim().toUpperCase();
+  if (explicit) return explicit.slice(0, 2);
+  return normalizeTagFromCurrency(opts?.currency);
+}
+
 function normalizeTagFromCurrency(currency: string | null | undefined): string {
   const c = (currency ?? "").trim().toUpperCase();
   // Default to first 2 letters so SAR -> SA, BHD -> BH, USD -> US.
@@ -28,7 +34,13 @@ function normalizeTagFromCurrency(currency: string | null | undefined): string {
 
 export async function generateNumber(
   type: NumberType,
-  opts?: { currency?: string | null; /** عند false: الرقم التالي دون ملء فراغ (مثل الاستعادة من المحذوفات). */ fillGaps?: boolean },
+  opts?: {
+    currency?: string | null;
+    /** Explicit tag (e.g. SA/BH for purchases by cost center). Overrides currency-derived tag. */
+    tag?: string | null;
+    /** عند false: الرقم التالي دون ملء فراغ (مثل الاستعادة من المحذوفات). */
+    fillGaps?: boolean;
+  },
 ): Promise<string> {
   const settings = await prisma.$transaction(async (tx) => {
     const current = await tx.companySettings.findFirst();
@@ -92,8 +104,8 @@ export async function generateNumber(
         break;
       case "purchase":
         prefix = current.purchasePrefix;
-        if (opts?.currency) {
-          const tag = normalizeTagFromCurrency(opts.currency);
+        if (opts?.tag || opts?.currency) {
+          const tag = purchaseNumberTag(opts);
           const mapRaw = current.nextPurchaseNumberByTag as unknown;
           const map =
             mapRaw && typeof mapRaw === "object" && !Array.isArray(mapRaw)
@@ -208,9 +220,12 @@ export async function generateNumber(
         type === "creditNote" ||
         type === "debitNote" ||
         type === "purchaseOrder") &&
-      opts?.currency
+      (opts?.currency || (type === "purchase" && opts?.tag))
     ) {
-      const tag = normalizeTagFromCurrency(opts.currency);
+      const tag =
+        type === "purchase"
+          ? purchaseNumberTag(opts)
+          : normalizeTagFromCurrency(opts.currency);
       const padded = String(settings.nextNumber).padStart(5, "0");
       return `${settings.prefix}-${tag}-${padded}`;
     }
@@ -240,9 +255,12 @@ export async function generateNumber(
       type === "creditNote" ||
       type === "debitNote" ||
       type === "purchaseOrder") &&
-    opts?.currency
+    (opts?.currency || (type === "purchase" && opts?.tag))
   ) {
-    const tag = normalizeTagFromCurrency(opts.currency);
+    const tag =
+      type === "purchase"
+        ? purchaseNumberTag(opts)
+        : normalizeTagFromCurrency(opts.currency);
     return `${prefixMap[type]}-${tag}-00001`;
   }
   const year = new Date().getFullYear();

@@ -228,6 +228,7 @@ export async function GET(request: NextRequest) {
             currency,
             issueDate: { gte: start, lte: end },
             deletedAt: null,
+            linkedSalesInvoiceId: null,
           },
           include: {
             items: { orderBy: { sortOrder: "asc" } },

@@ -10,6 +10,10 @@ import { parseOperatingCountries } from "@/frontend/settings/operating-countries
 import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
 import { canEditConfirmedInvoiceBody } from "@/backend/confirmed-invoice-edit-privilege";
 import { generateNumber } from "./numbering";
+import {
+  removeInterCompanyPurchaseForInvoice,
+  syncInterCompanyPurchaseForInvoice,
+} from "@/backend/purchases/inter-company-purchase-sync";
 import { isUniqueConstraintError } from "@/backend/prisma-errors";
 import { InvoiceStatus, ShipmentTripStatus } from "@/generated/prisma";
 import { isSarCurrency } from "@/frontend/sar-zatca-route";
@@ -133,6 +137,7 @@ export async function restoreInvoiceFromTrash(id: string) {
     where: { id },
     data: { deletedAt: null, invoiceNumber: newInvoiceNumber },
   });
+  await syncInterCompanyPurchaseForInvoice(id);
   return { success: true as const, data: { invoiceNumber: newInvoiceNumber } };
 }
 
@@ -467,6 +472,7 @@ export async function createInvoice(data: unknown) {
         },
         include: { client: true, items: true },
       });
+      await syncInterCompanyPurchaseForInvoice(invoice.id);
       return { success: true as const, data: invoice };
     } catch (e) {
       if (isUniqueConstraintError(e, "invoiceNumber") && attempt < INVOICE_NUMBER_ALLOCATION_ATTEMPTS - 1) {
@@ -664,6 +670,7 @@ export async function updateInvoice(id: string, data: unknown) {
     });
   });
 
+  await syncInterCompanyPurchaseForInvoice(id);
   return { success: true as const, data: invoice };
 }
 
@@ -698,6 +705,7 @@ export async function deleteInvoice(id: string) {
 
   try {
     await prisma.invoice.update({ where: { id }, data: { deletedAt: new Date() } });
+    await removeInterCompanyPurchaseForInvoice(id);
     return { success: true as const, data: { deleted: true } };
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Failed to delete invoice";
@@ -734,6 +742,7 @@ export async function setInvoiceSettlementStatus(id: string, target: "PAID" | "C
       where: { id },
       data: { status: newStatus },
     });
+    await syncInterCompanyPurchaseForInvoice(id);
     return { success: true as const, data: { ok: true } };
   }
 
@@ -742,6 +751,7 @@ export async function setInvoiceSettlementStatus(id: string, target: "PAID" | "C
       where: { id },
       data: { status: InvoiceStatus.PAID, amountPaid: inv.total },
     });
+    await syncInterCompanyPurchaseForInvoice(id);
     return { success: true as const, data: { ok: true } };
   }
 
@@ -749,6 +759,7 @@ export async function setInvoiceSettlementStatus(id: string, target: "PAID" | "C
     where: { id },
     data: { status: InvoiceStatus.CANCELLED },
   });
+  await removeInterCompanyPurchaseForInvoice(id);
   return { success: true as const, data: { ok: true } };
 }
 
@@ -863,6 +874,7 @@ export async function applyInvoiceUpdate(
         },
       });
     });
+    await removeInterCompanyPurchaseForInvoice(id);
     return { success: true as const, data: { ok: true } };
   }
 
@@ -938,6 +950,7 @@ export async function sendInvoice(
         where: { id },
         data: { status: nextStatus, issueDate: new Date() },
       });
+      await syncInterCompanyPurchaseForInvoice(id);
       return { success: true as const, data: invoice };
     }
 
@@ -952,6 +965,7 @@ export async function sendInvoice(
             invoiceNumber: finalInvoiceNumber,
           },
         });
+        await syncInterCompanyPurchaseForInvoice(id);
         return { success: true as const, data: invoice };
       } catch (e) {
         if (isUniqueConstraintError(e, "invoiceNumber") && attempt < INVOICE_NUMBER_ALLOCATION_ATTEMPTS - 1) {

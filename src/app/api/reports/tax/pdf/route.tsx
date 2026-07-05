@@ -118,7 +118,7 @@ export async function GET(request: NextRequest) {
         orderBy: { issueDate: "asc" },
       }),
       prisma.purchase.findMany({
-        where: { userId: ownerId, currency, issueDate: { gte: start, lte: end }, deletedAt: null },
+        where: { userId: ownerId, currency, issueDate: { gte: start, lte: end }, deletedAt: null, linkedSalesInvoiceId: null },
         select: {
           issueDate: true,
           purchaseNumber: true,

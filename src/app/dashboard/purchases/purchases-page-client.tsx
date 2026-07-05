@@ -22,8 +22,11 @@ import {
   PURCHASE_ATTACHMENT_MAX_BYTES,
   PURCHASE_ATTACHMENT_MAX_PER_PURCHASE,
 } from "@/backend/purchase-attachments/config";
+import { internalCompanyLabelAr } from "@/frontend/constants/internal-companies";
 
 type PurchaseWithRelations = Purchase & {
+  linkedSalesInvoiceId?: string | null;
+  linkedSalesInvoice?: { id: string; invoiceNumber: string } | null;
   items: Array<{ id: string; description: string; total: number; vatApplicable: boolean; sortOrder: number }>;
   attachments: Array<{ id: string }>;
   client?: {
@@ -38,7 +41,22 @@ type PurchaseWithRelations = Purchase & {
 type PaymentListRow = PurchaseWithRelations | InterCompanyPaymentMirrorRow;
 
 function isInterCompanyMirror(row: PaymentListRow): row is InterCompanyPaymentMirrorRow {
-  return "isInterCompanyMirror" in row && row.isInterCompanyMirror === true;
+  if ("isInterCompanyMirror" in row && row.isInterCompanyMirror === true) return true;
+  return Boolean((row as PurchaseWithRelations).linkedSalesInvoiceId);
+}
+
+function linkedSalesInvoiceInfo(
+  row: PaymentListRow,
+): { id: string; number: string } | null {
+  if ("isInterCompanyMirror" in row && row.isInterCompanyMirror === true) {
+    return { id: row.linkedSalesInvoiceId, number: row.linkedSalesInvoiceNumber };
+  }
+  const purchase = row as PurchaseWithRelations;
+  if (!purchase.linkedSalesInvoiceId) return null;
+  return {
+    id: purchase.linkedSalesInvoiceId,
+    number: purchase.linkedSalesInvoice?.invoiceNumber ?? purchase.linkedSalesInvoiceId,
+  };
 }
 
 type PaymentType =
@@ -114,6 +132,17 @@ function purchaseCompanyForRow(
   if (clientId && clientId === saudiClientId) return "SAUDI";
   if (clientId && clientId === bahrainClientId) return "BAHRAIN";
   return String(row.currency ?? "").trim().toUpperCase() === "BHD" ? "BAHRAIN" : "SAUDI";
+}
+
+function purchaseCostCenterLabelForRow(
+  row: PaymentListRow,
+  saudiClientId: string,
+  bahrainClientId: string,
+): string {
+  const company = purchaseCompanyForRow(row, saudiClientId, bahrainClientId);
+  return internalCompanyLabelAr(
+    company === "BAHRAIN" ? InternalCompanyEntity.BAHRAIN : InternalCompanyEntity.SAUDI,
+  );
 }
 
 export function PurchasesPageClient({
@@ -675,13 +704,14 @@ export function PurchasesPageClient({
   }
 
   function paymentMenuItems(p: PaymentListRow) {
-    if (isInterCompanyMirror(p)) {
+    const linked = linkedSalesInvoiceInfo(p);
+    if (linked) {
       return [
         {
           id: "view-invoice",
           label: "عرض فاتورة المبيعات",
           icon: <Receipt className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
-          onClick: () => router.push(`/dashboard/invoices/${p.linkedSalesInvoiceId}`),
+          onClick: () => router.push(`/dashboard/invoices/${linked.id}`),
         },
       ];
     }
@@ -711,17 +741,18 @@ export function PurchasesPageClient({
   }
 
   function linkedSalesInvoiceCell(p: PaymentListRow) {
-    if (!isInterCompanyMirror(p)) {
+    const linked = linkedSalesInvoiceInfo(p);
+    if (!linked) {
       return <span className="text-gray-400">—</span>;
     }
     return (
       <Link
-        href={`/dashboard/invoices/${p.linkedSalesInvoiceId}`}
+        href={`/dashboard/invoices/${linked.id}`}
         className="font-medium text-brand-light hover:underline"
         dir="ltr"
         lang="en"
       >
-        {p.linkedSalesInvoiceNumber}
+        {linked.number}
       </Link>
     );
   }
@@ -865,7 +896,7 @@ export function PurchasesPageClient({
                     <div className="min-w-0">
                       <p className="text-xs text-gray-500">رقم المدفوعات</p>
                       <p className="truncate text-base font-bold text-brand-dark" dir="ltr" lang="en">
-                        {mirror ? "من المبيعات" : p.purchaseNumber}
+                        {p.purchaseNumber}
                       </p>
                       <p className="mt-1 truncate text-sm text-gray-800">{p.supplierName}</p>
                     </div>
@@ -876,6 +907,12 @@ export function PurchasesPageClient({
                     <div>
                       <p className="text-[11px] text-gray-500">التاريخ</p>
                       <p className="text-gray-900">{formatDate(p.issueDate)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-gray-500">مركز التكلفة</p>
+                      <p className="text-gray-900">
+                        {purchaseCostCenterLabelForRow(p, saudiClientId, bahrainClientId)}
+                      </p>
                     </div>
                     <div>
                       <p className="text-[11px] text-gray-500">فاتورة المبيعات المرتبطة</p>
@@ -909,6 +946,7 @@ export function PurchasesPageClient({
             <tr>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">رقم</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">التاريخ</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">مركز التكلفة</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">الجهة</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">فاتورة المبيعات المرتبطة</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">النوع</th>
@@ -920,13 +958,13 @@ export function PurchasesPageClient({
           <tbody className="divide-y divide-gray-100">
             {allRows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-gray-500">
+                <td colSpan={9} className="px-4 py-10 text-center text-gray-500">
                   لا توجد مدفوعات بعد. اضغط «إضافة مدفوعات» للبدء.
                 </td>
               </tr>
             ) : filteredRows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-gray-500">
+                <td colSpan={9} className="px-4 py-10 text-center text-gray-500">
                   لا توجد نتائج مطابقة للفلاتر المحددة.
                 </td>
               </tr>
@@ -936,14 +974,13 @@ export function PurchasesPageClient({
                   key={p.id}
                   className={isInterCompanyMirror(p) ? "bg-sky-50/40 hover:bg-sky-50/70" : "hover:bg-gray-50/80"}
                 >
-                  <td className="px-4 py-3 font-medium text-brand-dark">
-                    {isInterCompanyMirror(p) ? (
-                      <span className="text-xs font-semibold text-sky-800">من المبيعات</span>
-                    ) : (
-                      p.purchaseNumber
-                    )}
+                  <td className="px-4 py-3 font-medium text-brand-dark" dir="ltr" lang="en">
+                    {p.purchaseNumber}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-gray-600">{formatDate(p.issueDate)}</td>
+                  <td className="px-4 py-3 text-gray-800">
+                    {purchaseCostCenterLabelForRow(p, saudiClientId, bahrainClientId)}
+                  </td>
                   <td className="px-4 py-3 text-gray-900">{p.supplierName}</td>
                   <td className="px-4 py-3">{linkedSalesInvoiceCell(p)}</td>
                   <td className="px-4 py-3 text-gray-900">
