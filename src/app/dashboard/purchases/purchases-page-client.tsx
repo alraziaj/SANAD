@@ -1,6 +1,8 @@
 "use client";
 
 import { createPortal } from "react-dom";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Receipt, X, Paperclip, Loader2, Trash2, Pencil, TrendingDown, TrendingUp, FolderDown } from "lucide-react";
 import { toast } from "sonner";
@@ -11,7 +13,8 @@ import { formatDate, formatDecimal } from "@/frontend/format";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { ClientSearchCombobox } from "@/components/dashboard/client-search-combobox";
-import { createPurchase, updatePurchase, getPurchases, deletePurchase } from "@/backend/actions/purchase-actions";
+import { createPurchase, updatePurchase, getPurchases, getInterCompanyPaymentMirrors, deletePurchase } from "@/backend/actions/purchase-actions";
+import type { InterCompanyPaymentMirrorRow } from "@/backend/actions/purchase-actions";
 import { buildSupplierTaxIdMap } from "@/backend/purchases/supplier-tax-id";
 import { deletePurchaseAttachment, getPurchaseAttachments } from "@/backend/actions/purchase-attachment-actions";
 import { createClient } from "@/backend/actions/client-actions";
@@ -23,8 +26,20 @@ import {
 type PurchaseWithRelations = Purchase & {
   items: Array<{ id: string; description: string; total: number; vatApplicable: boolean; sortOrder: number }>;
   attachments: Array<{ id: string }>;
-  client?: { id: string; name: string; company: string | null; phone: string | null } | null;
+  client?: {
+    id: string;
+    name: string;
+    company: string | null;
+    phone: string | null;
+    linkedInternalCompany?: InternalCompanyEntity | null;
+  } | null;
 };
+
+type PaymentListRow = PurchaseWithRelations | InterCompanyPaymentMirrorRow;
+
+function isInterCompanyMirror(row: PaymentListRow): row is InterCompanyPaymentMirrorRow {
+  return "isInterCompanyMirror" in row && row.isInterCompanyMirror === true;
+}
 
 type PaymentType =
   | "PURCHASE_INVOICE"
@@ -84,8 +99,26 @@ function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+type PurchaseCompany = "SAUDI" | "BAHRAIN";
+
+function purchaseCompanyForRow(
+  row: PaymentListRow,
+  saudiClientId: string,
+  bahrainClientId: string,
+): PurchaseCompany {
+  const linked = (row.client as { linkedInternalCompany?: InternalCompanyEntity | null } | null | undefined)
+    ?.linkedInternalCompany;
+  if (linked === InternalCompanyEntity.SAUDI) return "SAUDI";
+  if (linked === InternalCompanyEntity.BAHRAIN) return "BAHRAIN";
+  const clientId = row.clientId ?? row.client?.id ?? "";
+  if (clientId && clientId === saudiClientId) return "SAUDI";
+  if (clientId && clientId === bahrainClientId) return "BAHRAIN";
+  return String(row.currency ?? "").trim().toUpperCase() === "BHD" ? "BAHRAIN" : "SAUDI";
+}
+
 export function PurchasesPageClient({
   initialPurchases,
+  initialInterCompanyMirrors,
   clients: initialClients,
   generalClientId,
   internalCompanyClients,
@@ -94,6 +127,7 @@ export function PurchasesPageClient({
   taxRatesByCurrency,
 }: {
   initialPurchases: PurchaseWithRelations[];
+  initialInterCompanyMirrors: InterCompanyPaymentMirrorRow[];
   clients: Array<{ id: string; name: string; company?: string | null; phone?: string | null }>;
   generalClientId: string;
   internalCompanyClients: Record<InternalCompanyEntity, { id: string; name: string }>;
@@ -103,9 +137,17 @@ export function PurchasesPageClient({
 }) {
   const defaultCostCenterClientId =
     internalCompanyClients[InternalCompanyEntity.SAUDI]?.id || generalClientId || "";
+  const router = useRouter();
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [rows, setRows] = useState<PurchaseWithRelations[]>(initialPurchases);
+  const [interCompanyRows, setInterCompanyRows] =
+    useState<InterCompanyPaymentMirrorRow[]>(initialInterCompanyMirrors);
+
+  const allRows = useMemo<PaymentListRow[]>(
+    () => [...rows, ...interCompanyRows],
+    [rows, interCompanyRows],
+  );
 
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -156,6 +198,7 @@ export function PurchasesPageClient({
 
   const [filterSupplier, setFilterSupplier] = useState("");
   const [filterCurrency, setFilterCurrency] = useState("");
+  const [filterCompany, setFilterCompany] = useState<"" | PurchaseCompany>("");
   const [filterPaymentType, setFilterPaymentType] = useState<"" | PaymentType>("");
   const [sortDate, setSortDate] = useState<"newest" | "oldest">("newest");
 
@@ -211,12 +254,12 @@ export function PurchasesPageClient({
 
   const supplierNameSuggestions = useMemo(() => {
     const unique = new Set<string>();
-    for (const r of rows) {
+    for (const r of allRows) {
       const n = String(r.supplierName ?? "").trim();
       if (n) unique.add(n);
     }
     return Array.from(unique).sort((a, b) => a.localeCompare(b, "ar"));
-  }, [rows]);
+  }, [allRows]);
 
   const supplierTaxByName = useMemo(
     () =>
@@ -244,21 +287,29 @@ export function PurchasesPageClient({
 
   const availableCurrencies = useMemo(() => {
     const set = new Set<string>();
-    for (const r of rows) {
+    for (const r of allRows) {
       const c = String(r.currency ?? "").trim().toUpperCase();
       if (c) set.add(c);
     }
     return Array.from(set).sort();
-  }, [rows]);
+  }, [allRows]);
+
+  const saudiClientId = internalCompanyClients[InternalCompanyEntity.SAUDI]?.id ?? "";
+  const bahrainClientId = internalCompanyClients[InternalCompanyEntity.BAHRAIN]?.id ?? "";
 
   const filteredRows = useMemo(() => {
-    let list = rows;
+    let list: PaymentListRow[] = allRows;
     if (filterSupplier) {
       list = list.filter((r) => r.supplierName === filterSupplier);
     }
     if (filterCurrency) {
       const cur = filterCurrency.trim().toUpperCase();
       list = list.filter((r) => String(r.currency ?? "").trim().toUpperCase() === cur);
+    }
+    if (filterCompany) {
+      list = list.filter(
+        (r) => purchaseCompanyForRow(r, saudiClientId, bahrainClientId) === filterCompany,
+      );
     }
     if (filterPaymentType) {
       list = list.filter((r) => parsePaymentType((r as unknown as { paymentType?: unknown }).paymentType) === filterPaymentType);
@@ -268,9 +319,9 @@ export function PurchasesPageClient({
       const tb = new Date(b.issueDate).getTime();
       return sortDate === "oldest" ? ta - tb : tb - ta;
     });
-  }, [rows, filterSupplier, filterCurrency, filterPaymentType, sortDate]);
+  }, [allRows, filterSupplier, filterCurrency, filterCompany, filterPaymentType, sortDate, saudiClientId, bahrainClientId]);
 
-  const hasActiveFilters = Boolean(filterSupplier || filterCurrency || filterPaymentType);
+  const hasActiveFilters = Boolean(filterSupplier || filterCurrency || filterCompany || filterPaymentType);
 
   const costCenterPresetOptions = useMemo(
     () => [
@@ -333,16 +384,22 @@ export function PurchasesPageClient({
   }
 
   async function refreshList() {
-    const r = await getPurchases({ limit: 200 });
+    const [r, ic] = await Promise.all([
+      getPurchases({ limit: 200 }),
+      getInterCompanyPaymentMirrors({ limit: 200 }),
+    ]);
     if (r.success) setRows(r.data.data as PurchaseWithRelations[]);
+    if (ic.success) setInterCompanyRows(ic.data);
   }
 
-  async function requestDeletePurchase(p: PurchaseWithRelations) {
-    const ok = window.confirm(`حذف المدفوعات ${p.purchaseNumber}؟ سيتم حذف المرفقات نهائياً.`);
+  async function requestDeletePurchase(p: PaymentListRow) {
+    if (isInterCompanyMirror(p)) return;
+    const purchase = p as PurchaseWithRelations;
+    const ok = window.confirm(`حذف المدفوعات ${purchase.purchaseNumber}؟ سيتم حذف المرفقات نهائياً.`);
     if (!ok) return;
-    setDeletingId(p.id);
+    setDeletingId(purchase.id);
     try {
-      const r = await deletePurchase(p.id);
+      const r = await deletePurchase(purchase.id);
       if (!r.success) {
         toast.error(r.error);
         return;
@@ -382,19 +439,21 @@ export function PurchasesPageClient({
     setModalOpen(true);
   }
 
-  function openEdit(p: PurchaseWithRelations) {
-    setClientId((p as unknown as { clientId?: string | null }).clientId ?? defaultCostCenterClientId);
-    const name = p.supplierName ?? "";
-    const savedTax = (p as unknown as { supplierTaxId?: string | null }).supplierTaxId ?? "";
+  function openEdit(p: PaymentListRow) {
+    if (isInterCompanyMirror(p)) return;
+    const purchase = p as PurchaseWithRelations;
+    setClientId((purchase as unknown as { clientId?: string | null }).clientId ?? defaultCostCenterClientId);
+    const name = purchase.supplierName ?? "";
+    const savedTax = (purchase as unknown as { supplierTaxId?: string | null }).supplierTaxId ?? "";
     setSupplierName(name);
     setSupplierTaxId(savedTax.trim() || supplierTaxByName.get(name.trim()) || "");
     supplierTaxIdManualRef.current = Boolean(savedTax.trim());
-    setIssueDate(new Date(p.issueDate).toISOString().slice(0, 10));
-    setCurrency(p.currency ?? defaultCurrency);
-    setTaxRate(String(Number.isFinite(p.taxRate) ? p.taxRate : 0));
-    setNotes(p.notes ?? "");
-    const pt = ((p as unknown as { paymentType?: string | null }).paymentType ?? "PURCHASE_INVOICE") as string;
-    const et = ((p as unknown as { entryType?: string | null }).entryType ?? "DEBIT") as string;
+    setIssueDate(new Date(purchase.issueDate).toISOString().slice(0, 10));
+    setCurrency(purchase.currency ?? defaultCurrency);
+    setTaxRate(String(Number.isFinite(purchase.taxRate) ? purchase.taxRate : 0));
+    setNotes(purchase.notes ?? "");
+    const pt = ((purchase as unknown as { paymentType?: string | null }).paymentType ?? "PURCHASE_INVOICE") as string;
+    const et = ((purchase as unknown as { entryType?: string | null }).entryType ?? "DEBIT") as string;
     setPaymentType(
       pt === "CUSTOMS" ||
         pt === "SALARIES" ||
@@ -409,10 +468,12 @@ export function PurchasesPageClient({
     );
     setEntryType(et === "CREDIT" ? "CREDIT" : "DEBIT");
     // Try to infer editable breakdown from stored items (if present).
-    const items = Array.isArray(p.items) ? p.items : [];
+    const items = Array.isArray(purchase.items) ? purchase.items : [];
     const taxableLine = items.find((x) => x.vatApplicable);
     const nonVat = items.filter((x) => !x.vatApplicable);
-    const taxableTotal = Number.isFinite(taxableLine?.total as number) ? Number(taxableLine?.total) : Math.max(0, Number(p.total) || 0);
+    const taxableTotal = Number.isFinite(taxableLine?.total as number)
+      ? Number(taxableLine?.total)
+      : Math.max(0, Number(purchase.total) || 0);
     setTaxableInputMode("INCLUSIVE_TOTAL");
     setTaxableAmountRaw(String(Math.max(0, taxableTotal)));
     setNonVatLines(
@@ -421,8 +482,8 @@ export function PurchasesPageClient({
         amountRaw: String(Number.isFinite(x.total as number) ? x.total : 0),
       })),
     );
-    setEditingId(p.id);
-    setEditingNumber(p.purchaseNumber);
+    setEditingId(purchase.id);
+    setEditingNumber(purchase.purchaseNumber);
     setModalOpen(true);
   }
 
@@ -517,11 +578,13 @@ export function PurchasesPageClient({
     }
   }
 
-  async function openAttachmentsModal(p: PurchaseWithRelations) {
-    setAttachmentsPurchase(p);
+  async function openAttachmentsModal(p: PaymentListRow) {
+    if (isInterCompanyMirror(p)) return;
+    const purchase = p as PurchaseWithRelations;
+    setAttachmentsPurchase(purchase);
     setAttachmentsLoading(true);
     setAttachmentRows([]);
-    const r = await getPurchaseAttachments(p.id);
+    const r = await getPurchaseAttachments(purchase.id);
     setAttachmentsLoading(false);
     if (!r.success) {
       toast.error(r.error);
@@ -611,6 +674,58 @@ export function PurchasesPageClient({
     }
   }
 
+  function paymentMenuItems(p: PaymentListRow) {
+    if (isInterCompanyMirror(p)) {
+      return [
+        {
+          id: "view-invoice",
+          label: "عرض فاتورة المبيعات",
+          icon: <Receipt className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
+          onClick: () => router.push(`/dashboard/invoices/${p.linkedSalesInvoiceId}`),
+        },
+      ];
+    }
+    const purchase = p as PurchaseWithRelations;
+    return [
+      {
+        id: "edit",
+        label: "تعديل",
+        icon: <Pencil className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
+        onClick: () => openEdit(purchase),
+      },
+      {
+        id: "attachments",
+        label: "مستندات مرافقة",
+        icon: <Paperclip className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
+        onClick: () => void openAttachmentsModal(purchase),
+      },
+      {
+        id: "delete",
+        label: deletingId === purchase.id ? "جاري الحذف…" : "حذف",
+        icon: <Trash2 className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
+        danger: true,
+        disabled: deletingId !== null,
+        onClick: () => void requestDeletePurchase(purchase),
+      },
+    ];
+  }
+
+  function linkedSalesInvoiceCell(p: PaymentListRow) {
+    if (!isInterCompanyMirror(p)) {
+      return <span className="text-gray-400">—</span>;
+    }
+    return (
+      <Link
+        href={`/dashboard/invoices/${p.linkedSalesInvoiceId}`}
+        className="font-medium text-brand-light hover:underline"
+        dir="ltr"
+        lang="en"
+      >
+        {p.linkedSalesInvoiceNumber}
+      </Link>
+    );
+  }
+
   return (
     <div dir="rtl" lang="ar">
       <div className="sticky top-16 z-20 -mx-3 bg-gray-50/95 px-3 pb-3 pt-1 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0 md:pb-0 md:pt-0 md:backdrop-blur-0">
@@ -665,6 +780,18 @@ export function PurchasesPageClient({
             ))}
           </select>
           <select
+            value={filterCompany}
+            onChange={(e) => {
+              const v = e.target.value;
+              setFilterCompany(v === "SAUDI" || v === "BAHRAIN" ? v : "");
+            }}
+            className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto sm:min-w-[12rem]"
+          >
+            <option value="">مركز التكلفة: الكل</option>
+            <option value="SAUDI">مؤسسة التميز لاين (السعودية · SAR)</option>
+            <option value="BAHRAIN">التميز للتجارة العامة والخدمات اللوجستية (البحرين · BHD)</option>
+          </select>
+          <select
             value={filterPaymentType}
             onChange={(e) =>
               setFilterPaymentType(
@@ -696,6 +823,7 @@ export function PurchasesPageClient({
               onClick={() => {
                 setFilterSupplier("");
                 setFilterCurrency("");
+                setFilterCompany("");
                 setFilterPaymentType("");
               }}
               className="col-span-2 h-10 rounded-xl border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 sm:col-span-1 sm:h-9 sm:w-auto"
@@ -704,9 +832,9 @@ export function PurchasesPageClient({
             </button>
           ) : null}
           <p className="col-span-2 text-xs text-gray-500 sm:col-span-1 sm:ms-auto sm:w-auto sm:text-end">
-            {filteredRows.length === rows.length
-              ? `${rows.length} مدفوعة`
-              : `${filteredRows.length} من ${rows.length}`}
+            {filteredRows.length === allRows.length
+              ? `${allRows.length} مدفوعة`
+              : `${filteredRows.length} من ${allRows.length}`}
           </p>
           </div>
         </div>
@@ -714,7 +842,7 @@ export function PurchasesPageClient({
 
       {/* Mobile: cards (each payment = 1 card). Desktop: table. */}
       <div className="mt-6 md:hidden">
-        {rows.length === 0 ? (
+        {allRows.length === 0 ? (
           <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
             لا توجد مدفوعات بعد. اضغط «إضافة مدفوعات» للبدء.
           </div>
@@ -726,50 +854,32 @@ export function PurchasesPageClient({
           <div className="space-y-3">
             {filteredRows.map((p) => {
               const ptype = parsePaymentType((p as unknown as { paymentType?: unknown }).paymentType);
-              const attachmentCount = p.attachments?.length ?? 0;
+              const attachmentCount = isInterCompanyMirror(p) ? 0 : (p.attachments?.length ?? 0);
+              const mirror = isInterCompanyMirror(p);
               return (
                 <article
                   key={p.id}
-                  className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
+                  className={`rounded-2xl border bg-white p-4 shadow-sm ${mirror ? "border-sky-200" : "border-gray-200"}`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-xs text-gray-500">رقم المدفوعات</p>
                       <p className="truncate text-base font-bold text-brand-dark" dir="ltr" lang="en">
-                        {p.purchaseNumber}
+                        {mirror ? "من المبيعات" : p.purchaseNumber}
                       </p>
                       <p className="mt-1 truncate text-sm text-gray-800">{p.supplierName}</p>
                     </div>
-                    <DashboardActionsMenu
-                      items={[
-                        {
-                          id: "edit",
-                          label: "تعديل",
-                          icon: <Pencil className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
-                          onClick: () => openEdit(p),
-                        },
-                        {
-                          id: "attachments",
-                          label: "مستندات مرافقة",
-                          icon: <Paperclip className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
-                          onClick: () => void openAttachmentsModal(p),
-                        },
-                        {
-                          id: "delete",
-                          label: deletingId === p.id ? "جاري الحذف…" : "حذف",
-                          icon: <Trash2 className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
-                          danger: true,
-                          disabled: deletingId !== null,
-                          onClick: () => void requestDeletePurchase(p),
-                        },
-                      ]}
-                    />
+                    <DashboardActionsMenu items={paymentMenuItems(p)} />
                   </div>
 
                   <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
                     <div>
                       <p className="text-[11px] text-gray-500">التاريخ</p>
                       <p className="text-gray-900">{formatDate(p.issueDate)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-gray-500">فاتورة المبيعات المرتبطة</p>
+                      <div className="text-gray-900">{linkedSalesInvoiceCell(p)}</div>
                     </div>
                     <div>
                       <p className="text-[11px] text-gray-500">النوع</p>
@@ -800,6 +910,7 @@ export function PurchasesPageClient({
               <th className="px-4 py-3 text-start font-semibold text-gray-700">رقم</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">التاريخ</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">الجهة</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">فاتورة المبيعات المرتبطة</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">النوع</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">الإجمالي</th>
               <th className="px-4 py-3 text-start font-semibold text-gray-700">المرفقات</th>
@@ -807,54 +918,43 @@ export function PurchasesPageClient({
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {rows.length === 0 ? (
+            {allRows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-gray-500">
+                <td colSpan={8} className="px-4 py-10 text-center text-gray-500">
                   لا توجد مدفوعات بعد. اضغط «إضافة مدفوعات» للبدء.
                 </td>
               </tr>
             ) : filteredRows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-gray-500">
+                <td colSpan={8} className="px-4 py-10 text-center text-gray-500">
                   لا توجد نتائج مطابقة للفلاتر المحددة.
                 </td>
               </tr>
             ) : (
               filteredRows.map((p) => (
-                <tr key={p.id} className="hover:bg-gray-50/80">
-                  <td className="px-4 py-3 font-medium text-brand-dark">{p.purchaseNumber}</td>
+                <tr
+                  key={p.id}
+                  className={isInterCompanyMirror(p) ? "bg-sky-50/40 hover:bg-sky-50/70" : "hover:bg-gray-50/80"}
+                >
+                  <td className="px-4 py-3 font-medium text-brand-dark">
+                    {isInterCompanyMirror(p) ? (
+                      <span className="text-xs font-semibold text-sky-800">من المبيعات</span>
+                    ) : (
+                      p.purchaseNumber
+                    )}
+                  </td>
                   <td className="px-4 py-3 whitespace-nowrap text-gray-600">{formatDate(p.issueDate)}</td>
                   <td className="px-4 py-3 text-gray-900">{p.supplierName}</td>
+                  <td className="px-4 py-3">{linkedSalesInvoiceCell(p)}</td>
                   <td className="px-4 py-3 text-gray-900">
                     {PAYMENT_TYPE_AR[parsePaymentType((p as unknown as { paymentType?: unknown }).paymentType)]}
                   </td>
                   <td className="px-4 py-3 tabular-nums text-gray-900">{fmtMoney(p.total, p.currency)}</td>
-                  <td className="px-4 py-3 text-gray-600">{p.attachments?.length ?? 0}</td>
+                  <td className="px-4 py-3 text-gray-600">
+                    {isInterCompanyMirror(p) ? 0 : (p.attachments?.length ?? 0)}
+                  </td>
                   <td className="px-4 py-3">
-                    <DashboardActionsMenu
-                      items={[
-                        {
-                          id: "edit",
-                          label: "تعديل",
-                          icon: <Pencil className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
-                          onClick: () => openEdit(p),
-                        },
-                        {
-                          id: "attachments",
-                          label: "مستندات مرافقة",
-                          icon: <Paperclip className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
-                          onClick: () => void openAttachmentsModal(p),
-                        },
-                        {
-                          id: "delete",
-                          label: deletingId === p.id ? "جاري الحذف…" : "حذف",
-                          icon: <Trash2 className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
-                          danger: true,
-                          disabled: deletingId !== null,
-                          onClick: () => void requestDeletePurchase(p),
-                        },
-                      ]}
-                    />
+                    <DashboardActionsMenu items={paymentMenuItems(p)} />
                   </td>
                 </tr>
               ))

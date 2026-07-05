@@ -141,6 +141,27 @@ const f = StyleSheet.create({
     color: colors.text,
     flexGrow: 1,
   },
+  notesBox: {
+    marginTop: 4,
+    marginBottom: 4,
+    borderWidth: 1,
+    borderColor: "#bfdbfe",
+    borderRadius: 4,
+    backgroundColor: "#ffffff",
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+  },
+  notesLabel: {
+    fontSize: 7.5,
+    fontWeight: "bold",
+    color: colors.textLight,
+    marginBottom: 2,
+  },
+  notesValue: {
+    fontSize: 8.2,
+    lineHeight: 1.2,
+    color: colors.text,
+  },
   table: {
     borderWidth: 1,
     borderColor: "#bfdbfe",
@@ -350,10 +371,6 @@ function VoucherPageContent({ data, settings }: Props) {
                   <Text style={f.infoValue}>{sanitizeForPdfText(data.invoiceNumber)}</Text>
                 </View>
               ) : null}
-              <View style={f.infoCellFull}>
-                <Text style={f.infoLabel}>Notes | ملاحظات:</Text>
-                <Text style={f.infoValue}>{notesText}</Text>
-              </View>
             </View>
 
             {data.items.length > 0 ? (
@@ -396,6 +413,11 @@ function VoucherPageContent({ data, settings }: Props) {
                 </Text>
               </View>
             )}
+
+            <View style={f.notesBox}>
+              <Text style={f.notesLabel}>Notes | ملاحظات</Text>
+              <Text style={f.notesValue}>{notesText}</Text>
+            </View>
         </View>
       </View>
 

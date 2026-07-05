@@ -9,6 +9,34 @@ import {
 } from "@/backend/purchases/supplier-tax-id";
 import { purchaseSchema } from "@/frontend/validations/purchase";
 import { generateNumber } from "./numbering";
+import { InvoiceStatus, InternalCompanyEntity } from "@/generated/prisma/enums";
+import { interCompanySellerLabelAr } from "@/frontend/constants/internal-companies";
+
+export type InterCompanyPaymentMirrorRow = {
+  id: string;
+  purchaseNumber: string;
+  supplierName: string;
+  clientId: string;
+  issueDate: Date;
+  currency: string;
+  paymentType: string;
+  entryType: string;
+  taxRate: number;
+  subtotal: number;
+  taxAmount: number;
+  total: number;
+  linkedSalesInvoiceId: string;
+  linkedSalesInvoiceNumber: string;
+  isInterCompanyMirror: true;
+  client: {
+    id: string;
+    name: string;
+    company: string | null;
+    linkedInternalCompany: InternalCompanyEntity | null;
+  };
+  items: [];
+  attachments: [];
+};
 
 function computeInclusiveTax(totalAmount: number, taxRate: number): { subtotal: number; taxAmount: number; total: number } {
   const total = Math.max(0, Number(totalAmount) || 0);
@@ -205,6 +233,62 @@ export async function getPurchases(params?: { page?: number; limit?: number }) {
   ]);
 
   return { success: true as const, data: { data: rows, total, pages: Math.ceil(total / limit), page } };
+}
+
+/** Sales invoices billed to an internal-company client — shown as purchase mirrors in المدفوعات. */
+export async function getInterCompanyPaymentMirrors(params?: { limit?: number }) {
+  const ownerId = await getOwnerUserId();
+  const limit = params?.limit ?? 200;
+
+  const invoices = await prisma.invoice.findMany({
+    where: {
+      userId: ownerId,
+      deletedAt: null,
+      status: { not: InvoiceStatus.CANCELLED },
+      client: { linkedInternalCompany: { not: null } },
+    },
+    include: {
+      client: {
+        select: { id: true, name: true, company: true, linkedInternalCompany: true },
+      },
+    },
+    orderBy: { issueDate: "desc" },
+    take: limit,
+  });
+
+  const data: InterCompanyPaymentMirrorRow[] = invoices
+    .map((inv) => {
+      const buyerEntity = inv.client?.linkedInternalCompany;
+      if (!buyerEntity) return null;
+      return {
+        id: `ic-${inv.id}`,
+        purchaseNumber: "—",
+        supplierName: interCompanySellerLabelAr(buyerEntity),
+        clientId: inv.clientId,
+        issueDate: inv.issueDate,
+        currency: inv.currency,
+        paymentType: "PURCHASE_INVOICE",
+        entryType: "DEBIT",
+        taxRate: inv.taxRate,
+        subtotal: inv.subtotal,
+        taxAmount: inv.taxAmount,
+        total: inv.total,
+        linkedSalesInvoiceId: inv.id,
+        linkedSalesInvoiceNumber: inv.invoiceNumber,
+        isInterCompanyMirror: true as const,
+        client: {
+          id: inv.client.id,
+          name: inv.client.name,
+          company: inv.client.company,
+          linkedInternalCompany: inv.client.linkedInternalCompany,
+        },
+        items: [],
+        attachments: [],
+      };
+    })
+    .filter((row): row is InterCompanyPaymentMirrorRow => row !== null);
+
+  return { success: true as const, data };
 }
 
 export async function getPurchase(id: string) {

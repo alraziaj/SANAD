@@ -779,20 +779,7 @@ export function StoresPageClient({ initialMovements, stores, keepers, isAdmin, c
                   ))}
                 </select>
               </div>
-              {receiveWithInvoice ? (
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    ملاحظة (اختياري)
-                  </label>
-                  <textarea
-                    value={receiveNotes}
-                    onChange={(e) => setReceiveNotes(e.target.value)}
-                    rows={3}
-                    placeholder="ملاحظة على الاستلام…"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-                  />
-                </div>
-              ) : (
+              {receiveWithInvoice ? null : (
                 <div>
                   <div className="mb-2 flex items-center justify-between">
                     <label className="text-sm font-medium text-gray-700">البنود</label>
@@ -847,6 +834,18 @@ export function StoresPageClient({ initialMovements, stores, keepers, isAdmin, c
                   </div>
                 </div>
               )}
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">
+                  ملاحظة (اختياري)
+                </label>
+                <textarea
+                  value={receiveNotes}
+                  onChange={(e) => setReceiveNotes(e.target.value)}
+                  rows={3}
+                  placeholder="ملاحظة على الاستلام…"
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                />
+              </div>
               <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
                 <button
                   type="button"

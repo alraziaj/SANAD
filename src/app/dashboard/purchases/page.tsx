@@ -1,5 +1,5 @@
 import { getSettings } from "@/backend/actions/settings-actions";
-import { getPurchases, backfillMissingSupplierTaxIds } from "@/backend/actions/purchase-actions";
+import { getPurchases, getInterCompanyPaymentMirrors, backfillMissingSupplierTaxIds } from "@/backend/actions/purchase-actions";
 import { requirePermissionOrRedirect } from "@/backend/auth-utils";
 import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { PurchasesPageClient } from "./purchases-page-client";
@@ -20,8 +20,9 @@ export default async function DashboardPurchasesPage() {
 
   await backfillMissingSupplierTaxIds();
 
-  const [pRes, settingsRes, clientsRes, generalClientRes, internalClientsRes] = await Promise.all([
+  const [pRes, icRes, settingsRes, clientsRes, generalClientRes, internalClientsRes] = await Promise.all([
     getPurchases({ limit: 200 }),
+    getInterCompanyPaymentMirrors({ limit: 200 }),
     getSettings(),
     getClientOptions({ limit: 500 }),
     ensureGeneralClient(),
@@ -30,6 +31,7 @@ export default async function DashboardPurchasesPage() {
 
   if (
     !pRes.success ||
+    !icRes.success ||
     !settingsRes.success ||
     !clientsRes.success ||
     !generalClientRes.success ||
@@ -52,6 +54,7 @@ export default async function DashboardPurchasesPage() {
   return (
     <PurchasesPageClient
       initialPurchases={pRes.data.data}
+      initialInterCompanyMirrors={icRes.data}
       clients={clientsRes.data}
       generalClientId={generalClientRes.data.id}
       internalCompanyClients={internalClientsRes.data}
