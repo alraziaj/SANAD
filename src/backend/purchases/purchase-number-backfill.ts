@@ -1,5 +1,6 @@
 import { prisma } from "@/backend/prisma";
 import { isUniqueConstraintError } from "@/backend/prisma-errors";
+import type { Prisma } from "@/generated/prisma/client";
 import { InvoiceStatus } from "@/generated/prisma/enums";
 import {
   getInternalCompanyClientIds,
@@ -43,8 +44,8 @@ function cleanCounterMap(mapRaw: unknown): Record<PurchaseCostCenterTag, number>
 
 function buildTagMap(
   mapRaw: unknown,
-  extra: Record<string, unknown>,
-): Record<string, unknown> {
+  extra: Record<string, string | number | boolean>,
+): Prisma.InputJsonValue {
   const counters = cleanCounterMap(mapRaw);
   return { SA: counters.SA, BH: counters.BH, ...extra };
 }
