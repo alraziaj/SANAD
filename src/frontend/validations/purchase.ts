@@ -38,6 +38,8 @@ export const purchaseSchema = z.object({
   /** Extra non-VAT lines that must not affect VAT report. */
   nonVatLines: z.array(purchaseNonVatLineSchema).optional().default([]),
   notes: z.string().optional().nullable(),
+  /** When cost center changes: keep existing PUR number or assign next in new center. */
+  purchaseNumberMode: z.enum(["keep", "reassign"]).optional(),
 });
 
 export type PurchaseFormData = z.infer<typeof purchaseSchema>;

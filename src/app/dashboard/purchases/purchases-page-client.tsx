@@ -13,7 +13,7 @@ import { formatDate, formatDecimal } from "@/frontend/format";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { ClientSearchCombobox } from "@/components/dashboard/client-search-combobox";
-import { createPurchase, updatePurchase, getPurchases, getInterCompanyPaymentMirrors, deletePurchase } from "@/backend/actions/purchase-actions";
+import { createPurchase, updatePurchase, getPurchases, getInterCompanyPaymentMirrors, deletePurchase, peekNextPurchaseNumber } from "@/backend/actions/purchase-actions";
 import type { InterCompanyPaymentMirrorRow } from "@/backend/actions/purchase-actions";
 import { buildSupplierTaxIdMap } from "@/backend/purchases/supplier-tax-id";
 import { deletePurchaseAttachment, getPurchaseAttachments } from "@/backend/actions/purchase-attachment-actions";
@@ -110,6 +110,36 @@ function comparePurchaseNumbers(a: string, b: string, direction: "asc" | "desc")
   return direction === "asc" ? ka - kb : kb - ka;
 }
 
+type PurchaseSavePayload = {
+  clientId: string | null;
+  supplierName: string;
+  supplierTaxId: string | null;
+  issueDate: string;
+  currency: string;
+  paymentType: PaymentType;
+  entryType: EntryType;
+  taxRate: number;
+  taxableInputMode: "INCLUSIVE_TOTAL" | "VAT_ONLY" | "NON_TAX_INVOICE";
+  taxableAmount: number;
+  nonVatLines: Array<{ description: string; amount: number }>;
+  notes: string | null;
+  purchaseNumberMode?: "keep" | "reassign";
+};
+
+function purchaseTagForClientId(
+  targetClientId: string,
+  currency: string,
+  saudiClientId: string,
+  bahrainClientId: string,
+): "SA" | "BH" {
+  const company = purchaseCompanyForRow(
+    { clientId: targetClientId, currency } as PaymentListRow,
+    saudiClientId,
+    bahrainClientId,
+  );
+  return company === "BAHRAIN" ? "BH" : "SA";
+}
+
 function computeInclusiveTax(totalAmount: number, taxRate: number) {
   const total = Math.max(0, Number(totalAmount) || 0);
   const rate = Math.max(0, Number(taxRate) || 0);
@@ -202,6 +232,12 @@ export function PurchasesPageClient({
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingNumber, setEditingNumber] = useState<string | null>(null);
+  const [editingOriginalClientId, setEditingOriginalClientId] = useState<string>("");
+  const [costCenterRenumberModal, setCostCenterRenumberModal] = useState<{
+    oldNumber: string;
+    newNumber: string;
+    payload: PurchaseSavePayload;
+  } | null>(null);
 
   const [clients, setClients] = useState(() => [...initialClients]);
   const [clientId, setClientId] = useState(() => defaultCostCenterClientId);
@@ -255,7 +291,7 @@ export function PurchasesPageClient({
     setPortalTarget(document.getElementById("dashboard-modal-root") ?? document.body);
   }, []);
 
-  const anyModalOpen = modalOpen || attachmentsPurchase !== null || exportOpen;
+  const anyModalOpen = modalOpen || attachmentsPurchase !== null || exportOpen || costCenterRenumberModal !== null;
   useEffect(() => {
     setFullscreenModalOpen(anyModalOpen);
     if (anyModalOpen) document.documentElement.style.overflow = "hidden";
@@ -487,6 +523,8 @@ export function PurchasesPageClient({
     setNonVatLines([]);
     setEditingId(null);
     setEditingNumber(null);
+    setEditingOriginalClientId("");
+    setCostCenterRenumberModal(null);
   }
 
   function openAdd() {
@@ -539,7 +577,29 @@ export function PurchasesPageClient({
     );
     setEditingId(purchase.id);
     setEditingNumber(purchase.purchaseNumber);
+    setEditingOriginalClientId(
+      (purchase as unknown as { clientId?: string | null }).clientId ?? defaultCostCenterClientId,
+    );
     setModalOpen(true);
+  }
+
+  async function persistPurchase(payload: PurchaseSavePayload) {
+    setSaving(true);
+    try {
+      const r = editingId ? await updatePurchase(editingId, payload) : await createPurchase(payload);
+      if (!r.success) {
+        toast.error(r.error);
+        return false;
+      }
+      toast.success(editingId ? "تم حفظ تعديلات المدفوعات" : "تم حفظ المدفوعات");
+      setModalOpen(false);
+      setCostCenterRenumberModal(null);
+      resetForm();
+      await refreshList();
+      return true;
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -573,9 +633,7 @@ export function PurchasesPageClient({
       return;
     }
 
-    setSaving(true);
-    try {
-      const payload = {
+    const payload: PurchaseSavePayload = {
         clientId: clientId || null,
         supplierName: sup,
         supplierTaxId: supplierTaxId.trim() || null,
@@ -596,18 +654,34 @@ export function PurchasesPageClient({
           .filter((x) => x.description && x.amount > 0),
         notes: notes.trim() || null,
       };
-      const r = editingId ? await updatePurchase(editingId, payload) : await createPurchase(payload);
-      if (!r.success) {
-        toast.error(r.error);
-        return;
+
+      if (editingId && editingOriginalClientId) {
+        const cur = String(currency ?? "").trim().toUpperCase();
+        const oldTag = purchaseTagForClientId(editingOriginalClientId, cur, saudiClientId, bahrainClientId);
+        const newTag = purchaseTagForClientId(clientId || editingOriginalClientId, cur, saudiClientId, bahrainClientId);
+        if (editingOriginalClientId !== (clientId || "") && oldTag !== newTag) {
+          const peek = await peekNextPurchaseNumber(clientId || null, cur);
+          if (!peek.success) {
+            toast.error("تعذر معاينة الرقم التسلسلي الجديد.");
+            return;
+          }
+          setCostCenterRenumberModal({
+            oldNumber: editingNumber ?? "—",
+            newNumber: peek.data.purchaseNumber,
+            payload,
+          });
+          return;
+        }
       }
-      toast.success(editingId ? "تم حفظ تعديلات المدفوعات" : "تم حفظ المدفوعات");
-      setModalOpen(false);
-      resetForm();
-      await refreshList();
-    } finally {
-      setSaving(false);
-    }
+
+    await persistPurchase(payload);
+  }
+
+  async function confirmCostCenterRenumber(mode: "keep" | "reassign") {
+    if (!costCenterRenumberModal) return;
+    const payload = { ...costCenterRenumberModal.payload, purchaseNumberMode: mode };
+    setCostCenterRenumberModal(null);
+    await persistPurchase(payload);
   }
 
   async function quickAddClient() {
@@ -1436,6 +1510,86 @@ export function PurchasesPageClient({
                         </button>
                       </div>
                     </form>
+                  </div>
+                </div>
+              </div>
+            </div>,
+            portalTarget,
+          )
+        : null}
+
+      {costCenterRenumberModal && portalTarget
+        ? createPortal(
+            <div
+              className="fixed inset-0"
+              style={{ zIndex: 2147483647 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="cost-center-renumber-title"
+              dir="rtl"
+              lang="ar"
+            >
+              <div
+                className="fixed inset-0 z-0"
+                style={{
+                  backgroundColor: "rgba(15, 23, 42, 0.58)",
+                  backdropFilter: "blur(12px) saturate(1.15)",
+                  WebkitBackdropFilter: "blur(12px) saturate(1.15)",
+                }}
+                aria-hidden
+                onMouseDown={() => setCostCenterRenumberModal(null)}
+              />
+              <div className="fixed inset-0 z-10 flex items-center justify-center p-4">
+                <div
+                  className="relative w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl"
+                  onMouseDown={(e) => e.stopPropagation()}
+                >
+                  <h2 id="cost-center-renumber-title" className="text-lg font-bold text-brand-dark">
+                    تغيير مركز التكلفة
+                  </h2>
+                  <p className="mt-3 text-sm leading-relaxed text-gray-700">
+                    غيّرت مركز التكلفة. هل تريد الإبقاء على رقم المدفوعة الحالي أم إعطاءها الرقم التالي في
+                    المركز الجديد؟
+                  </p>
+                  <div className="mt-4 space-y-2 rounded-xl bg-gray-50 px-4 py-3 text-sm">
+                    <p className="text-gray-600">
+                      الرقم الحالي:{" "}
+                      <span className="font-semibold tabular-nums text-gray-900" dir="ltr" lang="en">
+                        {costCenterRenumberModal.oldNumber}
+                      </span>
+                    </p>
+                    <p className="text-gray-600">
+                      الرقم التالي في المركز الجديد:{" "}
+                      <span className="font-semibold tabular-nums text-brand-dark" dir="ltr" lang="en">
+                        {costCenterRenumberModal.newNumber}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="mt-6 flex flex-col gap-2 sm:flex-row-reverse sm:flex-wrap">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void confirmCostCenterRenumber("reassign")}
+                      className="rounded-lg bg-brand-light px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
+                    >
+                      استخدام {costCenterRenumberModal.newNumber}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void confirmCostCenterRenumber("keep")}
+                      className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-60"
+                    >
+                      الإبقاء على {costCenterRenumberModal.oldNumber}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => setCostCenterRenumberModal(null)}
+                      className="rounded-lg px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-100 disabled:opacity-60"
+                    >
+                      إلغاء
+                    </button>
                   </div>
                 </div>
               </div>

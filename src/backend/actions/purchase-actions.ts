@@ -362,17 +362,52 @@ export async function createPurchase(data: unknown) {
   return { success: true as const, data: row };
 }
 
+/** Preview the next PUR-SA / PUR-BH number for a cost center without consuming it. */
+export async function peekNextPurchaseNumber(clientId: string | null | undefined, currency: string) {
+  await getOwnerUserId();
+  const tag = await resolvePurchaseCostCenterTagForClient(clientId, currency);
+  const settings = await prisma.companySettings.findFirst({
+    select: { purchasePrefix: true, nextPurchaseNumberByTag: true },
+  });
+  const prefix = settings?.purchasePrefix ?? "PUR";
+  const mapRaw = settings?.nextPurchaseNumberByTag;
+  const map =
+    mapRaw && typeof mapRaw === "object" && !Array.isArray(mapRaw)
+      ? (mapRaw as Record<string, unknown>)
+      : {};
+  const cur = Number(map[tag]);
+  const next = Number.isFinite(cur) && cur > 0 ? cur : 1;
+  const purchaseNumber = `${prefix}-${tag}-${String(next).padStart(5, "0")}`;
+  return { success: true as const, data: { purchaseNumber, tag } };
+}
+
 export async function updatePurchase(id: string, data: unknown) {
   const ownerId = await getOwnerUserId();
-  const existing = await prisma.purchase.findFirst({ where: { id, userId: ownerId }, select: { id: true } });
+  const existing = await prisma.purchase.findFirst({
+    where: { id, userId: ownerId },
+    select: { id: true, purchaseNumber: true, clientId: true, currency: true, linkedSalesInvoiceId: true },
+  });
   if (!existing) return { success: false as const, error: "Purchase not found" };
+  if (existing.linkedSalesInvoiceId) {
+    return { success: false as const, error: "لا يمكن تعديل مدفوعات مرتبطة بفاتورة مبيعات من هنا." };
+  }
 
   const parsed = purchaseSchema.safeParse(data);
   if (!parsed.success) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
   }
 
-  const { notes, totalAmount, taxableInputMode, taxableAmount, nonVatLines, clientId, supplierTaxId, ...rest } = parsed.data;
+  const {
+    notes,
+    totalAmount,
+    taxableInputMode,
+    taxableAmount,
+    nonVatLines,
+    clientId,
+    supplierTaxId,
+    purchaseNumberMode,
+    ...rest
+  } = parsed.data;
   const supplierName = rest.supplierName.trim();
   const resolvedSupplierTaxId = await resolveSupplierTaxId(ownerId, supplierName, supplierTaxId);
   const computed = computePurchaseTotals({
@@ -383,6 +418,17 @@ export async function updatePurchase(id: string, data: unknown) {
     nonVatLines: Array.isArray(nonVatLines) ? (nonVatLines as Array<{ description: string; amount: number }>) : [],
   });
 
+  let nextPurchaseNumber: string | undefined;
+  const resolvedClientId = clientId ? clientId : null;
+  if (resolvedClientId !== existing.clientId) {
+    const oldTag = await resolvePurchaseCostCenterTagForClient(existing.clientId, existing.currency);
+    const newTag = await resolvePurchaseCostCenterTagForClient(resolvedClientId, rest.currency);
+    if (oldTag !== newTag && purchaseNumberMode === "reassign") {
+        nextPurchaseNumber = await generateNumber("purchase", { tag: newTag });
+      }
+    }
+  }
+
   const row = await prisma.$transaction(async (tx) => {
     await tx.purchaseItem.deleteMany({ where: { purchaseId: id } });
     return tx.purchase.update({
@@ -390,7 +436,8 @@ export async function updatePurchase(id: string, data: unknown) {
       data: {
         supplierName,
         supplierTaxId: resolvedSupplierTaxId,
-        clientId: clientId ? clientId : null,
+        clientId: resolvedClientId,
+        ...(nextPurchaseNumber ? { purchaseNumber: nextPurchaseNumber } : {}),
         issueDate: rest.issueDate,
         currency: rest.currency,
         paymentType: rest.paymentType,
