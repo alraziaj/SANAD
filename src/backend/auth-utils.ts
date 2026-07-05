@@ -88,6 +88,35 @@ export function isStoresOnlyAccess(access: DashboardAccess): boolean {
   return p.length === 1 && p[0] === "stores";
 }
 
+/** Order matches sidebar nav — used to pick a safe redirect for employees. */
+const EMPLOYEE_LANDING_ROUTES: readonly { permission: string; href: string }[] = [
+  { permission: "home", href: "/dashboard" },
+  { permission: "stats", href: "/dashboard/stats" },
+  { permission: "clients", href: "/dashboard/clients" },
+  { permission: "orders", href: "/dashboard/orders" },
+  { permission: "quotations", href: "/dashboard/quotations" },
+  { permission: "invoices", href: "/dashboard/invoices" },
+  { permission: "purchases", href: "/dashboard/purchases" },
+  { permission: "purchase-orders", href: "/dashboard/purchase-orders" },
+  { permission: "notes", href: "/dashboard/notes" },
+  { permission: "shipments", href: "/dashboard/shipments" },
+  { permission: "stores", href: "/dashboard/stores" },
+  { permission: "emails", href: "/dashboard/emails" },
+  { permission: "qr-code", href: "/dashboard/qr-code" },
+  { permission: "trash", href: "/dashboard/trash" },
+  { permission: "settings", href: "/dashboard/settings" },
+];
+
+/** First dashboard section this employee is allowed to open (null if none assigned). */
+export function getFirstAllowedDashboardPath(access: DashboardAccess): string | null {
+  if (access.role === UserRole.ADMIN) return "/dashboard";
+  if (isStoresOnlyAccess(access)) return "/dashboard/stores";
+  for (const route of EMPLOYEE_LANDING_ROUTES) {
+    if (access.permissions.includes(route.permission)) return route.href;
+  }
+  return null;
+}
+
 /** Throws `Unauthorized` for unauthenticated users, and `Forbidden` for non-admins. */
 export async function requireAdmin(requestHeaders?: Headers): Promise<DashboardAccess> {
   const access = await getDashboardAccess(requestHeaders);
@@ -100,7 +129,7 @@ export async function requireAdmin(requestHeaders?: Headers): Promise<DashboardA
 export async function requireAdminOrRedirect(requestHeaders?: Headers): Promise<DashboardAccess> {
   const access = await getDashboardAccess(requestHeaders);
   if (!access) redirect("/login");
-  if (access.role !== UserRole.ADMIN) redirect("/dashboard");
+  if (access.role !== UserRole.ADMIN) redirect(getFirstAllowedDashboardPath(access) ?? "/login");
   return access;
 }
 
@@ -116,7 +145,7 @@ export async function requirePermissionOrRedirect(
   if (!access) redirect("/login");
   if (access.role === UserRole.ADMIN) return access;
   if (!access.permissions.includes(permission)) {
-    redirect(isStoresOnlyAccess(access) ? "/dashboard/stores" : "/dashboard");
+    redirect(getFirstAllowedDashboardPath(access) ?? "/login");
   }
   return access;
 }

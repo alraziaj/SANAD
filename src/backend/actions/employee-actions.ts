@@ -8,15 +8,20 @@ import { resolveEmployeeEmail } from "@/backend/employee-email";
 import { UserRole } from "@/generated/prisma/client";
 
 const PERMISSION_KEYS = [
+  "home",
   "stats",
   "clients",
   "orders",
   "quotations",
   "invoices",
   "purchases",
+  "purchase-orders",
   "notes",
   "shipments",
   "stores",
+  "emails",
+  "qr-code",
+  "trash",
   "settings",
 ] as const;
 type PermissionKey = (typeof PERMISSION_KEYS)[number];

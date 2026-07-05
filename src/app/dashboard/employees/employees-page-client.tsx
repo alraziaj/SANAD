@@ -27,29 +27,37 @@ import {
 import { isPlaceholderEmployeeEmail } from "@/backend/employee-email";
 
 type PermissionKey =
+  | "home"
   | "stats"
   | "clients"
   | "orders"
   | "quotations"
   | "invoices"
   | "purchases"
+  | "purchase-orders"
   | "notes"
   | "shipments"
   | "stores"
   | "emails"
+  | "qr-code"
+  | "trash"
   | "settings";
 
 const PERMISSIONS: { key: PermissionKey; label: string }[] = [
+  { key: "home", label: "الرئيسية" },
   { key: "stats", label: "الإحصائيات" },
   { key: "clients", label: "العملاء" },
   { key: "orders", label: "الطلبات" },
   { key: "quotations", label: "عروض الأسعار" },
   { key: "invoices", label: "الفواتير" },
   { key: "purchases", label: "المشتريات" },
+  { key: "purchase-orders", label: "طلبات الشراء" },
   { key: "notes", label: "إشعار دائن/مدين" },
   { key: "shipments", label: "الشحنات" },
   { key: "stores", label: "المستودعات" },
   { key: "emails", label: "البريد الإلكتروني" },
+  { key: "qr-code", label: "رمز QR" },
+  { key: "trash", label: "المحذوفات" },
   { key: "settings", label: "الإعدادات" },
 ];
 

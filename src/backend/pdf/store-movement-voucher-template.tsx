@@ -5,6 +5,7 @@ import { colors, sharedStyles, formatDate } from "./shared-styles";
 import { publicImageDataUri } from "./pdf-assets";
 import { sanitizeForPdfTextSafe as sanitizeForPdfText } from "./pdf-text-sanitize";
 import { BiInlineFooter } from "./pdf-bilingual";
+import { LOGISTICS_ACK_TERMS_AR, LOGISTICS_ACK_TERMS_EN } from "./pdf-acknowledgment-terms";
 
 export type StoreMovementVoucherKind = "receive" | "dispense";
 
@@ -149,6 +150,34 @@ const f = StyleSheet.create({
     color: colors.text,
     textAlign: "center",
     marginTop: 4,
+  },
+  ackBox: {
+    marginTop: 14,
+    borderWidth: 1,
+    borderColor: colors.accent,
+    borderRadius: 10,
+    padding: 8,
+    backgroundColor: "#eff6ff",
+  },
+  ackTitle: {
+    fontSize: 10,
+    fontWeight: "bold",
+    color: colors.primary,
+    marginBottom: 6,
+    textAlign: "center",
+  },
+  ackCols: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  ackCol: {
+    flexGrow: 1,
+    flexBasis: 0,
+  },
+  ackText: {
+    fontSize: 7.4,
+    lineHeight: 1.22,
+    color: colors.text,
   },
 });
 
@@ -295,6 +324,18 @@ function VoucherPageContent({ data, settings }: Props) {
               <Text style={f.valueText}>{notesText}</Text>
             </View>
             <Text style={f.labelArFixed}>:ملاحظات</Text>
+          </View>
+
+          <View style={f.ackBox} wrap={false}>
+            <Text style={f.ackTitle}>إقرار وتعهد | Acknowledgment & Undertaking</Text>
+            <View style={f.ackCols}>
+              <View style={f.ackCol}>
+                <Text style={f.ackText}>{sanitizeForPdfText(LOGISTICS_ACK_TERMS_AR)}</Text>
+              </View>
+              <View style={f.ackCol}>
+                <Text style={f.ackText}>{sanitizeForPdfText(LOGISTICS_ACK_TERMS_EN)}</Text>
+              </View>
+            </View>
           </View>
 
           <View style={f.signatureRow}>

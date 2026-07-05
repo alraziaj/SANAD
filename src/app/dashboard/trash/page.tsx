@@ -1,11 +1,14 @@
 import { getDeletedInvoices } from "@/backend/actions/invoice-actions";
 import { getDeletedQuotes } from "@/backend/actions/quote-actions";
 import { getDeletedPurchases } from "@/backend/actions/purchase-actions";
+import { requirePermissionOrRedirect } from "@/backend/auth-utils";
 import { TrashPageClient } from "./trash-page-client";
 
 export const dynamic = "force-dynamic";
 
 export default async function TrashPage() {
+  await requirePermissionOrRedirect("trash");
+
   const [invoices, quotes, purchases] = await Promise.all([
     getDeletedInvoices({ limit: 200 }),
     getDeletedQuotes({ limit: 200 }),

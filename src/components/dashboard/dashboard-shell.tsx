@@ -32,9 +32,10 @@ type NavItem = {
   href: string;
   label: string;
   icon: typeof Home;
-  /** "admin" → admins only, a permission key → admin OR has permission, undefined → everyone authenticated. */
+  /** "admin" → admins only; every other tab requires an explicit permission key (admin bypasses). */
   gate?:
     | "admin"
+    | "home"
     | "stats"
     | "clients"
     | "orders"
@@ -46,11 +47,13 @@ type NavItem = {
     | "shipments"
     | "stores"
     | "emails"
+    | "qr-code"
+    | "trash"
     | "settings";
 };
 
 const NAV: readonly NavItem[] = [
-  { href: "/dashboard", label: "الرئيسية", icon: Home },
+  { href: "/dashboard", label: "الرئيسية", icon: Home, gate: "home" },
   { href: "/dashboard/stats", label: "الإحصائيات", icon: BarChart3, gate: "stats" },
   { href: "/dashboard/clients", label: "العملاء", icon: Users, gate: "clients" },
   { href: "/dashboard/orders", label: "الطلبات", icon: ClipboardList, gate: "orders" },
@@ -62,8 +65,8 @@ const NAV: readonly NavItem[] = [
   { href: "/dashboard/shipments", label: "الشحنات", icon: Truck, gate: "shipments" },
   { href: "/dashboard/stores", label: "المستودعات", icon: Warehouse, gate: "stores" },
   { href: "/dashboard/emails", label: "البريد الإلكتروني", icon: Mail, gate: "emails" },
-  { href: "/dashboard/qr-code", label: "رمز QR", icon: QrCode },
-  { href: "/dashboard/trash", label: "المحذوفات", icon: Trash2 },
+  { href: "/dashboard/qr-code", label: "رمز QR", icon: QrCode, gate: "qr-code" },
+  { href: "/dashboard/trash", label: "المحذوفات", icon: Trash2, gate: "trash" },
   { href: "/dashboard/settings", label: "الإعدادات", icon: Settings, gate: "settings" },
 ] as const;
 
@@ -74,8 +77,7 @@ function filterNav(role: "ADMIN" | "USER", permissions: string[]): readonly NavI
     return NAV.filter((item) => item.href === "/dashboard/stores");
   }
   return NAV.filter((item) => {
-    if (!item.gate) return true;
-    if (item.gate === "admin") return false;
+    if (!item.gate || item.gate === "admin") return false;
     return permissions.includes(item.gate);
   });
 }
