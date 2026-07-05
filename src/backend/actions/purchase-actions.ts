@@ -14,6 +14,10 @@ import { interCompanySellerLabelAr } from "@/frontend/constants/internal-compani
 import {
   resolvePurchaseCostCenterTagForClient,
 } from "@/backend/purchases/cost-center";
+import {
+  extractUserNonVatLines,
+  linkedSalesInvoiceItemDescription,
+} from "@/backend/purchases/linked-sales-invoice-item";
 
 export type InterCompanyPaymentMirrorRow = {
   id: string;
@@ -388,13 +392,70 @@ export async function updatePurchase(id: string, data: unknown) {
     select: { id: true, purchaseNumber: true, clientId: true, currency: true, linkedSalesInvoiceId: true },
   });
   if (!existing) return { success: false as const, error: "Purchase not found" };
-  if (existing.linkedSalesInvoiceId) {
-    return { success: false as const, error: "لا يمكن تعديل مدفوعات مرتبطة بفاتورة مبيعات من هنا." };
-  }
 
   const parsed = purchaseSchema.safeParse(data);
   if (!parsed.success) {
     return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation error" };
+  }
+
+  if (existing.linkedSalesInvoiceId) {
+    const invoice = await prisma.invoice.findFirst({
+      where: { id: existing.linkedSalesInvoiceId, userId: ownerId, deletedAt: null },
+      select: {
+        invoiceNumber: true,
+        subtotal: true,
+        taxAmount: true,
+        total: true,
+        taxRate: true,
+      },
+    });
+    if (!invoice) {
+      return { success: false as const, error: "فاتورة المبيعات المرتبطة غير موجودة." };
+    }
+
+    const nonVatLines = (Array.isArray(parsed.data.nonVatLines) ? parsed.data.nonVatLines : [])
+      .map((l) => ({
+        description: String(l.description ?? "").trim(),
+        amount: Math.max(0, safeNumber(l.amount)),
+      }))
+      .filter((x) => x.description && x.amount > 0);
+    const nonVatTotal = nonVatLines.reduce((s, l) => s + l.amount, 0);
+    const syncDescription = linkedSalesInvoiceItemDescription(invoice.invoiceNumber);
+
+    const row = await prisma.$transaction(async (tx) => {
+      await tx.purchaseItem.deleteMany({ where: { purchaseId: id } });
+      return tx.purchase.update({
+        where: { id },
+        data: {
+          subtotal: invoice.subtotal + nonVatTotal,
+          taxAmount: invoice.taxAmount,
+          total: invoice.total + nonVatTotal,
+          items: {
+            create: [
+              {
+                description: syncDescription,
+                vatApplicable: invoice.taxRate > 0,
+                quantity: 1,
+                unitPrice: invoice.subtotal,
+                total: invoice.subtotal,
+                sortOrder: 0,
+              },
+              ...nonVatLines.map((line, idx) => ({
+                description: line.description,
+                vatApplicable: false,
+                quantity: 1,
+                unitPrice: line.amount,
+                total: line.amount,
+                sortOrder: idx + 1,
+              })),
+            ],
+          },
+        },
+        include: { items: true, attachments: true, linkedSalesInvoice: { select: { id: true, invoiceNumber: true } } },
+      });
+    });
+
+    return { success: true as const, data: row };
   }
 
   const {
@@ -464,6 +525,9 @@ export async function deletePurchase(id: string) {
     include: { attachments: true },
   });
   if (!existing) return { success: false as const, error: "فاتورة الشراء غير موجودة." };
+  if (existing.linkedSalesInvoiceId) {
+    return { success: false as const, error: "لا يمكن حذف مدفوعات مرتبطة بفاتورة مبيعات." };
+  }
 
   await prisma.purchase.update({ where: { id }, data: { deletedAt: new Date() } });
   return { success: true as const, data: { deleted: true } };

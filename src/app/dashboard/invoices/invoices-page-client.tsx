@@ -4,6 +4,7 @@ import {
   applyInvoiceUpdate,
   createInvoice,
   deleteInvoice,
+  getInvoice,
   getInvoices,
   sendInvoice,
   setInvoiceSettlementStatus,
@@ -1764,6 +1765,32 @@ export function InvoicesPageClient({
         : [],
     );
   }
+
+  const openInvoiceFromQueryHandled = useRef<string | null>(null);
+
+  useEffect(() => {
+    const openId = searchParams.get("open")?.trim();
+    if (!openId || openInvoiceFromQueryHandled.current === openId) return;
+
+    const run = async () => {
+      openInvoiceFromQueryHandled.current = openId;
+      const found = invoices.find((inv) => inv.id === openId);
+      if (found) {
+        openEdit(found);
+        router.replace("/dashboard/invoices", { scroll: false });
+        return;
+      }
+      const r = await getInvoice(openId);
+      if (r.success) {
+        openEdit(r.data as InvoiceListRow);
+      } else {
+        toast.error("الفاتورة غير موجودة.");
+      }
+      router.replace("/dashboard/invoices", { scroll: false });
+    };
+
+    void run();
+  }, [searchParams, invoices, router]);
 
   async function handleEditSave(e: React.FormEvent) {
     e.preventDefault();

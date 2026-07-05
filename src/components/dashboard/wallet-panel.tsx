@@ -374,6 +374,9 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
     [cards],
   );
 
+  const clientBalanceNegative = meta.clientBalance < 0;
+  const clientBalancePositive = meta.clientBalance > 0;
+
   const ctxValue = useMemo(() => ({ open: () => setOpen(true) }), []);
 
   return (
@@ -422,17 +425,37 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
             <div className="flex-1 space-y-3 overflow-y-auto p-4">
               {/* Client balance bar — mirrors /dev's green bar, shown only after the dev approves the top-up. */}
               {meta.balanceApproved ? (
-                <div className="overflow-hidden rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm sm:p-5">
-                  <p className="text-[10px] font-semibold uppercase tracking-widest text-emerald-700 sm:text-[11px]">
+                <div
+                  className={`overflow-hidden rounded-2xl border bg-white p-4 shadow-sm sm:p-5 ${
+                    clientBalanceNegative ? "border-red-200" : "border-emerald-200"
+                  }`}
+                >
+                  <p
+                    className={`text-[10px] font-semibold uppercase tracking-widest sm:text-[11px] ${
+                      clientBalanceNegative ? "text-red-700" : "text-emerald-700"
+                    }`}
+                  >
                     رصيد العميل
                   </p>
-                  <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-600 sm:text-3xl md:text-4xl">
+                  <p
+                    className={`mt-1 text-2xl font-bold tabular-nums sm:text-3xl md:text-4xl ${
+                      clientBalanceNegative ? "text-red-600" : "text-emerald-600"
+                    }`}
+                  >
                     {formatMoney(meta.clientBalance, meta.currency)}
                   </p>
-                  <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-emerald-50">
+                  <div
+                    className={`mt-3 h-2 w-full overflow-hidden rounded-full ${
+                      clientBalanceNegative ? "bg-red-50" : "bg-emerald-50"
+                    }`}
+                  >
                     <div
-                      className="h-full bg-gradient-to-r from-emerald-500 via-emerald-400 to-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.45)] transition-[width] duration-500"
-                      style={{ width: `${meta.clientBalance > 0 ? 100 : 0}%` }}
+                      className={`h-full transition-[width] duration-500 ${
+                        clientBalanceNegative
+                          ? "bg-gradient-to-r from-red-500 via-red-400 to-red-300 shadow-[0_0_12px_rgba(239,68,68,0.45)]"
+                          : "bg-gradient-to-r from-emerald-500 via-emerald-400 to-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.45)]"
+                      }`}
+                      style={{ width: `${clientBalancePositive || clientBalanceNegative ? 100 : 0}%` }}
                     />
                   </div>
                 </div>

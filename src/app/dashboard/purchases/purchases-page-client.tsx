@@ -23,6 +23,10 @@ import {
   PURCHASE_ATTACHMENT_MAX_PER_PURCHASE,
 } from "@/backend/purchase-attachments/config";
 import { internalCompanyLabelAr } from "@/frontend/constants/internal-companies";
+import {
+  extractUserNonVatLines,
+  isLinkedSalesInvoiceSyncItem,
+} from "@/backend/purchases/linked-sales-invoice-item";
 
 type PurchaseWithRelations = Purchase & {
   linkedSalesInvoiceId?: string | null;
@@ -73,6 +77,42 @@ function attachmentCountForRow(row: PaymentListRow): number {
     ? 0
     : ((row as PurchaseWithRelations).attachments?.length ?? 0);
   return fileCount + (linkedSalesInvoiceInfo(row) ? 1 : 0);
+}
+
+function paymentTotalBreakdown(row: PaymentListRow): {
+  invoiceAmount: number;
+  extrasAmount: number;
+  total: number;
+  currency: string;
+} | null {
+  if (isLegacyInterCompanyMirrorRow(row) || !linkedSalesInvoiceInfo(row)) return null;
+  const purchase = row as PurchaseWithRelations;
+  const items = Array.isArray(purchase.items) ? purchase.items : [];
+  const extras = extractUserNonVatLines(items);
+  const extrasAmount = extras.reduce((s, l) => s + l.amount, 0);
+  if (extrasAmount <= 0) return null;
+  const total = Number(purchase.total) || 0;
+  return {
+    invoiceAmount: Math.max(0, total - extrasAmount),
+    extrasAmount,
+    total,
+    currency: purchase.currency ?? "SAR",
+  };
+}
+
+function PaymentTotalCell({ row }: { row: PaymentListRow }) {
+  const breakdown = paymentTotalBreakdown(row);
+  const currency = row.currency ?? "SAR";
+  if (!breakdown) {
+    return <span className="tabular-nums text-gray-900">{fmtMoney(row.total, currency)}</span>;
+  }
+  return (
+    <div className="flex flex-col gap-0.5 tabular-nums leading-snug">
+      <span className="text-[11px] text-gray-600">{fmtMoney(breakdown.invoiceAmount, breakdown.currency)}</span>
+      <span className="text-[11px] text-gray-600">{fmtMoney(breakdown.extrasAmount, breakdown.currency)}</span>
+      <span className="font-semibold text-gray-900">{fmtMoney(breakdown.total, breakdown.currency)}</span>
+    </div>
+  );
 }
 
 type PaymentType =
@@ -248,6 +288,14 @@ export function PurchasesPageClient({
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingNumber, setEditingNumber] = useState<string | null>(null);
+  const [editingLinkedSalesInvoice, setEditingLinkedSalesInvoice] = useState(false);
+  const [editingLinkedInvoiceSnapshot, setEditingLinkedInvoiceSnapshot] = useState<{
+    subtotal: number;
+    taxAmount: number;
+    total: number;
+    currency: string;
+    invoiceNumber: string;
+  } | null>(null);
   const [editingOriginalClientId, setEditingOriginalClientId] = useState<string>("");
   const [costCenterRenumberModal, setCostCenterRenumberModal] = useState<{
     oldNumber: string;
@@ -352,6 +400,18 @@ export function PurchasesPageClient({
       total: taxableCalc.total + nonVatTotal,
     };
   }, [taxableAmount, taxableInputMode, taxRate, nonVatTotal]);
+
+  const linkedDisplayTotals = useMemo(() => {
+    if (!editingLinkedInvoiceSnapshot) return null;
+    return {
+      currency: editingLinkedInvoiceSnapshot.currency,
+      invoiceSubtotal: editingLinkedInvoiceSnapshot.subtotal,
+      taxAmount: editingLinkedInvoiceSnapshot.taxAmount,
+      invoiceTotal: editingLinkedInvoiceSnapshot.total,
+      subtotal: editingLinkedInvoiceSnapshot.subtotal + nonVatTotal,
+      total: editingLinkedInvoiceSnapshot.total + nonVatTotal,
+    };
+  }, [editingLinkedInvoiceSnapshot, nonVatTotal]);
 
   const supplierNameSuggestions = useMemo(() => {
     const unique = new Set<string>();
@@ -500,7 +560,7 @@ export function PurchasesPageClient({
   }
 
   async function requestDeletePurchase(p: PaymentListRow) {
-    if (isInterCompanyMirror(p)) return;
+    if (isLegacyInterCompanyMirrorRow(p) || linkedSalesInvoiceInfo(p)) return;
     const purchase = p as PurchaseWithRelations;
     const ok = window.confirm(`حذف المدفوعات ${purchase.purchaseNumber}؟ سيتم حذف المرفقات نهائياً.`);
     if (!ok) return;
@@ -539,6 +599,8 @@ export function PurchasesPageClient({
     setNonVatLines([]);
     setEditingId(null);
     setEditingNumber(null);
+    setEditingLinkedSalesInvoice(false);
+    setEditingLinkedInvoiceSnapshot(null);
     setEditingOriginalClientId("");
     setCostCenterRenumberModal(null);
   }
@@ -549,8 +611,10 @@ export function PurchasesPageClient({
   }
 
   function openEdit(p: PaymentListRow) {
-    if (isInterCompanyMirror(p)) return;
+    if (isLegacyInterCompanyMirrorRow(p)) return;
     const purchase = p as PurchaseWithRelations;
+    const isLinked = Boolean(purchase.linkedSalesInvoiceId);
+    setEditingLinkedSalesInvoice(isLinked);
     setClientId((purchase as unknown as { clientId?: string | null }).clientId ?? defaultCostCenterClientId);
     const name = purchase.supplierName ?? "";
     const savedTax = (purchase as unknown as { supplierTaxId?: string | null }).supplierTaxId ?? "";
@@ -576,21 +640,43 @@ export function PurchasesPageClient({
         : "PURCHASE_INVOICE",
     );
     setEntryType(et === "CREDIT" ? "CREDIT" : "DEBIT");
-    // Try to infer editable breakdown from stored items (if present).
     const items = Array.isArray(purchase.items) ? purchase.items : [];
-    const taxableLine = items.find((x) => x.vatApplicable);
-    const nonVat = items.filter((x) => !x.vatApplicable);
-    const taxableTotal = Number.isFinite(taxableLine?.total as number)
-      ? Number(taxableLine?.total)
-      : Math.max(0, Number(purchase.total) || 0);
-    setTaxableInputMode("INCLUSIVE_TOTAL");
-    setTaxableAmountRaw(String(Math.max(0, taxableTotal)));
-    setNonVatLines(
-      nonVat.map((x) => ({
-        description: String(x.description ?? "").trim(),
-        amountRaw: String(Number.isFinite(x.total as number) ? x.total : 0),
-      })),
-    );
+    if (isLinked) {
+      const userNonVat = extractUserNonVatLines(items);
+      const nonVatSum = userNonVat.reduce((s, l) => s + l.amount, 0);
+      setEditingLinkedInvoiceSnapshot({
+        subtotal: Math.max(0, (purchase.subtotal ?? 0) - nonVatSum),
+        taxAmount: purchase.taxAmount ?? 0,
+        total: Math.max(0, (purchase.total ?? 0) - nonVatSum),
+        currency: purchase.currency ?? defaultCurrency,
+        invoiceNumber: purchase.linkedSalesInvoice?.invoiceNumber ?? purchase.linkedSalesInvoiceId ?? "—",
+      });
+      setTaxableInputMode("INCLUSIVE_TOTAL");
+      setTaxableAmountRaw("");
+      setNonVatLines(
+        userNonVat.length > 0
+          ? userNonVat.map((x) => ({
+              description: x.description,
+              amountRaw: String(x.amount),
+            }))
+          : [],
+      );
+    } else {
+      setEditingLinkedInvoiceSnapshot(null);
+      const taxableLine = items.find((x) => x.vatApplicable && !isLinkedSalesInvoiceSyncItem(x.description));
+      const nonVat = items.filter((x) => !isLinkedSalesInvoiceSyncItem(x.description) && !x.vatApplicable);
+      const taxableTotal = Number.isFinite(taxableLine?.total as number)
+        ? Number(taxableLine?.total)
+        : Math.max(0, Number(purchase.total) || 0);
+      setTaxableInputMode("INCLUSIVE_TOTAL");
+      setTaxableAmountRaw(String(Math.max(0, taxableTotal)));
+      setNonVatLines(
+        nonVat.map((x) => ({
+          description: String(x.description ?? "").trim(),
+          amountRaw: String(Number.isFinite(x.total as number) ? x.total : 0),
+        })),
+      );
+    }
     setEditingId(purchase.id);
     setEditingNumber(purchase.purchaseNumber);
     setEditingOriginalClientId(
@@ -607,7 +693,13 @@ export function PurchasesPageClient({
         toast.error(r.error);
         return false;
       }
-      toast.success(editingId ? "تم حفظ تعديلات المدفوعات" : "تم حفظ المدفوعات");
+      toast.success(
+        editingLinkedSalesInvoice
+          ? "تم حفظ البنود الإضافية"
+          : editingId
+            ? "تم حفظ تعديلات المدفوعات"
+            : "تم حفظ المدفوعات",
+      );
       setModalOpen(false);
       setCostCenterRenumberModal(null);
       resetForm();
@@ -631,22 +723,23 @@ export function PurchasesPageClient({
       return;
     }
     const hasAnyNonVat = nonVatLines.some((l) => String(l.description ?? "").trim() && (Number(l.amountRaw) || 0) > 0);
-    if (!Number.isFinite(taxableAmount) || taxableAmount < 0) {
-      toast.error("أدخل قيمة صحيحة للجزء الخاضع للضريبة.");
-      return;
-    }
-    if (taxableInputMode === "VAT_ONLY" && tr <= 0 && taxableAmount > 0) {
-      toast.error("لا يمكن إدخال (قيمة الضريبة فقط) مع نسبة ضريبة 0٪.");
-      return;
-    }
-    if (taxableInputMode === "NON_TAX_INVOICE") {
-      // Ensure taxable fields don't affect saving.
-      if (tr !== 0) setTaxRate("0");
-      if (taxableAmountRaw !== "") setTaxableAmountRaw("");
-    }
-    if ((!Number.isFinite(totals.total) || totals.total <= 0) && !hasAnyNonVat) {
-      toast.error("أدخل مبلغاً صحيحاً.");
-      return;
+    if (!editingLinkedSalesInvoice) {
+      if (!Number.isFinite(taxableAmount) || taxableAmount < 0) {
+        toast.error("أدخل قيمة صحيحة للجزء الخاضع للضريبة.");
+        return;
+      }
+      if (taxableInputMode === "VAT_ONLY" && tr <= 0 && taxableAmount > 0) {
+        toast.error("لا يمكن إدخال (قيمة الضريبة فقط) مع نسبة ضريبة 0٪.");
+        return;
+      }
+      if (taxableInputMode === "NON_TAX_INVOICE") {
+        if (tr !== 0) setTaxRate("0");
+        if (taxableAmountRaw !== "") setTaxableAmountRaw("");
+      }
+      if ((!Number.isFinite(totals.total) || totals.total <= 0) && !hasAnyNonVat) {
+        toast.error("أدخل مبلغاً صحيحاً.");
+        return;
+      }
     }
 
     const payload: PurchaseSavePayload = {
@@ -671,7 +764,7 @@ export function PurchasesPageClient({
         notes: notes.trim() || null,
       };
 
-      if (editingId && editingOriginalClientId) {
+      if (editingId && editingOriginalClientId && !editingLinkedSalesInvoice) {
         const cur = String(currency ?? "").trim().toUpperCase();
         const oldTag = purchaseTagForClientId(editingOriginalClientId, cur, saudiClientId, bahrainClientId);
         const newTag = purchaseTagForClientId(clientId || editingOriginalClientId, cur, saudiClientId, bahrainClientId);
@@ -828,12 +921,20 @@ export function PurchasesPageClient({
   function paymentMenuItems(p: PaymentListRow) {
     const linked = linkedSalesInvoiceInfo(p);
     if (linked) {
+      const purchase = p as PurchaseWithRelations;
       return [
         {
           id: "view-invoice",
           label: "عرض فاتورة المبيعات",
           icon: <Receipt className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
-          onClick: () => router.push(`/dashboard/invoices/${linked.id}`),
+          onClick: () =>
+            window.open(`/dashboard/invoices?open=${linked.id}`, "_blank", "noopener,noreferrer"),
+        },
+        {
+          id: "edit-extras",
+          label: "تعديل البنود الإضافية",
+          icon: <Pencil className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
+          onClick: () => openEdit(purchase),
         },
         {
           id: "attachments",
@@ -875,7 +976,9 @@ export function PurchasesPageClient({
     }
     return (
       <Link
-        href={`/dashboard/invoices/${linked.id}`}
+        href={`/dashboard/invoices?open=${linked.id}`}
+        target="_blank"
+        rel="noopener noreferrer"
         className="font-medium text-brand-light hover:underline"
         dir="ltr"
         lang="en"
@@ -1064,9 +1167,9 @@ export function PurchasesPageClient({
                     </div>
                     <div>
                       <p className="text-[11px] text-gray-500">الإجمالي</p>
-                      <p className="tabular-nums font-semibold text-gray-900">
-                        {fmtMoney(p.total, p.currency)}
-                      </p>
+                      <div className="text-gray-900">
+                        <PaymentTotalCell row={p} />
+                      </div>
                     </div>
                     <div>
                       <p className="text-[11px] text-gray-500">المرفقات</p>
@@ -1126,7 +1229,9 @@ export function PurchasesPageClient({
                   <td className="px-4 py-3 text-gray-900">
                     {PAYMENT_TYPE_AR[parsePaymentType((p as unknown as { paymentType?: unknown }).paymentType)]}
                   </td>
-                  <td className="px-4 py-3 tabular-nums text-gray-900">{fmtMoney(p.total, p.currency)}</td>
+                  <td className="px-4 py-3">
+                    <PaymentTotalCell row={p} />
+                  </td>
                   <td className="px-4 py-3 text-gray-600">{attachmentCountForRow(p)}</td>
                   <td className="px-4 py-3">
                     <DashboardActionsMenu items={paymentMenuItems(p)} />
@@ -1167,7 +1272,11 @@ export function PurchasesPageClient({
                     <div className="flex items-center justify-between border-b border-gray-200 px-6 py-5">
                       <div>
                         <h2 id="purchase-modal-title" className="text-lg font-bold text-brand-dark">
-                          {editingId ? "تعديل مدفوعات" : "إضافة مدفوعات"}
+                          {editingLinkedSalesInvoice
+                            ? "بنود إضافية على مدفوعات مرتبطة"
+                            : editingId
+                              ? "تعديل مدفوعات"
+                              : "إضافة مدفوعات"}
                         </h2>
                         {editingNumber ? <p className="mt-0.5 text-sm text-gray-600">{editingNumber}</p> : null}
                       </div>
@@ -1185,6 +1294,46 @@ export function PurchasesPageClient({
                     </div>
                     <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col">
                       <div className="space-y-4 px-6 py-5">
+                        {editingLinkedSalesInvoice && editingLinkedInvoiceSnapshot ? (
+                          <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4 text-sm text-sky-950">
+                            <p className="font-semibold">مرتبطة بفاتورة مبيعات</p>
+                            <p className="mt-1 text-xs leading-relaxed text-sky-900/90">
+                              جزء فاتورة المبيعات{" "}
+                              <span className="font-mono font-semibold" dir="ltr" lang="en">
+                                {editingLinkedInvoiceSnapshot.invoiceNumber}
+                              </span>{" "}
+                              يُحدَّث تلقائياً من الفاتورة. يمكنك هنا إضافة رسوم أخرى (جمارك، شحن، تخليص…) لا تدخل في
+                              الضريبة.
+                            </p>
+                            <div className="mt-3 rounded-lg border border-sky-100 bg-white/80 p-3 text-xs text-gray-700">
+                              <div className="flex justify-between gap-3">
+                                <span>من فاتورة المبيعات</span>
+                                <span className="font-semibold tabular-nums">
+                                  {fmtMoney(editingLinkedInvoiceSnapshot.total, editingLinkedInvoiceSnapshot.currency)}
+                                </span>
+                              </div>
+                              {linkedDisplayTotals && nonVatTotal > 0 ? (
+                                <div className="mt-1 flex justify-between gap-3">
+                                  <span>البنود الإضافية</span>
+                                  <span className="font-semibold tabular-nums">
+                                    {fmtMoney(nonVatTotal, linkedDisplayTotals.currency)}
+                                  </span>
+                                </div>
+                              ) : null}
+                              {linkedDisplayTotals ? (
+                                <div className="mt-2 flex justify-between gap-3 border-t border-sky-100 pt-2 font-semibold text-brand-dark">
+                                  <span>الإجمالي بعد الحفظ</span>
+                                  <span className="tabular-nums">
+                                    {fmtMoney(linkedDisplayTotals.total, linkedDisplayTotals.currency)}
+                                  </span>
+                                </div>
+                              ) : null}
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {!editingLinkedSalesInvoice ? (
+                          <>
                         {/* Row 1 */}
                         <div className="grid gap-4 sm:grid-cols-3">
                           <div>
@@ -1425,10 +1574,12 @@ export function PurchasesPageClient({
                             </div>
                           </div>
                         </div>
+                          </>
+                        ) : null}
 
                         <div
                           className={`rounded-xl border p-4 ${
-                            taxableInputMode === "NON_TAX_INVOICE"
+                            editingLinkedSalesInvoice || taxableInputMode === "NON_TAX_INVOICE"
                               ? "border-emerald-200 bg-emerald-50/60"
                               : "border-gray-200 bg-white"
                           }`}
@@ -1495,6 +1646,8 @@ export function PurchasesPageClient({
                             </div>
                           )}
                         </div>
+                        {!editingLinkedSalesInvoice ? (
+                          <>
                         <div>
                           <label className="mb-1 block text-sm font-medium text-gray-700">ملاحظات (اختياري)</label>
                           <textarea
@@ -1511,6 +1664,8 @@ export function PurchasesPageClient({
                             سيتم إدراج <span className="font-semibold">VAT فقط</span> في تقرير الضريبة، بينما البنود غير الخاضعة لن تظهر هناك.
                           </p>
                         </div>
+                          </>
+                        ) : null}
                       </div>
                       <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-gray-200 bg-white px-6 py-4">
                         <button
@@ -1533,6 +1688,8 @@ export function PurchasesPageClient({
                               <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
                               جاري الحفظ…
                             </span>
+                          ) : editingLinkedSalesInvoice ? (
+                            "حفظ البنود الإضافية"
                           ) : editingId ? (
                             "حفظ التعديلات"
                           ) : (

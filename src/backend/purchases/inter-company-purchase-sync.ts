@@ -7,6 +7,10 @@ import {
   resolvePurchaseCostCenterTag,
   getInternalCompanyClientIds,
 } from "@/backend/purchases/cost-center";
+import {
+  extractUserNonVatLines,
+  linkedSalesInvoiceItemDescription,
+} from "@/backend/purchases/linked-sales-invoice-item";
 
 async function softDeleteInterCompanyPurchaseByInvoiceId(invoiceId: string) {
   await prisma.purchase.updateMany({
@@ -29,10 +33,17 @@ async function updateInterCompanyPurchase(
   },
   supplierName: string,
 ) {
-  const description = `من المبيعات — ${invoice.invoiceNumber}`;
+  const description = linkedSalesInvoiceItemDescription(invoice.invoiceNumber);
   const notes = `مرتبطة بفاتورة مبيعات ${invoice.invoiceNumber}`;
 
   await prisma.$transaction(async (tx) => {
+    const existingItems = await tx.purchaseItem.findMany({
+      where: { purchaseId },
+      orderBy: { sortOrder: "asc" },
+    });
+    const userExtras = extractUserNonVatLines(existingItems);
+    const nonVatTotal = userExtras.reduce((s, l) => s + l.amount, 0);
+
     await tx.purchaseItem.deleteMany({ where: { purchaseId } });
     await tx.purchase.update({
       where: { id: purchaseId },
@@ -45,9 +56,9 @@ async function updateInterCompanyPurchase(
         paymentType: "PURCHASE_INVOICE",
         entryType: "DEBIT",
         taxRate: invoice.taxRate,
-        subtotal: invoice.subtotal,
+        subtotal: invoice.subtotal + nonVatTotal,
         taxAmount: invoice.taxAmount,
-        total: invoice.total,
+        total: invoice.total + nonVatTotal,
         notes,
         items: {
           create: [
@@ -59,6 +70,14 @@ async function updateInterCompanyPurchase(
               total: invoice.subtotal,
               sortOrder: 0,
             },
+            ...userExtras.map((line, idx) => ({
+              description: line.description,
+              vatApplicable: false,
+              quantity: 1,
+              unitPrice: line.amount,
+              total: line.amount,
+              sortOrder: idx + 1,
+            })),
           ],
         },
       },
@@ -106,7 +125,7 @@ export async function syncInterCompanyPurchaseForInvoice(invoiceId: string) {
     return;
   }
 
-  const description = `من المبيعات — ${invoice.invoiceNumber}`;
+  const description = linkedSalesInvoiceItemDescription(invoice.invoiceNumber);
   const notes = `مرتبطة بفاتورة مبيعات ${invoice.invoiceNumber}`;
   const purchaseNumber = await generateNumber("purchase", { tag });
 
