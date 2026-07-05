@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/backend/prisma";
 import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
+import { buildInvoicePdfForOwner } from "@/backend/invoices/build-invoice-pdf-buffer";
 import { readPurchaseAttachment } from "@/backend/purchase-attachments/storage";
 import JSZip from "jszip";
 
@@ -65,6 +66,8 @@ export async function GET(request: NextRequest) {
         supplierName: true,
         issueDate: true,
         currency: true,
+        linkedSalesInvoiceId: true,
+        linkedSalesInvoice: { select: { invoiceNumber: true } },
         client: { select: { linkedInternalCompany: true } },
       },
       orderBy: [{ issueDate: "asc" }, { purchaseNumber: "asc" }],
@@ -87,10 +90,6 @@ export async function GET(request: NextRequest) {
       select: { purchaseId: true, originalName: true, storageKey: true },
     });
 
-    if (attachments.length === 0) {
-      return NextResponse.json({ error: "لا توجد مستندات مرافقة ضمن الفترة المحددة." }, { status: 404 });
-    }
-
     const byPurchase = new Map<string, Array<(typeof attachments)[number]>>();
     for (const a of attachments) {
       const list = byPurchase.get(a.purchaseId) ?? [];
@@ -100,16 +99,32 @@ export async function GET(request: NextRequest) {
 
     const zip = new JSZip();
     let filesAdded = 0;
+    const origin = request.nextUrl.origin;
 
     for (const p of purchases) {
-      const list = byPurchase.get(p.id);
-      if (!list?.length) continue;
+      const list = byPurchase.get(p.id) ?? [];
+      const hasLinkedInvoice = Boolean(p.linkedSalesInvoiceId);
+      if (!list.length && !hasLinkedInvoice) continue;
 
       const folderName = safeName(p.purchaseNumber || p.id);
       const folder = zip.folder(folderName);
       if (!folder) continue;
 
       const used = new Map<string, number>();
+
+      if (p.linkedSalesInvoiceId) {
+        // eslint-disable-next-line no-await-in-loop
+        const invoicePdf = await buildInvoicePdfForOwner(p.linkedSalesInvoiceId, ownerId, { origin });
+        if (invoicePdf) {
+          const invoiceName = safeName(
+            `فاتورة-مبيعات-${p.linkedSalesInvoice?.invoiceNumber ?? invoicePdf.filename.replace(/\.pdf$/i, "")}.pdf`,
+          );
+          folder.file(invoiceName, invoicePdf.buffer);
+          used.set(invoiceName, 1);
+          filesAdded += 1;
+        }
+      }
+
       for (const r of list) {
         // eslint-disable-next-line no-await-in-loop
         const buf = await readPurchaseAttachment(r.storageKey);

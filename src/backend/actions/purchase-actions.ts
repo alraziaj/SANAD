@@ -424,8 +424,7 @@ export async function updatePurchase(id: string, data: unknown) {
     const oldTag = await resolvePurchaseCostCenterTagForClient(existing.clientId, existing.currency);
     const newTag = await resolvePurchaseCostCenterTagForClient(resolvedClientId, rest.currency);
     if (oldTag !== newTag && purchaseNumberMode === "reassign") {
-        nextPurchaseNumber = await generateNumber("purchase", { tag: newTag });
-      }
+      nextPurchaseNumber = await generateNumber("purchase", { tag: newTag });
     }
   }
 

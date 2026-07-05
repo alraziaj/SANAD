@@ -59,6 +59,22 @@ function linkedSalesInvoiceInfo(
   };
 }
 
+function isLegacyInterCompanyMirrorRow(row: PaymentListRow): boolean {
+  return "isInterCompanyMirror" in row && row.isInterCompanyMirror === true && row.id.startsWith("ic-");
+}
+
+function purchaseIdForAttachments(row: PaymentListRow): string | null {
+  if (isLegacyInterCompanyMirrorRow(row)) return null;
+  return row.id;
+}
+
+function attachmentCountForRow(row: PaymentListRow): number {
+  const fileCount = isLegacyInterCompanyMirrorRow(row)
+    ? 0
+    : ((row as PurchaseWithRelations).attachments?.length ?? 0);
+  return fileCount + (linkedSalesInvoiceInfo(row) ? 1 : 0);
+}
+
 type PaymentType =
   | "PURCHASE_INVOICE"
   | "CUSTOMS"
@@ -264,7 +280,7 @@ export function PurchasesPageClient({
   const [taxableAmountRaw, setTaxableAmountRaw] = useState<string>("");
   const [nonVatLines, setNonVatLines] = useState<Array<{ description: string; amountRaw: string }>>([]);
 
-  const [attachmentsPurchase, setAttachmentsPurchase] = useState<PurchaseWithRelations | null>(null);
+  const [attachmentsPurchase, setAttachmentsPurchase] = useState<PaymentListRow | null>(null);
   const [attachmentRows, setAttachmentRows] = useState<
     Array<{ id: string; originalName: string; mimeType: string; sizeBytes: number; createdAt: Date | string }>
   >([]);
@@ -708,19 +724,22 @@ export function PurchasesPageClient({
   }
 
   async function openAttachmentsModal(p: PaymentListRow) {
-    if (isInterCompanyMirror(p)) return;
-    const purchase = p as PurchaseWithRelations;
-    setAttachmentsPurchase(purchase);
+    setAttachmentsPurchase(p);
     setAttachmentsLoading(true);
     setAttachmentRows([]);
-    const r = await getPurchaseAttachments(purchase.id);
-    setAttachmentsLoading(false);
-    if (!r.success) {
-      toast.error(r.error);
-      setAttachmentsPurchase(null);
+    const purchaseId = purchaseIdForAttachments(p);
+    if (purchaseId) {
+      const r = await getPurchaseAttachments(purchaseId);
+      setAttachmentsLoading(false);
+      if (!r.success) {
+        toast.error(r.error);
+        setAttachmentsPurchase(null);
+        return;
+      }
+      setAttachmentRows(r.data);
       return;
     }
-    setAttachmentRows(r.data);
+    setAttachmentsLoading(false);
   }
 
   function closeAttachmentsModal() {
@@ -730,7 +749,8 @@ export function PurchasesPageClient({
 
   async function uploadAttachmentFiles(files: FileList | null) {
     if (!attachmentsPurchase || !files?.length) return;
-    const p = attachmentsPurchase;
+    const purchaseId = purchaseIdForAttachments(attachmentsPurchase);
+    if (!purchaseId) return;
     let anyOk = false;
     for (const file of Array.from(files)) {
       if (file.size > PURCHASE_ATTACHMENT_MAX_BYTES) {
@@ -744,7 +764,7 @@ export function PurchasesPageClient({
         const fd = new FormData();
         fd.append("file", file);
         // eslint-disable-next-line no-await-in-loop
-        const res = await fetch(`/api/purchases/${p.id}/attachments`, {
+        const res = await fetch(`/api/purchases/${purchaseId}/attachments`, {
           method: "POST",
           body: fd,
           credentials: "include",
@@ -768,7 +788,7 @@ export function PurchasesPageClient({
           setAttachmentRows((prev) => [j.attachment!, ...prev]);
           setRows((prev) =>
             prev.map((x) =>
-              x.id === p.id
+              x.id === purchaseId
                 ? {
                     ...x,
                     attachments: [...(x.attachments ?? []), { id: j.attachment!.id }],
@@ -788,10 +808,12 @@ export function PurchasesPageClient({
 
   async function removeAttachment(attId: string) {
     if (!attachmentsPurchase) return;
+    const purchaseId = purchaseIdForAttachments(attachmentsPurchase);
+    if (!purchaseId) return;
     if (!window.confirm("حذف هذا المستند؟")) return;
     setAttachmentsBusy(true);
     try {
-      const r = await deletePurchaseAttachment(attachmentsPurchase.id, attId);
+      const r = await deletePurchaseAttachment(purchaseId, attId);
       if (!r.success) {
         toast.error(r.error);
         return;
@@ -812,6 +834,12 @@ export function PurchasesPageClient({
           label: "عرض فاتورة المبيعات",
           icon: <Receipt className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
           onClick: () => router.push(`/dashboard/invoices/${linked.id}`),
+        },
+        {
+          id: "attachments",
+          label: "مستندات مرافقة",
+          icon: <Paperclip className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
+          onClick: () => void openAttachmentsModal(p),
         },
       ];
     }
@@ -856,6 +884,11 @@ export function PurchasesPageClient({
       </Link>
     );
   }
+
+  const attachmentsModalLinked = attachmentsPurchase ? linkedSalesInvoiceInfo(attachmentsPurchase) : null;
+  const attachmentsModalPurchaseId = attachmentsPurchase ? purchaseIdForAttachments(attachmentsPurchase) : null;
+  const attachmentsModalLegacy = attachmentsPurchase ? isLegacyInterCompanyMirrorRow(attachmentsPurchase) : false;
+  const attachmentsModalTotalCount = (attachmentsModalLinked ? 1 : 0) + attachmentRows.length;
 
   return (
     <div dir="rtl" lang="ar">
@@ -992,7 +1025,7 @@ export function PurchasesPageClient({
           <div className="space-y-3">
             {filteredRows.map((p) => {
               const ptype = parsePaymentType((p as unknown as { paymentType?: unknown }).paymentType);
-              const attachmentCount = isInterCompanyMirror(p) ? 0 : (p.attachments?.length ?? 0);
+              const attachmentCount = attachmentCountForRow(p);
               const mirror = isInterCompanyMirror(p);
               return (
                 <article
@@ -1094,9 +1127,7 @@ export function PurchasesPageClient({
                     {PAYMENT_TYPE_AR[parsePaymentType((p as unknown as { paymentType?: unknown }).paymentType)]}
                   </td>
                   <td className="px-4 py-3 tabular-nums text-gray-900">{fmtMoney(p.total, p.currency)}</td>
-                  <td className="px-4 py-3 text-gray-600">
-                    {isInterCompanyMirror(p) ? 0 : (p.attachments?.length ?? 0)}
-                  </td>
+                  <td className="px-4 py-3 text-gray-600">{attachmentCountForRow(p)}</td>
                   <td className="px-4 py-3">
                     <DashboardActionsMenu items={paymentMenuItems(p)} />
                   </td>
@@ -1749,60 +1780,115 @@ export function PurchasesPageClient({
                   </button>
                 </div>
                 <p className="mt-4 text-xs leading-relaxed text-gray-600">
-                  صور أو PDF بسيطة مرافقة للمدفوعات. الحد:{" "}
-                  <strong>{Math.round(PURCHASE_ATTACHMENT_MAX_BYTES / (1024 * 1024))} ميجابايت</strong> لكل ملف،
-                  وإجمالي <strong>{PURCHASE_ATTACHMENT_MAX_PER_PURCHASE}</strong> ملفات كحد أقصى.
+                  {attachmentsModalLinked
+                    ? "تُدرج فاتورة المبيعات المرتبطة تلقائياً ضمن المستندات المرافقة. يمكنك إضافة ملفات إضافية عند توفر رقم مدفوعات فعلي."
+                    : "صور أو PDF بسيطة مرافقة للمدفوعات. الحد: "}
+                  {!attachmentsModalLinked ? (
+                    <>
+                      <strong>{Math.round(PURCHASE_ATTACHMENT_MAX_BYTES / (1024 * 1024))} ميجابايت</strong> لكل ملف،
+                      وإجمالي <strong>{PURCHASE_ATTACHMENT_MAX_PER_PURCHASE}</strong> ملفات كحد أقصى.
+                    </>
+                  ) : null}
                 </p>
-                <input
-                  ref={attachmentFileInputRef}
-                  type="file"
-                  multiple
-                  accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
-                  className="sr-only"
-                  tabIndex={-1}
-                  onChange={(e) => void uploadAttachmentFiles(e.target.files)}
-                />
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => attachmentFileInputRef.current?.click()}
-                    disabled={
-                      attachmentsBusy ||
-                      attachmentsLoading ||
-                      attachmentRows.length >= PURCHASE_ATTACHMENT_MAX_PER_PURCHASE
-                    }
-                    className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-50"
-                  >
-                    {attachmentsBusy ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                    ) : (
-                      <Paperclip className="h-4 w-4" aria-hidden />
-                    )}
-                    إضافة ملفات
-                  </button>
-                  <span className="self-center text-xs text-gray-500">
-                    {attachmentRows.length} / {PURCHASE_ATTACHMENT_MAX_PER_PURCHASE}
-                  </span>
-                  {attachmentsPurchase && attachmentRows.length > 0 ? (
+                {!attachmentsModalLegacy ? (
+                  <>
+                    <input
+                      ref={attachmentFileInputRef}
+                      type="file"
+                      multiple
+                      accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
+                      className="sr-only"
+                      tabIndex={-1}
+                      onChange={(e) => void uploadAttachmentFiles(e.target.files)}
+                    />
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => attachmentFileInputRef.current?.click()}
+                        disabled={
+                          attachmentsBusy ||
+                          attachmentsLoading ||
+                          attachmentRows.length >= PURCHASE_ATTACHMENT_MAX_PER_PURCHASE
+                        }
+                        className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-50"
+                      >
+                        {attachmentsBusy ? (
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                        ) : (
+                          <Paperclip className="h-4 w-4" aria-hidden />
+                        )}
+                        إضافة ملفات
+                      </button>
+                      <span className="self-center text-xs text-gray-500">
+                        {attachmentRows.length} / {PURCHASE_ATTACHMENT_MAX_PER_PURCHASE}
+                      </span>
+                      {attachmentsModalTotalCount > 0 ? (
+                        attachmentsModalPurchaseId ? (
+                          <a
+                            href={`/api/purchases/${attachmentsModalPurchaseId}/attachments/download-all`}
+                            className="inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                          >
+                            تنزيل الكل
+                          </a>
+                        ) : attachmentsModalLinked ? (
+                          <a
+                            href={`/api/invoices/${attachmentsModalLinked.id}/pdf`}
+                            className="inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                          >
+                            تنزيل فاتورة المبيعات
+                          </a>
+                        ) : null
+                      ) : null}
+                    </div>
+                  </>
+                ) : attachmentsModalTotalCount > 0 && attachmentsModalLinked ? (
+                  <div className="mt-4">
                     <a
-                      href={`/api/purchases/${attachmentsPurchase.id}/attachments/download-all`}
+                      href={`/api/invoices/${attachmentsModalLinked.id}/pdf`}
                       className="inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
                     >
-                      تنزيل الكل
+                      تنزيل فاتورة المبيعات
                     </a>
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
                 <div className="mt-5">
                   {attachmentsLoading ? (
                     <div className="flex justify-center py-10">
                       <Loader2 className="h-8 w-8 animate-spin text-brand-light" aria-hidden />
                     </div>
-                  ) : attachmentRows.length === 0 ? (
+                  ) : attachmentsModalTotalCount === 0 ? (
                     <p className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-8 text-center text-sm text-gray-600">
-                      لا توجد مرفقات بعد.
+                      لا توجد مستندات مرافقة بعد.
                     </p>
                   ) : (
                     <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200">
+                      {attachmentsModalLinked ? (
+                        <li className="flex flex-wrap items-center justify-between gap-2 bg-sky-50/50 px-3 py-2.5 text-sm">
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-medium text-gray-900" dir="ltr" lang="en">
+                              فاتورة مبيعات {attachmentsModalLinked.number}
+                            </p>
+                            <p className="text-[11px] text-gray-500">مستند مرتبط تلقائياً</p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <a
+                              href={`/api/invoices/${attachmentsModalLinked.id}/pdf`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs font-medium text-brand-light hover:underline"
+                            >
+                              عرض
+                            </a>
+                            <a
+                              href={`/api/invoices/${attachmentsModalLinked.id}/pdf`}
+                              className="text-xs font-medium text-gray-600 hover:underline"
+                              download
+                            >
+                              تنزيل
+                            </a>
+                          </div>
+                        </li>
+                      ) : null}
                       {attachmentRows.map((att) => (
                         <li key={att.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm">
                           <div className="min-w-0 flex-1">
@@ -1815,7 +1901,7 @@ export function PurchasesPageClient({
                           </div>
                           <div className="flex shrink-0 items-center gap-2">
                             <a
-                              href={`/api/purchases/${attachmentsPurchase.id}/attachments/${att.id}`}
+                              href={`/api/purchases/${attachmentsModalPurchaseId}/attachments/${att.id}`}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="text-xs font-medium text-brand-light hover:underline"
@@ -1823,7 +1909,7 @@ export function PurchasesPageClient({
                               عرض
                             </a>
                             <a
-                              href={`/api/purchases/${attachmentsPurchase.id}/attachments/${att.id}?download=1`}
+                              href={`/api/purchases/${attachmentsModalPurchaseId}/attachments/${att.id}?download=1`}
                               className="text-xs font-medium text-gray-600 hover:underline"
                               download
                             >
