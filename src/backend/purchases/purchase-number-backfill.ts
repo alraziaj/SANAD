@@ -50,6 +50,26 @@ function buildTagMap(
   return { SA: counters.SA, BH: counters.BH, ...extra };
 }
 
+async function countTmpActivePurchases(userId: string): Promise<number> {
+  return prisma.purchase.count({
+    where: { userId, deletedAt: null, purchaseNumber: { startsWith: "TMP-" } },
+  });
+}
+
+/** Claim lock for recovery renumber (allowed even after backfill flag is set). */
+async function tryClaimRenumberRecovery(settingsId: string): Promise<boolean> {
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+    UPDATE "CompanySettings"
+    SET "nextPurchaseNumberByTag" =
+      COALESCE("nextPurchaseNumberByTag", '{}'::jsonb)
+      || jsonb_build_object('__backfillInProgress', true)
+    WHERE id = ${settingsId}
+      AND COALESCE("nextPurchaseNumberByTag"->>'__backfillInProgress', 'false') <> 'true'
+    RETURNING id
+  `;
+  return rows.length > 0;
+}
+
 /** Atomically claim the one-time backfill lock (safe under concurrent serverless requests). */
 async function tryClaimBackfill(settingsId: string): Promise<boolean> {
   const rows = await prisma.$queryRaw<Array<{ id: string }>>`
@@ -65,7 +85,12 @@ async function tryClaimBackfill(settingsId: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-async function markBackfillComplete(settingsId: string, prefix: string) {
+async function markBackfillComplete(settingsId: string, prefix: string, userId: string) {
+  const tmpLeft = await countTmpActivePurchases(userId);
+  if (tmpLeft > 0) {
+    throw new Error(`Renumber incomplete: ${tmpLeft} active purchases still have TMP numbers`);
+  }
+
   const all = await prisma.purchase.findMany({
     where: { deletedAt: null },
     select: { purchaseNumber: true },
@@ -166,25 +191,27 @@ async function renumberPurchasesByCostCenter(userId: string, prefix: string) {
     }
   }
 
-  await prisma.$transaction(async (tx) => {
-    // Clear ALL purchase numbers for this user (including soft-deleted) to avoid unique collisions.
-    const allUserPurchases = await tx.purchase.findMany({
-      where: { userId },
-      select: { id: true },
-    });
-    for (const p of allUserPurchases) {
-      await tx.purchase.update({
-        where: { id: p.id },
-        data: { purchaseNumber: `TMP-${p.id}` },
+  await prisma.$transaction(
+    async (tx) => {
+      const allUserPurchases = await tx.purchase.findMany({
+        where: { userId },
+        select: { id: true },
       });
-    }
-    for (const a of assignments) {
-      await tx.purchase.update({
-        where: { id: a.id },
-        data: { purchaseNumber: a.purchaseNumber },
-      });
-    }
-  });
+      for (const p of allUserPurchases) {
+        await tx.purchase.update({
+          where: { id: p.id },
+          data: { purchaseNumber: `TMP-${p.id}` },
+        });
+      }
+      for (const a of assignments) {
+        await tx.purchase.update({
+          where: { id: a.id },
+          data: { purchaseNumber: a.purchaseNumber },
+        });
+      }
+    },
+    { maxWait: 10_000, timeout: 120_000 },
+  );
 
   return assignments.length;
 }
@@ -206,7 +233,7 @@ export async function runPurchaseCostCenterBackfill(userId: string) {
   try {
     const interCompanySynced = await syncAllMissingInterCompanyPurchases(userId);
     const renumbered = await renumberPurchasesByCostCenter(userId, prefix);
-    await markBackfillComplete(settings.id, prefix);
+    await markBackfillComplete(settings.id, prefix, userId);
     return { interCompanySynced, renumbered };
   } catch (error) {
     await releaseBackfillClaim(settings.id);
@@ -223,8 +250,10 @@ export async function ensurePurchasesDataBackfill(userId: string) {
     }
 
     const interCompanySynced = await syncAllMissingInterCompanyPurchases(userId);
+    const tmpCount = await countTmpActivePurchases(userId);
+    const backfillDone = readBackfillDone(settings.nextPurchaseNumberByTag);
 
-    if (readBackfillDone(settings.nextPurchaseNumberByTag)) {
+    if (backfillDone && tmpCount === 0) {
       return { interCompanySynced, renumbered: 0, backfillSkipped: true as const };
     }
 
@@ -233,7 +262,10 @@ export async function ensurePurchasesDataBackfill(userId: string) {
       await releaseBackfillClaim(settings.id);
     }
 
-    const claimed = await tryClaimBackfill(settings.id);
+    const claimed =
+      tmpCount > 0 || backfillDone
+        ? await tryClaimRenumberRecovery(settings.id)
+        : await tryClaimBackfill(settings.id);
     if (!claimed) {
       return { interCompanySynced, renumbered: 0, backfillSkipped: true as const };
     }
@@ -241,8 +273,8 @@ export async function ensurePurchasesDataBackfill(userId: string) {
     const prefix = settings.purchasePrefix ?? "PUR";
     try {
       const renumbered = await renumberPurchasesByCostCenter(userId, prefix);
-      await markBackfillComplete(settings.id, prefix);
-      return { interCompanySynced, renumbered, backfillSkipped: false as const };
+      await markBackfillComplete(settings.id, prefix, userId);
+      return { interCompanySynced, renumbered, backfillSkipped: false as const, recovered: tmpCount > 0 as boolean };
     } catch (error) {
       await releaseBackfillClaim(settings.id);
       console.error("[ensurePurchasesDataBackfill] renumber failed:", error);
