@@ -32,6 +32,7 @@ npx shadcn@latest add button card input label table dialog sheet select textarea
 npx prisma init
 npx prisma migrate dev
 ##
+##
 # 5. Seed sample data
 npx prisma db seed
 #
