@@ -1,6 +1,7 @@
 import { getSettings } from "@/backend/actions/settings-actions";
 import { getPurchases, getInterCompanyPaymentMirrors, backfillMissingSupplierTaxIds } from "@/backend/actions/purchase-actions";
-import { requirePermissionOrRedirect } from "@/backend/auth-utils";
+import { requirePermissionOrRedirect, getOwnerUserId } from "@/backend/auth-utils";
+import { ensurePurchasesDataBackfill } from "@/backend/purchases/purchase-number-backfill";
 import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { PurchasesPageClient } from "./purchases-page-client";
 import { ensureGeneralClient, ensureInternalCompanyClients, getClientOptions } from "@/backend/actions/client-actions";
@@ -18,10 +19,12 @@ function toFiniteNumber(value: unknown, fallback = 0) {
 export default async function DashboardPurchasesPage() {
   await requirePermissionOrRedirect("purchases");
 
+  const ownerId = await getOwnerUserId();
   await backfillMissingSupplierTaxIds();
+  await ensurePurchasesDataBackfill(ownerId);
 
   const [pRes, icRes, settingsRes, clientsRes, generalClientRes, internalClientsRes] = await Promise.all([
-    getPurchases({ limit: 200 }),
+    getPurchases({ limit: 500 }),
     getInterCompanyPaymentMirrors({ limit: 200 }),
     getSettings(),
     getClientOptions({ limit: 500 }),
