@@ -377,8 +377,8 @@ export async function convertToInvoice(quoteId: string) {
             user: { connect: { id: ownerId } },
             status: InvoiceStatus.DRAFT,
             isInternational: quote.isInternational ?? false,
-            // Keep as draft; issueDate will be set when confirming (sendInvoice).
-            issueDate: new Date(),
+            // Preserve quote issue date on the draft; confirmation keeps the same issueDate.
+            issueDate: quote.issueDate,
             dueDate,
             subtotal: quote.subtotal,
             taxRate,

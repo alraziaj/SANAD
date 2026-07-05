@@ -948,7 +948,7 @@ export async function sendInvoice(
     if (!finalNumberNeeded) {
       const invoice = await prisma.invoice.update({
         where: { id },
-        data: { status: nextStatus, issueDate: new Date() },
+        data: { status: nextStatus },
       });
       await syncInterCompanyPurchaseForInvoice(id);
       return { success: true as const, data: invoice };
@@ -961,7 +961,6 @@ export async function sendInvoice(
           where: { id },
           data: {
             status: nextStatus,
-            issueDate: new Date(),
             invoiceNumber: finalInvoiceNumber,
           },
         });
