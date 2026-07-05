@@ -90,6 +90,26 @@ function parsePaymentType(raw: unknown): PaymentType {
   return "PURCHASE_INVOICE";
 }
 
+type PurchaseSortKey = "date-newest" | "date-oldest" | "number-desc" | "number-asc";
+
+function purchaseNumberSortValue(purchaseNumber: string): number | null {
+  const m = String(purchaseNumber ?? "").trim().match(/^PUR-(SA|BH)-(\d+)$/i);
+  if (!m) return null;
+  const tagRank = m[1].toUpperCase() === "SA" ? 0 : 1;
+  return tagRank * 1_000_000 + Number(m[2]);
+}
+
+function comparePurchaseNumbers(a: string, b: string, direction: "asc" | "desc"): number {
+  const ka = purchaseNumberSortValue(a);
+  const kb = purchaseNumberSortValue(b);
+  if (ka === null && kb === null) {
+    return a.localeCompare(b, "en", { numeric: true });
+  }
+  if (ka === null) return 1;
+  if (kb === null) return -1;
+  return direction === "asc" ? ka - kb : kb - ka;
+}
+
 function computeInclusiveTax(totalAmount: number, taxRate: number) {
   const total = Math.max(0, Number(totalAmount) || 0);
   const rate = Math.max(0, Number(taxRate) || 0);
@@ -229,7 +249,7 @@ export function PurchasesPageClient({
   const [filterCurrency, setFilterCurrency] = useState("");
   const [filterCompany, setFilterCompany] = useState<"" | PurchaseCompany>("");
   const [filterPaymentType, setFilterPaymentType] = useState<"" | PaymentType>("");
-  const [sortDate, setSortDate] = useState<"newest" | "oldest">("newest");
+  const [sortBy, setSortBy] = useState<PurchaseSortKey>("date-newest");
 
   useEffect(() => {
     setPortalTarget(document.getElementById("dashboard-modal-root") ?? document.body);
@@ -344,11 +364,17 @@ export function PurchasesPageClient({
       list = list.filter((r) => parsePaymentType((r as unknown as { paymentType?: unknown }).paymentType) === filterPaymentType);
     }
     return [...list].sort((a, b) => {
+      if (sortBy === "number-desc") {
+        return comparePurchaseNumbers(a.purchaseNumber, b.purchaseNumber, "desc");
+      }
+      if (sortBy === "number-asc") {
+        return comparePurchaseNumbers(a.purchaseNumber, b.purchaseNumber, "asc");
+      }
       const ta = new Date(a.issueDate).getTime();
       const tb = new Date(b.issueDate).getTime();
-      return sortDate === "oldest" ? ta - tb : tb - ta;
+      return sortBy === "date-oldest" ? ta - tb : tb - ta;
     });
-  }, [allRows, filterSupplier, filterCurrency, filterCompany, filterPaymentType, sortDate, saudiClientId, bahrainClientId]);
+  }, [allRows, filterSupplier, filterCurrency, filterCompany, filterPaymentType, sortBy, saudiClientId, bahrainClientId]);
 
   const hasActiveFilters = Boolean(filterSupplier || filterCurrency || filterCompany || filterPaymentType);
 
@@ -841,12 +867,19 @@ export function PurchasesPageClient({
             ))}
           </select>
           <select
-            value={sortDate}
-            onChange={(e) => setSortDate(e.target.value === "oldest" ? "oldest" : "newest")}
+            value={sortBy}
+            onChange={(e) => {
+              const v = e.target.value;
+              setSortBy(
+                v === "date-oldest" || v === "number-desc" || v === "number-asc" ? v : "date-newest",
+              );
+            }}
             className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto sm:min-w-[11rem]"
           >
-            <option value="newest">التاريخ: الأحدث أولاً</option>
-            <option value="oldest">التاريخ: الأقدم أولاً</option>
+            <option value="date-newest">التاريخ: الأحدث أولاً</option>
+            <option value="date-oldest">التاريخ: الأقدم أولاً</option>
+            <option value="number-desc">الرقم: الأكبر أولاً</option>
+            <option value="number-asc">الرقم: الأصغر أولاً</option>
           </select>
           {hasActiveFilters ? (
             <button
