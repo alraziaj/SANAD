@@ -1,5 +1,6 @@
 import { prisma } from "@/backend/prisma";
 import { generateNumber } from "@/backend/actions/numbering";
+import { isUniqueConstraintError } from "@/backend/prisma-errors";
 import { InvoiceStatus } from "@/generated/prisma/enums";
 import { interCompanySellerLabelAr } from "@/frontend/constants/internal-companies";
 import {
@@ -11,6 +12,57 @@ async function softDeleteInterCompanyPurchaseByInvoiceId(invoiceId: string) {
   await prisma.purchase.updateMany({
     where: { linkedSalesInvoiceId: invoiceId, deletedAt: null },
     data: { deletedAt: new Date() },
+  });
+}
+
+async function updateInterCompanyPurchase(
+  purchaseId: string,
+  invoice: {
+    clientId: string;
+    issueDate: Date;
+    currency: string;
+    taxRate: number;
+    subtotal: number;
+    taxAmount: number;
+    total: number;
+    invoiceNumber: string;
+  },
+  supplierName: string,
+) {
+  const description = `من المبيعات — ${invoice.invoiceNumber}`;
+  const notes = `مرتبطة بفاتورة مبيعات ${invoice.invoiceNumber}`;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.purchaseItem.deleteMany({ where: { purchaseId } });
+    await tx.purchase.update({
+      where: { id: purchaseId },
+      data: {
+        deletedAt: null,
+        supplierName,
+        clientId: invoice.clientId,
+        issueDate: invoice.issueDate,
+        currency: invoice.currency,
+        paymentType: "PURCHASE_INVOICE",
+        entryType: "DEBIT",
+        taxRate: invoice.taxRate,
+        subtotal: invoice.subtotal,
+        taxAmount: invoice.taxAmount,
+        total: invoice.total,
+        notes,
+        items: {
+          create: [
+            {
+              description,
+              vatApplicable: invoice.taxRate > 0,
+              quantity: 1,
+              unitPrice: invoice.subtotal,
+              total: invoice.subtotal,
+              sortOrder: 0,
+            },
+          ],
+        },
+      },
+    });
   });
 }
 
@@ -43,8 +95,6 @@ export async function syncInterCompanyPurchaseForInvoice(invoiceId: string) {
   });
 
   const supplierName = interCompanySellerLabelAr(buyerEntity);
-  const description = `من المبيعات — ${invoice.invoiceNumber}`;
-  const notes = `مرتبطة بفاتورة مبيعات ${invoice.invoiceNumber}`;
 
   const existing = await prisma.purchase.findFirst({
     where: { linkedSalesInvoiceId: invoiceId },
@@ -52,72 +102,58 @@ export async function syncInterCompanyPurchaseForInvoice(invoiceId: string) {
   });
 
   if (existing) {
-    await prisma.$transaction(async (tx) => {
-      await tx.purchaseItem.deleteMany({ where: { purchaseId: existing.id } });
-      await tx.purchase.update({
-        where: { id: existing.id },
-        data: {
-          deletedAt: null,
-          supplierName,
-          clientId: invoice.clientId,
-          issueDate: invoice.issueDate,
-          currency: invoice.currency,
-          paymentType: "PURCHASE_INVOICE",
-          entryType: "DEBIT",
-          taxRate: invoice.taxRate,
-          subtotal: invoice.subtotal,
-          taxAmount: invoice.taxAmount,
-          total: invoice.total,
-          notes,
-          items: {
-            create: [
-              {
-                description,
-                vatApplicable: invoice.taxRate > 0,
-                quantity: 1,
-                unitPrice: invoice.subtotal,
-                total: invoice.subtotal,
-                sortOrder: 0,
-              },
-            ],
-          },
-        },
-      });
-    });
+    await updateInterCompanyPurchase(existing.id, invoice, supplierName);
     return;
   }
 
+  const description = `من المبيعات — ${invoice.invoiceNumber}`;
+  const notes = `مرتبطة بفاتورة مبيعات ${invoice.invoiceNumber}`;
   const purchaseNumber = await generateNumber("purchase", { tag });
-  await prisma.purchase.create({
-    data: {
-      userId: invoice.userId,
-      purchaseNumber,
-      linkedSalesInvoiceId: invoiceId,
-      supplierName,
-      clientId: invoice.clientId,
-      issueDate: invoice.issueDate,
-      currency: invoice.currency,
-      paymentType: "PURCHASE_INVOICE",
-      entryType: "DEBIT",
-      taxRate: invoice.taxRate,
-      subtotal: invoice.subtotal,
-      taxAmount: invoice.taxAmount,
-      total: invoice.total,
-      notes,
-      items: {
-        create: [
-          {
-            description,
-            vatApplicable: invoice.taxRate > 0,
-            quantity: 1,
-            unitPrice: invoice.subtotal,
-            total: invoice.subtotal,
-            sortOrder: 0,
-          },
-        ],
+
+  try {
+    await prisma.purchase.create({
+      data: {
+        userId: invoice.userId,
+        purchaseNumber,
+        linkedSalesInvoiceId: invoiceId,
+        supplierName,
+        clientId: invoice.clientId,
+        issueDate: invoice.issueDate,
+        currency: invoice.currency,
+        paymentType: "PURCHASE_INVOICE",
+        entryType: "DEBIT",
+        taxRate: invoice.taxRate,
+        subtotal: invoice.subtotal,
+        taxAmount: invoice.taxAmount,
+        total: invoice.total,
+        notes,
+        items: {
+          create: [
+            {
+              description,
+              vatApplicable: invoice.taxRate > 0,
+              quantity: 1,
+              unitPrice: invoice.subtotal,
+              total: invoice.subtotal,
+              sortOrder: 0,
+            },
+          ],
+        },
       },
-    },
-  });
+    });
+  } catch (error) {
+    if (isUniqueConstraintError(error, "linkedSalesInvoiceId")) {
+      const raced = await prisma.purchase.findFirst({
+        where: { linkedSalesInvoiceId: invoiceId },
+        select: { id: true },
+      });
+      if (raced) {
+        await updateInterCompanyPurchase(raced.id, invoice, supplierName);
+        return;
+      }
+    }
+    throw error;
+  }
 }
 
 export async function removeInterCompanyPurchaseForInvoice(invoiceId: string) {

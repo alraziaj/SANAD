@@ -1,4 +1,5 @@
 import { prisma } from "@/backend/prisma";
+import { isUniqueConstraintError } from "@/backend/prisma-errors";
 import { InvoiceStatus } from "@/generated/prisma/enums";
 import {
   getInternalCompanyClientIds,
@@ -8,6 +9,7 @@ import {
 import { syncInterCompanyPurchaseForInvoice } from "@/backend/purchases/inter-company-purchase-sync";
 
 const BACKFILL_FLAG = "__costCenterBackfillV1";
+const BACKFILL_IN_PROGRESS = "__backfillInProgress";
 
 function parsePurchasePrefix(prefix: string, purchaseNumber: string): { tag: PurchaseCostCenterTag; seq: number } | null {
   const re = new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-(SA|BH)-(\\d+)$`);
@@ -19,6 +21,11 @@ function parsePurchasePrefix(prefix: string, purchaseNumber: string): { tag: Pur
 function readBackfillDone(mapRaw: unknown): boolean {
   if (!mapRaw || typeof mapRaw !== "object" || Array.isArray(mapRaw)) return false;
   return (mapRaw as Record<string, unknown>)[BACKFILL_FLAG] === true;
+}
+
+function readBackfillInProgress(mapRaw: unknown): boolean {
+  if (!mapRaw || typeof mapRaw !== "object" || Array.isArray(mapRaw)) return false;
+  return (mapRaw as Record<string, unknown>)[BACKFILL_IN_PROGRESS] === true;
 }
 
 function cleanCounterMap(mapRaw: unknown): Record<PurchaseCostCenterTag, number> {
@@ -34,6 +41,75 @@ function cleanCounterMap(mapRaw: unknown): Record<PurchaseCostCenterTag, number>
   };
 }
 
+function buildTagMap(
+  mapRaw: unknown,
+  extra: Record<string, unknown>,
+): Record<string, unknown> {
+  const counters = cleanCounterMap(mapRaw);
+  return { SA: counters.SA, BH: counters.BH, ...extra };
+}
+
+/** Atomically claim the one-time backfill lock (safe under concurrent serverless requests). */
+async function tryClaimBackfill(settingsId: string): Promise<boolean> {
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+    UPDATE "CompanySettings"
+    SET "nextPurchaseNumberByTag" =
+      COALESCE("nextPurchaseNumberByTag", '{}'::jsonb)
+      || jsonb_build_object('__backfillInProgress', true)
+    WHERE id = ${settingsId}
+      AND COALESCE("nextPurchaseNumberByTag"->>'__costCenterBackfillV1', 'false') <> 'true'
+      AND COALESCE("nextPurchaseNumberByTag"->>'__backfillInProgress', 'false') <> 'true'
+    RETURNING id
+  `;
+  return rows.length > 0;
+}
+
+async function markBackfillComplete(settingsId: string, prefix: string) {
+  const all = await prisma.purchase.findMany({
+    where: { deletedAt: null },
+    select: { purchaseNumber: true },
+  });
+  const counters: Record<PurchaseCostCenterTag, number> = { SA: 1, BH: 1 };
+  for (const row of all) {
+    const parsed = parsePurchasePrefix(prefix, row.purchaseNumber);
+    if (!parsed) continue;
+    counters[parsed.tag] = Math.max(counters[parsed.tag], parsed.seq + 1);
+  }
+
+  const settings = await prisma.companySettings.findUnique({
+    where: { id: settingsId },
+    select: { nextPurchaseNumberByTag: true },
+  });
+  const existing = cleanCounterMap(settings?.nextPurchaseNumberByTag);
+  await prisma.companySettings.update({
+    where: { id: settingsId },
+    data: {
+      nextPurchaseNumberByTag: buildTagMap(settings?.nextPurchaseNumberByTag, {
+        SA: Math.max(existing.SA, counters.SA),
+        BH: Math.max(existing.BH, counters.BH),
+        [BACKFILL_FLAG]: true,
+        [BACKFILL_IN_PROGRESS]: false,
+      }),
+    },
+  });
+}
+
+async function releaseBackfillClaim(settingsId: string) {
+  const settings = await prisma.companySettings.findUnique({
+    where: { id: settingsId },
+    select: { nextPurchaseNumberByTag: true },
+  });
+  if (!settings) return;
+  await prisma.companySettings.update({
+    where: { id: settingsId },
+    data: {
+      nextPurchaseNumberByTag: buildTagMap(settings.nextPurchaseNumberByTag, {
+        [BACKFILL_IN_PROGRESS]: false,
+      }),
+    },
+  });
+}
+
 /** Create linked Purchase rows for inter-company sales invoices that do not have one yet. */
 export async function syncAllMissingInterCompanyPurchases(userId: string) {
   const invoices = await prisma.invoice.findMany({
@@ -42,11 +118,10 @@ export async function syncAllMissingInterCompanyPurchases(userId: string) {
       deletedAt: null,
       status: { not: InvoiceStatus.CANCELLED },
       client: { linkedInternalCompany: { not: null } },
-      NOT: {
-        interCompanyPurchase: {
-          deletedAt: null,
-        },
-      },
+      OR: [
+        { interCompanyPurchase: { is: null } },
+        { interCompanyPurchase: { deletedAt: { not: null } } },
+      ],
     },
     select: { id: true },
   });
@@ -61,14 +136,15 @@ export async function syncAllMissingInterCompanyPurchases(userId: string) {
 
 async function renumberPurchasesByCostCenter(userId: string, prefix: string) {
   const ids = await getInternalCompanyClientIds();
-  const purchases = await prisma.purchase.findMany({
+
+  const activePurchases = await prisma.purchase.findMany({
     where: { userId, deletedAt: null },
     include: { client: { select: { id: true, linkedInternalCompany: true } } },
     orderBy: [{ issueDate: "asc" }, { createdAt: "asc" }],
   });
 
-  const byTag: Record<PurchaseCostCenterTag, typeof purchases> = { SA: [], BH: [] };
-  for (const p of purchases) {
+  const byTag: Record<PurchaseCostCenterTag, typeof activePurchases> = { SA: [], BH: [] };
+  for (const p of activePurchases) {
     const tag = resolvePurchaseCostCenterTag({
       clientId: p.clientId,
       client: p.client,
@@ -89,76 +165,90 @@ async function renumberPurchasesByCostCenter(userId: string, prefix: string) {
     }
   }
 
-  for (const a of assignments) {
-    await prisma.purchase.update({
-      where: { id: a.id },
-      data: { purchaseNumber: `TMP-${a.id}` },
+  await prisma.$transaction(async (tx) => {
+    // Clear ALL purchase numbers for this user (including soft-deleted) to avoid unique collisions.
+    const allUserPurchases = await tx.purchase.findMany({
+      where: { userId },
+      select: { id: true },
     });
-  }
-  for (const a of assignments) {
-    await prisma.purchase.update({
-      where: { id: a.id },
-      data: { purchaseNumber: a.purchaseNumber },
-    });
-  }
+    for (const p of allUserPurchases) {
+      await tx.purchase.update({
+        where: { id: p.id },
+        data: { purchaseNumber: `TMP-${p.id}` },
+      });
+    }
+    for (const a of assignments) {
+      await tx.purchase.update({
+        where: { id: a.id },
+        data: { purchaseNumber: a.purchaseNumber },
+      });
+    }
+  });
 
   return assignments.length;
 }
 
-async function updatePurchaseCounters(prefix: string) {
-  const settings = await prisma.companySettings.findFirst();
-  if (!settings) return;
-
-  const all = await prisma.purchase.findMany({
-    where: { deletedAt: null },
-    select: { purchaseNumber: true },
-  });
-  const counters: Record<PurchaseCostCenterTag, number> = { SA: 1, BH: 1 };
-  for (const row of all) {
-    const parsed = parsePurchasePrefix(prefix, row.purchaseNumber);
-    if (!parsed) continue;
-    counters[parsed.tag] = Math.max(counters[parsed.tag], parsed.seq + 1);
-  }
-
-  const existing = cleanCounterMap(settings.nextPurchaseNumberByTag);
-  await prisma.companySettings.update({
-    where: { id: settings.id },
-    data: {
-      nextPurchaseNumberByTag: {
-        SA: Math.max(existing.SA, counters.SA),
-        BH: Math.max(existing.BH, counters.BH),
-        [BACKFILL_FLAG]: true,
-      },
-    },
-  });
-}
-
-/** One-time renumber by cost center + sync inter-company purchases. Safe to skip after flag is set. */
+/** One-time renumber by cost center + sync inter-company purchases. */
 export async function runPurchaseCostCenterBackfill(userId: string) {
   const settings = await prisma.companySettings.findFirst();
-  const prefix = settings?.purchasePrefix ?? "PUR";
+  if (!settings) throw new Error("CompanySettings not found");
+  const prefix = settings.purchasePrefix ?? "PUR";
 
-  const interCompanySynced = await syncAllMissingInterCompanyPurchases(userId);
-  const renumbered = await renumberPurchasesByCostCenter(userId, prefix);
-  await updatePurchaseCounters(prefix);
-
-  return { interCompanySynced, renumbered };
-}
-
-/** Runs on purchases page: sync missing inter-company rows; full renumber once per database. */
-export async function ensurePurchasesDataBackfill(userId: string) {
-  const settings = await prisma.companySettings.findFirst();
-  const alreadyDone = readBackfillDone(settings?.nextPurchaseNumberByTag);
-
-  const interCompanySynced = await syncAllMissingInterCompanyPurchases(userId);
-
-  if (alreadyDone) {
-    return { interCompanySynced, renumbered: 0, backfillSkipped: true as const };
+  const claimed = await tryClaimBackfill(settings.id);
+  if (!claimed && !readBackfillInProgress(settings.nextPurchaseNumberByTag)) {
+    if (readBackfillDone(settings.nextPurchaseNumberByTag)) {
+      return { interCompanySynced: await syncAllMissingInterCompanyPurchases(userId), renumbered: 0 };
+    }
+    throw new Error("Could not claim purchase backfill lock");
   }
 
-  const prefix = settings?.purchasePrefix ?? "PUR";
-  const renumbered = await renumberPurchasesByCostCenter(userId, prefix);
-  await updatePurchaseCounters(prefix);
+  try {
+    const interCompanySynced = await syncAllMissingInterCompanyPurchases(userId);
+    const renumbered = await renumberPurchasesByCostCenter(userId, prefix);
+    await markBackfillComplete(settings.id, prefix);
+    return { interCompanySynced, renumbered };
+  } catch (error) {
+    await releaseBackfillClaim(settings.id);
+    throw error;
+  }
+}
 
-  return { interCompanySynced, renumbered, backfillSkipped: false as const };
+/** Runs on purchases page: sync missing inter-company rows; full renumber once per database. Never throws. */
+export async function ensurePurchasesDataBackfill(userId: string) {
+  try {
+    const settings = await prisma.companySettings.findFirst();
+    if (!settings) {
+      return { interCompanySynced: 0, renumbered: 0, backfillSkipped: true as const, error: "no-settings" as const };
+    }
+
+    const interCompanySynced = await syncAllMissingInterCompanyPurchases(userId);
+
+    if (readBackfillDone(settings.nextPurchaseNumberByTag)) {
+      return { interCompanySynced, renumbered: 0, backfillSkipped: true as const };
+    }
+
+    // Recover from a crashed serverless backfill (stale in-progress flag).
+    if (readBackfillInProgress(settings.nextPurchaseNumberByTag)) {
+      await releaseBackfillClaim(settings.id);
+    }
+
+    const claimed = await tryClaimBackfill(settings.id);
+    if (!claimed) {
+      return { interCompanySynced, renumbered: 0, backfillSkipped: true as const };
+    }
+
+    const prefix = settings.purchasePrefix ?? "PUR";
+    try {
+      const renumbered = await renumberPurchasesByCostCenter(userId, prefix);
+      await markBackfillComplete(settings.id, prefix);
+      return { interCompanySynced, renumbered, backfillSkipped: false as const };
+    } catch (error) {
+      await releaseBackfillClaim(settings.id);
+      console.error("[ensurePurchasesDataBackfill] renumber failed:", error);
+      return { interCompanySynced, renumbered: 0, backfillSkipped: true as const, error: "renumber-failed" as const };
+    }
+  } catch (error) {
+    console.error("[ensurePurchasesDataBackfill] failed:", error);
+    return { interCompanySynced: 0, renumbered: 0, backfillSkipped: true as const, error: "failed" as const };
+  }
 }
