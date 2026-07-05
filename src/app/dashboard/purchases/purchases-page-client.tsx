@@ -145,7 +145,6 @@ export function PurchasesPageClient({
   const [exportOpen, setExportOpen] = useState(false);
   const [exportSupplier, setExportSupplier] = useState<string>("ALL");
   const [exportCompany, setExportCompany] = useState<"ALL" | "SAUDI" | "BAHRAIN">("ALL");
-  const [exportCostCenter, setExportCostCenter] = useState<string>("ALL");
   const [exportFrom, setExportFrom] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [exportTo, setExportTo] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [exportBusy, setExportBusy] = useState(false);
@@ -272,25 +271,6 @@ export function PurchasesPageClient({
     return cur === "BHD" ? "التميز للتجارة العامة والخدمات اللوجستية" : "مؤسسة التميز لاين";
   }, [currency]);
 
-  const exportGeneralCostCenterLabel = useMemo(() => {
-    if (exportCompany === "BAHRAIN") return "مدفوعات لـ(التميز للتجارة العامة والخدمات اللوجستية)";
-    if (exportCompany === "SAUDI") return "مدفوعات لـ(مؤسسة التميز لاين)";
-    return "مدفوعات لـ(التميز — مركز التكلفة العام)";
-  }, [exportCompany]);
-
-  const exportCostCenterOptions = useMemo(() => {
-    const opts: Array<{ id: string; label: string }> = [];
-    for (const c of clients) {
-      if (c.id === generalClientId) continue;
-      opts.push({
-        id: c.id,
-        label: c.company?.trim() ? `${c.name} (${c.company})` : c.name,
-      });
-    }
-    opts.sort((a, b) => a.label.localeCompare(b.label, "ar"));
-    return opts;
-  }, [clients, generalClientId]);
-
   async function downloadPaymentsAttachmentsZip() {
     if (!exportFrom || !exportTo) {
       toast.error("اختر الفترة (من / إلى).");
@@ -307,7 +287,6 @@ export function PurchasesPageClient({
         to: exportTo,
         supplier: exportSupplier || "ALL",
         company: exportCompany || "ALL",
-        costCenter: exportCostCenter || "ALL",
       });
       const res = await fetch(`/api/purchases/attachments/download-all?${qs.toString()}`, { credentials: "include" });
       if (!res.ok) {
@@ -325,14 +304,8 @@ export function PurchasesPageClient({
       const blob = await res.blob();
       const companyLabel =
         exportCompany === "SAUDI" ? "السعودية" : exportCompany === "BAHRAIN" ? "البحرين" : "";
-      const costCenterLabel =
-        exportCostCenter && exportCostCenter !== "ALL"
-          ? exportCostCenter === generalClientId
-            ? exportGeneralCostCenterLabel
-            : exportCostCenterOptions.find((c) => c.id === exportCostCenter)?.label ?? ""
-          : "";
       const supplierLabel = exportSupplier && exportSupplier !== "ALL" ? exportSupplier : "";
-      const suffix = [companyLabel, costCenterLabel, supplierLabel].filter(Boolean).join(" - ");
+      const suffix = [companyLabel, supplierLabel].filter(Boolean).join(" - ");
       const filename = suffix ? `مستندات المدفوعات - ${suffix}.zip` : "مستندات المدفوعات.zip";
       downloadBlob(blob, filename);
       toast.success("تم تنزيل المستندات");
@@ -1310,7 +1283,7 @@ export function PurchasesPageClient({
                       مستندات المدفوعات
                     </h2>
                     <p className="mt-1 text-sm text-gray-600">
-                      اختر مركز التكلفة والجهة والفترة لتنزيل ملف ZIP يحتوي على المستندات المرافقة.
+                      اختر الشركة والجهة والفترة لتنزيل ملف ZIP يحتوي على المستندات المرافقة.
                     </p>
                   </div>
                   <button
@@ -1339,26 +1312,7 @@ export function PurchasesPageClient({
                     </select>
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="mb-1.5 block text-sm font-medium text-gray-800">مركز التكلفة</label>
-                    <select
-                      value={exportCostCenter}
-                      onChange={(e) => setExportCostCenter(e.target.value)}
-                      disabled={exportBusy}
-                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-                    >
-                      <option value="ALL">كل مراكز التكلفة</option>
-                      {generalClientId ? (
-                        <option value={generalClientId}>{exportGeneralCostCenterLabel}</option>
-                      ) : null}
-                      {exportCostCenterOptions.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="mb-1.5 block text-sm font-medium text-gray-800">الجهة (المورد)</label>
+                    <label className="mb-1.5 block text-sm font-medium text-gray-800">الجهة</label>
                     <select
                       value={exportSupplier}
                       onChange={(e) => setExportSupplier(e.target.value)}
