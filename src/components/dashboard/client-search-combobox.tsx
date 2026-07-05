@@ -32,6 +32,8 @@ type Props = {
   onChange: (clientId: string) => void;
   generalClientId?: string;
   generalClientLabel?: string;
+  /** Fixed top options (e.g. both internal companies) — always shown regardless of currency. */
+  presetOptions?: Array<{ id: string; label: string }>;
   addClientLabel?: string;
   placeholder?: string;
   required?: boolean;
@@ -48,6 +50,7 @@ export function ClientSearchCombobox({
   onChange,
   generalClientId,
   generalClientLabel = "عميل عام",
+  presetOptions,
   addClientLabel = "+ إضافة عميل",
   placeholder = "ابحث بالاسم أو الشركة…",
   required,
@@ -63,22 +66,39 @@ export function ClientSearchCombobox({
 
   const selected = useMemo(() => clients.find((c) => c.id === value), [clients, value]);
 
+  const hiddenClientIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (generalClientId) ids.add(generalClientId);
+    for (const p of presetOptions ?? []) ids.add(p.id);
+    return ids;
+  }, [generalClientId, presetOptions]);
+
   const closedLabel = useMemo(() => {
+    const preset = presetOptions?.find((p) => p.id === value);
+    if (preset) return preset.label;
     if (generalClientId && value === generalClientId) return generalClientLabel;
     if (selected) return formatClientLabel(selected);
     return "";
-  }, [selected, value, generalClientId, generalClientLabel]);
+  }, [selected, value, generalClientId, generalClientLabel, presetOptions]);
 
   const filteredClients = useMemo(() => {
     const q = query.trim();
     return clients.filter((c) => {
-      if (generalClientId && c.id === generalClientId) return false;
+      if (hiddenClientIds.has(c.id)) return false;
       return matchesQuery(c, q);
     });
-  }, [clients, query, generalClientId]);
+  }, [clients, query, hiddenClientIds]);
+
+  const filteredPresets = useMemo(() => {
+    const q = query.trim();
+    return (presetOptions ?? []).filter((p) =>
+      matchesQuery({ id: p.id, name: p.label, company: "" }, q),
+    );
+  }, [presetOptions, query]);
 
   const showGeneral =
     Boolean(generalClientId) &&
+    !presetOptions?.some((p) => p.id === generalClientId) &&
     matchesQuery({ id: generalClientId!, name: generalClientLabel, company: "" }, query.trim());
 
   const close = useCallback(() => {
@@ -112,7 +132,8 @@ export function ClientSearchCombobox({
   }, [open, close]);
 
   const inputValue = open ? query : closedLabel;
-  const showEmpty = !showGeneral && filteredClients.length === 0 && !onAddClient;
+  const showEmpty =
+    filteredPresets.length === 0 && !showGeneral && filteredClients.length === 0 && !onAddClient;
 
   return (
     <div ref={rootRef} className={className}>
@@ -156,6 +177,21 @@ export function ClientSearchCombobox({
             role="listbox"
             className="absolute z-[200] mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg ring-1 ring-black/5"
           >
+            {filteredPresets.map((p) => (
+              <li key={p.id} role="option" aria-selected={value === p.id}>
+                <button
+                  type="button"
+                  className={`flex w-full px-3 py-2.5 text-start text-sm transition-colors hover:bg-gray-50 ${
+                    value === p.id ? "bg-brand-light/10 font-semibold text-brand-dark" : "text-gray-800"
+                  }`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick(p.id)}
+                >
+                  {p.label}
+                </button>
+              </li>
+            ))}
+
             {showGeneral && generalClientId ? (
               <li role="option" aria-selected={value === generalClientId}>
                 <button

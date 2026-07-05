@@ -32,10 +32,26 @@ const f = StyleSheet.create({
   page: {
     paddingHorizontal: 26,
     paddingTop: 78,
-    paddingBottom: 36,
+    paddingBottom: 130,
     fontSize: 9,
     fontFamily: PDF_FONT_FAMILY,
     color: colors.text,
+  },
+  pageBody: {
+    flexDirection: "column",
+  },
+  panel: {
+    borderWidth: 1,
+    borderColor: "#bfdbfe",
+    borderRadius: 6,
+    backgroundColor: "#f8fbff",
+    padding: 6,
+  },
+  panelBottom: {
+    position: "absolute",
+    left: 26,
+    right: 26,
+    bottom: 34,
   },
   header: {
     position: "absolute",
@@ -95,14 +111,6 @@ const f = StyleSheet.create({
     width: 72,
     backgroundColor: colors.accent,
     alignSelf: "center",
-  },
-  panel: {
-    borderWidth: 1,
-    borderColor: "#bfdbfe",
-    borderRadius: 6,
-    backgroundColor: "#f8fbff",
-    padding: 6,
-    marginBottom: 6,
   },
   infoGrid: {
     flexDirection: "row",
@@ -173,7 +181,6 @@ const f = StyleSheet.create({
     color: colors.text,
   },
   ackBox: {
-    marginTop: 5,
     borderWidth: 1,
     borderColor: colors.accent,
     borderRadius: 6,
@@ -201,7 +208,7 @@ const f = StyleSheet.create({
     color: colors.text,
   },
   signatureRow: {
-    marginTop: 8,
+    marginTop: 6,
     flexDirection: "row",
     justifyContent: "space-between",
     gap: 12,
@@ -322,74 +329,78 @@ function VoucherPageContent({ data, settings }: Props) {
         </View>
       </View>
 
-      <View style={f.panel}>
-        <View style={f.infoGrid}>
-          <View style={f.infoCell}>
-            <Text style={f.infoLabel}>Warehouse | المستودع:</Text>
-            <Text style={f.infoValue}>{warehouseLabel}</Text>
-          </View>
-          <View style={f.infoCell}>
-            <Text style={f.infoLabel}>Date | التاريخ:</Text>
-            <Text style={f.infoValue}>{formatDate(movementDate)}</Text>
-          </View>
-          <View style={f.infoCell}>
-            <Text style={f.infoLabel}>Client | العميل:</Text>
-            <Text style={f.infoValue}>{sanitizeForPdfText(data.clientName)}</Text>
-          </View>
-          {data.invoiceNumber ? (
-            <View style={f.infoCell}>
-              <Text style={f.infoLabel}>Invoice # | الفاتورة:</Text>
-              <Text style={f.infoValue}>{sanitizeForPdfText(data.invoiceNumber)}</Text>
+      <View style={f.pageBody}>
+        <View style={f.panel}>
+          <View style={f.infoGrid}>
+              <View style={f.infoCell}>
+                <Text style={f.infoLabel}>Warehouse | المستودع:</Text>
+                <Text style={f.infoValue}>{warehouseLabel}</Text>
+              </View>
+              <View style={f.infoCell}>
+                <Text style={f.infoLabel}>Date | التاريخ:</Text>
+                <Text style={f.infoValue}>{formatDate(movementDate)}</Text>
+              </View>
+              <View style={f.infoCell}>
+                <Text style={f.infoLabel}>Client | العميل:</Text>
+                <Text style={f.infoValue}>{sanitizeForPdfText(data.clientName)}</Text>
+              </View>
+              {data.invoiceNumber ? (
+                <View style={f.infoCell}>
+                  <Text style={f.infoLabel}>Invoice # | الفاتورة:</Text>
+                  <Text style={f.infoValue}>{sanitizeForPdfText(data.invoiceNumber)}</Text>
+                </View>
+              ) : null}
+              <View style={f.infoCellFull}>
+                <Text style={f.infoLabel}>Notes | ملاحظات:</Text>
+                <Text style={f.infoValue}>{notesText}</Text>
+              </View>
             </View>
-          ) : null}
-          <View style={f.infoCellFull}>
-            <Text style={f.infoLabel}>Notes | ملاحظات:</Text>
-            <Text style={f.infoValue}>{notesText}</Text>
-          </View>
-        </View>
 
-        {data.items.length > 0 ? (
-          <View style={f.table}>
-            <View style={[f.tableHead, { paddingVertical: density.headPad }]}>
-              <Text style={[f.headText, f.colNo, { fontSize: density.headSize }]}>#</Text>
-              <Text style={[f.headText, f.colDesc, { fontSize: density.headSize }]}>
-                Description | الوصف
-              </Text>
-              <Text style={[f.headText, f.colQty, { fontSize: density.headSize }]}>Qty | الكمية</Text>
-            </View>
-            {data.items.map((item, idx) => (
-              <View
-                key={`${idx}-${item.description}`}
-                style={[
-                  f.tableRow,
-                  { paddingVertical: density.rowPad },
-                  idx === data.items.length - 1 ? f.tableRowLast : {},
-                ]}
-              >
-                <Text style={[f.bodyText, f.colNo, { fontSize: density.bodySize, lineHeight: density.lineHeight }]}>
-                  {idx + 1}
-                </Text>
-                <Text style={[f.bodyText, f.colDesc, { fontSize: density.bodySize, lineHeight: density.lineHeight }]}>
-                  {sanitizeForPdfText(item.description)}
-                </Text>
-                <Text style={[f.bodyText, f.colQty, { fontSize: density.bodySize, lineHeight: density.lineHeight }]}>
-                  {item.quantity.toLocaleString("en", { maximumFractionDigits: 2 })}
+            {data.items.length > 0 ? (
+              <View style={f.table}>
+                <View style={[f.tableHead, { paddingVertical: density.headPad }]}>
+                  <Text style={[f.headText, f.colNo, { fontSize: density.headSize }]}>#</Text>
+                  <Text style={[f.headText, f.colDesc, { fontSize: density.headSize }]}>
+                    Description | الوصف
+                  </Text>
+                  <Text style={[f.headText, f.colQty, { fontSize: density.headSize }]}>Qty | الكمية</Text>
+                </View>
+                {data.items.map((item, idx) => (
+                  <View
+                    key={`${idx}-${item.description}`}
+                    style={[
+                      f.tableRow,
+                      { paddingVertical: density.rowPad },
+                      idx === data.items.length - 1 ? f.tableRowLast : {},
+                    ]}
+                  >
+                    <Text style={[f.bodyText, f.colNo, { fontSize: density.bodySize, lineHeight: density.lineHeight }]}>
+                      {idx + 1}
+                    </Text>
+                    <Text style={[f.bodyText, f.colDesc, { fontSize: density.bodySize, lineHeight: density.lineHeight }]}>
+                      {sanitizeForPdfText(item.description)}
+                    </Text>
+                    <Text style={[f.bodyText, f.colQty, { fontSize: density.bodySize, lineHeight: density.lineHeight }]}>
+                      {item.quantity.toLocaleString("en", { maximumFractionDigits: 2 })}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <View style={f.infoCellFull}>
+                <Text style={f.infoLabel}>Goods | البضائع:</Text>
+                <Text style={f.infoValue}>
+                  {data.invoiceNumber
+                    ? sanitizeForPdfText(`As per invoice ${data.invoiceNumber}`)
+                    : "-"}
                 </Text>
               </View>
-            ))}
-          </View>
-        ) : (
-          <View style={f.infoCellFull}>
-            <Text style={f.infoLabel}>Goods | البضائع:</Text>
-            <Text style={f.infoValue}>
-              {data.invoiceNumber
-                ? sanitizeForPdfText(`As per invoice ${data.invoiceNumber}`)
-                : "-"}
-            </Text>
-          </View>
-        )}
+            )}
+        </View>
+      </View>
 
-        <View style={f.ackBox} wrap={false}>
+      <View style={f.panelBottom} wrap={false}>
+        <View style={f.ackBox}>
           <Text style={f.ackTitle}>إقرار وتعهد | Acknowledgment & Undertaking</Text>
           <View style={f.ackCols}>
             <View style={f.ackCol}>
@@ -401,7 +412,7 @@ function VoucherPageContent({ data, settings }: Props) {
           </View>
         </View>
 
-        <View style={f.signatureRow} wrap={false}>
+        <View style={f.signatureRow}>
           <View style={f.signatureBox}>
             <Text style={f.signatureLabel}>
               Warehouse Keeper | أمين المستودع

@@ -3,7 +3,8 @@
 import { prisma } from "@/backend/prisma";
 import { clientSchema } from "@/frontend/validations/client";
 import { requireSession } from "@/backend/auth-utils";
-import type { InternalCompanyEntity } from "@/generated/prisma/enums";
+import { InternalCompanyEntity } from "@/generated/prisma/enums";
+import { INTERNAL_COMPANY_OPTIONS } from "@/frontend/constants/internal-companies";
 
 async function assertUniqueInternalCompanyLink(
   linkedInternalCompany: InternalCompanyEntity | null | undefined,
@@ -35,6 +36,43 @@ export async function ensureGeneralClient() {
   });
 
   return { success: true as const, data: client };
+}
+
+const INTERNAL_COMPANY_CLIENT_NAMES: Record<InternalCompanyEntity, string> = {
+  [InternalCompanyEntity.SAUDI]: "مؤسسة التميز لاين",
+  [InternalCompanyEntity.BAHRAIN]: "التميز للتجارة العامة والخدمات اللوجستية",
+};
+
+/** Clients linked to each internal company — used as payment cost-center presets. */
+export async function ensureInternalCompanyClients() {
+  await requireSession();
+
+  const data: Record<InternalCompanyEntity, { id: string; name: string }> = {
+    [InternalCompanyEntity.SAUDI]: { id: "", name: "" },
+    [InternalCompanyEntity.BAHRAIN]: { id: "", name: "" },
+  };
+
+  for (const opt of INTERNAL_COMPANY_OPTIONS) {
+    const existing = await prisma.client.findFirst({
+      where: { linkedInternalCompany: opt.value },
+      select: { id: true, name: true },
+    });
+    if (existing) {
+      data[opt.value] = existing;
+      continue;
+    }
+
+    const created = await prisma.client.create({
+      data: {
+        name: INTERNAL_COMPANY_CLIENT_NAMES[opt.value],
+        linkedInternalCompany: opt.value,
+      },
+      select: { id: true, name: true },
+    });
+    data[opt.value] = created;
+  }
+
+  return { success: true as const, data };
 }
 
 export async function getClients(params?: {

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Receipt, X, Paperclip, Loader2, Trash2, Pencil, TrendingDown, TrendingUp, FolderDown } from "lucide-react";
 import { toast } from "sonner";
 import type { Purchase } from "@/generated/prisma/browser";
+import { InternalCompanyEntity } from "@/generated/prisma/enums";
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES } from "@/frontend/constants/quote-currencies";
 import { formatDate, formatDecimal } from "@/frontend/format";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
@@ -87,6 +88,7 @@ export function PurchasesPageClient({
   initialPurchases,
   clients: initialClients,
   generalClientId,
+  internalCompanyClients,
   defaultCurrency,
   defaultTaxRate,
   taxRatesByCurrency,
@@ -94,10 +96,13 @@ export function PurchasesPageClient({
   initialPurchases: PurchaseWithRelations[];
   clients: Array<{ id: string; name: string; company?: string | null; phone?: string | null }>;
   generalClientId: string;
+  internalCompanyClients: Record<InternalCompanyEntity, { id: string; name: string }>;
   defaultCurrency: string;
   defaultTaxRate: number;
   taxRatesByCurrency: Record<string, unknown>;
 }) {
+  const defaultCostCenterClientId =
+    internalCompanyClients[InternalCompanyEntity.SAUDI]?.id || generalClientId || "";
   const { setFullscreenModalOpen } = useDashboardModalOverlay();
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   const [rows, setRows] = useState<PurchaseWithRelations[]>(initialPurchases);
@@ -108,7 +113,7 @@ export function PurchasesPageClient({
   const [editingNumber, setEditingNumber] = useState<string | null>(null);
 
   const [clients, setClients] = useState(() => [...initialClients]);
-  const [clientId, setClientId] = useState(() => generalClientId || "");
+  const [clientId, setClientId] = useState(() => defaultCostCenterClientId);
   const [quickAddClientOpen, setQuickAddClientOpen] = useState(false);
   const [quickAddClientName, setQuickAddClientName] = useState("");
   const [quickAddClientSaving, setQuickAddClientSaving] = useState(false);
@@ -266,10 +271,20 @@ export function PurchasesPageClient({
   }, [rows, filterSupplier, filterCurrency, filterPaymentType, sortDate]);
 
   const hasActiveFilters = Boolean(filterSupplier || filterCurrency || filterPaymentType);
-  const costCenterCompanyName = useMemo(() => {
-    const cur = String(currency ?? "").trim().toUpperCase();
-    return cur === "BHD" ? "التميز للتجارة العامة والخدمات اللوجستية" : "مؤسسة التميز لاين";
-  }, [currency]);
+
+  const costCenterPresetOptions = useMemo(
+    () => [
+      {
+        id: internalCompanyClients[InternalCompanyEntity.SAUDI].id,
+        label: "مدفوعات لـ(مؤسسة التميز لاين)",
+      },
+      {
+        id: internalCompanyClients[InternalCompanyEntity.BAHRAIN].id,
+        label: "مدفوعات لـ(التميز للتجارة العامة والخدمات اللوجستية)",
+      },
+    ],
+    [internalCompanyClients],
+  );
 
   async function downloadPaymentsAttachmentsZip() {
     if (!exportFrom || !exportTo) {
@@ -340,7 +355,7 @@ export function PurchasesPageClient({
   }
 
   function resetForm() {
-    setClientId(generalClientId || "");
+    setClientId(defaultCostCenterClientId);
     setQuickAddClientOpen(false);
     setQuickAddClientName("");
     setSupplierName("");
@@ -368,7 +383,7 @@ export function PurchasesPageClient({
   }
 
   function openEdit(p: PurchaseWithRelations) {
-    setClientId((p as unknown as { clientId?: string | null }).clientId ?? generalClientId ?? "");
+    setClientId((p as unknown as { clientId?: string | null }).clientId ?? defaultCostCenterClientId);
     const name = p.supplierName ?? "";
     const savedTax = (p as unknown as { supplierTaxId?: string | null }).supplierTaxId ?? "";
     setSupplierName(name);
@@ -972,8 +987,7 @@ export function PurchasesPageClient({
                               clients={clients}
                               value={clientId}
                               onChange={setClientId}
-                              generalClientId={generalClientId}
-                              generalClientLabel={`مدفوعات لـ(${costCenterCompanyName})`}
+                              presetOptions={costCenterPresetOptions}
                               addClientLabel="+ إضافة مركز تكلفة"
                               onAddClient={() => {
                                 setQuickAddClientOpen(true);

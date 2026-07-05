@@ -3,7 +3,7 @@ import { getPurchases, backfillMissingSupplierTaxIds } from "@/backend/actions/p
 import { requirePermissionOrRedirect } from "@/backend/auth-utils";
 import { normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
 import { PurchasesPageClient } from "./purchases-page-client";
-import { ensureGeneralClient, getClientOptions } from "@/backend/actions/client-actions";
+import { ensureGeneralClient, ensureInternalCompanyClients, getClientOptions } from "@/backend/actions/client-actions";
 
 function toFiniteNumber(value: unknown, fallback = 0) {
   const n =
@@ -20,14 +20,21 @@ export default async function DashboardPurchasesPage() {
 
   await backfillMissingSupplierTaxIds();
 
-  const [pRes, settingsRes, clientsRes, generalClientRes] = await Promise.all([
+  const [pRes, settingsRes, clientsRes, generalClientRes, internalClientsRes] = await Promise.all([
     getPurchases({ limit: 200 }),
     getSettings(),
     getClientOptions({ limit: 500 }),
     ensureGeneralClient(),
+    ensureInternalCompanyClients(),
   ]);
 
-  if (!pRes.success || !settingsRes.success || !clientsRes.success || !generalClientRes.success) {
+  if (
+    !pRes.success ||
+    !settingsRes.success ||
+    !clientsRes.success ||
+    !generalClientRes.success ||
+    !internalClientsRes.success
+  ) {
     return (
       <div>
         <h1 className="text-2xl font-bold text-brand-dark">المدفوعات</h1>
@@ -47,6 +54,7 @@ export default async function DashboardPurchasesPage() {
       initialPurchases={pRes.data.data}
       clients={clientsRes.data}
       generalClientId={generalClientRes.data.id}
+      internalCompanyClients={internalClientsRes.data}
       defaultCurrency={defaultCurrency}
       defaultTaxRate={defaultTaxRate}
       taxRatesByCurrency={taxRatesByCurrency}
