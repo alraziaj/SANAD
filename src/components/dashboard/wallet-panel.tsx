@@ -387,11 +387,11 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="group fixed bottom-4 left-20 z-[2147483641] hidden h-11 w-11 items-center justify-center rounded-2xl border border-emerald-200 bg-white text-emerald-600 shadow-md transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-700 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-emerald-400/40 md:inline-flex"
+        className="crystal-yellow fixed bottom-4 left-20 z-[2147483641] hidden h-11 w-11 items-center justify-center text-brand-dark shadow-lg ring-2 ring-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-dark/35 lg:inline-flex"
         aria-label="فتح الرصيد"
         title="الرصيد"
       >
-        <Wallet className="h-5 w-5" />
+        <Wallet className="h-5 w-5" strokeWidth={2.25} aria-hidden />
       </button>
 
       {open ? (

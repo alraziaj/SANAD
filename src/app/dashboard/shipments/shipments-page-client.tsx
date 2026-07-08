@@ -683,7 +683,7 @@ export function ShipmentsPageClient({
 
   return (
     <div dir="rtl" lang="ar" className="flex min-h-[70vh] flex-col gap-0">
-      <div className="sticky top-16 z-20 -mx-3 bg-gray-50/95 px-3 pb-3 pt-1 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0 md:pb-0 md:pt-0 md:backdrop-blur-0">
+      <div className="sticky top-16 z-20 -mx-3 bg-gray-50/95 px-3 pb-3 pt-1 backdrop-blur lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0 lg:backdrop-blur-0">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-brand-dark">الشحنات</h1>
@@ -768,7 +768,7 @@ export function ShipmentsPageClient({
       >
         <h2 className="text-base font-semibold text-brand-dark">الفواتير وتعيين الرحلة</h2>
         {/* Mobile: cards. Desktop: table. */}
-        <div className="mt-3 md:hidden">
+        <div className="mt-3 lg:hidden">
           {invoicesDisplayed.length === 0 ? (
             <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
               لا توجد فواتير.
@@ -937,7 +937,7 @@ export function ShipmentsPageClient({
           )}
         </div>
 
-        <div className="mt-3 hidden max-h-[min(28rem,55vh)] w-full min-w-0 overflow-x-hidden overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-sm md:block">
+        <div className="mt-3 hidden max-h-[min(28rem,55vh)] w-full min-w-0 overflow-x-hidden overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-sm lg:block">
           <table className="w-full min-w-0 table-fixed divide-y divide-gray-200 text-sm [&_th]:break-words [&_td]:break-words">
             <thead className="sticky top-0 z-30 bg-gray-50 shadow-sm">
               <tr>
@@ -1107,7 +1107,7 @@ export function ShipmentsPageClient({
       {tablesViewFilter !== "invoices" ? (
       <section className="mt-6 flex flex-1 flex-col gap-4 pb-10">
         <h2 className="text-base font-semibold text-brand-dark">رحلات الشحن</h2>
-        <div className="md:hidden">
+        <div className="lg:hidden">
           {tripsDisplayed.length === 0 ? (
             <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
               لا توجد رحلات بعد. استخدم «إضافة رحلة شحن».
@@ -1202,7 +1202,7 @@ export function ShipmentsPageClient({
           )}
         </div>
 
-        <div className="hidden w-full min-w-0 overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-sm md:block">
+        <div className="hidden w-full min-w-0 overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-sm lg:block">
           <table className="w-full min-w-0 table-fixed divide-y divide-gray-200 text-sm [&_th]:break-words [&_td]:break-words">
             <thead className="bg-gray-50">
               <tr>

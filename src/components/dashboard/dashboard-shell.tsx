@@ -162,7 +162,7 @@ function DashboardShellInner({
     <div className="relative flex min-h-screen bg-gray-50" dir="rtl" lang="ar">
       <aside
         aria-hidden={fullscreenModalOpen}
-        className={`hidden h-screen flex-col border-gray-200 bg-brand-dark text-white transition-[opacity,width] duration-200 ease-out md:fixed md:inset-y-0 md:start-0 md:flex ${
+        className={`hidden h-screen flex-col border-gray-200 bg-brand-dark text-white transition-[opacity,width] duration-200 ease-out lg:fixed lg:inset-y-0 lg:start-0 lg:flex ${
           fullscreenModalOpen
             ? "pointer-events-none w-0 min-w-0 overflow-hidden border-0 opacity-0"
             : "w-60 border-s opacity-100"
@@ -184,7 +184,7 @@ function DashboardShellInner({
                 alt="Al Tamayoz | التميز"
                 width={520}
                 height={200}
-                className="h-14 w-auto object-contain brightness-0 invert md:h-16"
+                className="h-14 w-auto object-contain brightness-0 invert lg:h-16"
                 priority
               />
             </div>
@@ -237,15 +237,15 @@ function DashboardShellInner({
         </div>
       </aside>
       <main
-        className={`min-h-screen min-w-0 flex-1 transition-[padding] duration-200 md:ps-[calc(15rem+0.75rem)] ${
-          fullscreenModalOpen ? "p-0 md:ps-0" : "p-3 sm:p-6 md:p-8"
+        className={`min-h-screen min-w-0 flex-1 transition-[padding] duration-200 lg:ps-[calc(15rem+0.75rem)] ${
+          fullscreenModalOpen ? "p-0 lg:ps-0" : "p-3 sm:p-6 lg:p-8"
         }`}
       >
         {!fullscreenModalOpen ? (
           <>
             {/* Mobile top bar: fixed blue navbar (stays during scroll). */}
-            <div className="h-[calc(4rem+env(safe-area-inset-top))] md:hidden" aria-hidden />
-            <div className="fixed start-0 end-0 top-0 z-30 border-b border-white/10 bg-brand-light px-3 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden">
+            <div className="h-[calc(4rem+env(safe-area-inset-top))] lg:hidden" aria-hidden />
+            <div className="fixed start-0 end-0 top-0 z-30 border-b border-white/10 bg-brand-light px-3 pt-[env(safe-area-inset-top)] backdrop-blur lg:hidden">
               <div className="flex h-16 items-center justify-between gap-3">
                 <button
                   type="button"
@@ -289,7 +289,7 @@ function DashboardShellInner({
       </main>
 
       {!fullscreenModalOpen && mobileNavOpen ? (
-        <div className="fixed inset-0 z-[2147483630] md:hidden" role="dialog" aria-modal="true" aria-label="القائمة">
+        <div className="fixed inset-0 z-[2147483630] lg:hidden" role="dialog" aria-modal="true" aria-label="القائمة">
           <div
             className="absolute inset-0 bg-slate-950/55"
             style={{

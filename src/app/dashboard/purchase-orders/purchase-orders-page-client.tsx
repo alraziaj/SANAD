@@ -365,7 +365,7 @@ export function PurchaseOrdersPageClient({ initialPurchaseOrders }: Props) {
       ) : (
         <>
           {/* Desktop table */}
-          <div className="hidden overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm sm:block">
+          <div className="hidden overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm lg:block">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[700px] text-sm">
                 <thead>
@@ -440,7 +440,7 @@ export function PurchaseOrdersPageClient({ initialPurchaseOrders }: Props) {
           </div>
 
           {/* Mobile cards */}
-          <div className="space-y-3 sm:hidden">
+          <div className="space-y-3 lg:hidden">
             {pos.map((po) => {
               const busy = rowBusy?.id === po.id;
               return (

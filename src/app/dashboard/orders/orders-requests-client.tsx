@@ -182,7 +182,7 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
       </div>
 
       {/* Mobile: cards. Desktop: table. */}
-      <div className="mt-6 md:hidden">
+      <div className="mt-6 lg:hidden">
         <div className="space-y-3">
           {filtered.map((row) => {
               const countriesOk =
@@ -309,7 +309,7 @@ export function OrdersRequestsClient({ initial, operatingCountries }: Props) {
         </div>
       </div>
 
-      <div className="mt-6 hidden w-full min-w-0 overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-sm md:block">
+      <div className="mt-6 hidden w-full min-w-0 overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-sm lg:block">
         <table className="w-full min-w-0 table-fixed divide-y divide-gray-200 text-sm [&_th]:break-words [&_td]:break-words">
         <thead className="bg-gray-50">
           <tr>

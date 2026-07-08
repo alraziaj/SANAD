@@ -995,7 +995,7 @@ export function PurchasesPageClient({
 
   return (
     <div dir="rtl" lang="ar">
-      <div className="sticky top-16 z-20 -mx-3 bg-gray-50/95 px-3 pb-3 pt-1 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0 md:pb-0 md:pt-0 md:backdrop-blur-0">
+      <div className="sticky top-16 z-20 -mx-3 bg-gray-50/95 px-3 pb-3 pt-1 backdrop-blur lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0 lg:backdrop-blur-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-brand-dark">المدفوعات</h1>
@@ -1115,7 +1115,7 @@ export function PurchasesPageClient({
       </div>
 
       {/* Mobile: cards (each payment = 1 card). Desktop: table. */}
-      <div className="mt-6 md:hidden">
+      <div className="mt-6 lg:hidden">
         {allRows.length === 0 ? (
           <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
             لا توجد مدفوعات بعد. اضغط «إضافة مدفوعات» للبدء.
@@ -1183,7 +1183,7 @@ export function PurchasesPageClient({
         )}
       </div>
 
-      <div className="mt-6 hidden w-full min-w-0 overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-sm md:block">
+      <div className="mt-6 hidden w-full min-w-0 overflow-x-hidden rounded-xl border border-gray-200 bg-white shadow-sm lg:block">
         <table className="w-full min-w-0 table-fixed divide-y divide-gray-200 text-sm [&_th]:break-words [&_td]:break-words">
           <thead className="bg-gray-50">
             <tr>

@@ -67,7 +67,7 @@ export function NotesPageClient({
       </div>
 
       {/* Mobile cards */}
-      <div className="flex flex-col gap-3 sm:hidden">
+      <div className="flex flex-col gap-3 lg:hidden">
         {rows.length === 0 ? (
           <p className="rounded-xl border border-gray-200 bg-white px-4 py-12 text-center text-sm text-gray-500 shadow-sm">
             لا توجد إشعارات بعد. أنشئ إشعاراً من قائمة الفواتير بعد تأكيد الفاتورة والدفع الكامل.
@@ -133,7 +133,7 @@ export function NotesPageClient({
       </div>
 
       {/* Desktop table */}
-      <div className="hidden overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm sm:block">
+      <div className="hidden overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm lg:block">
         <table className="min-w-full divide-y divide-gray-100 text-sm">
           <thead className="bg-gray-50/90">
             <tr>
