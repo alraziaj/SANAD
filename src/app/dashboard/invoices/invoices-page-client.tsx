@@ -1,7 +1,6 @@
-"use client";
+﻿"use client";
 
 import {
-  applyInvoiceUpdate,
   createInvoice,
   deleteInvoice,
   getInvoice,
@@ -23,7 +22,7 @@ import { InvoiceEmailPreviewDialog } from "@/components/dashboard/invoice-email-
 import { InvoiceWhatsAppPreviewDialog } from "@/components/dashboard/invoice-whatsapp-preview-dialog";
 import { ReceiptWhatsAppPreviewDialog } from "@/components/dashboard/receipt-whatsapp-preview-dialog";
 import { InvoicePartialClaimDialog } from "@/components/dashboard/invoice-partial-claim-dialog";
-import { PaymentReceiptDialog } from "@/components/dashboard/payment-receipt-dialog";
+import { InvoiceCollectionDialog } from "@/components/dashboard/payment-receipt-dialog";
 import { InvoiceBulkDialog } from "@/components/dashboard/invoice-bulk-dialog";
 import { InvoiceUnpaidPdfDialog } from "@/components/dashboard/invoice-unpaid-pdf-dialog";
 import { AccountStatementDialog } from "@/components/dashboard/account-statement-dialog";
@@ -51,13 +50,13 @@ import {
   Paperclip,
   Pencil,
   Plus,
-  RefreshCw,
   Search,
   Send,
   Split,
   TrendingDown,
   TrendingUp,
   Trash2,
+  Wallet,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -164,7 +163,7 @@ function InvoiceOutcomeStatusCell({ inv }: { inv: InvoiceListRow }) {
           key={`cn-${n.creditNoteNumber}`}
           className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-900 ring-1 ring-emerald-200/90"
         >
-          إشعار دائن ·{" "}
+          Ø¥Ø´Ø¹Ø§Ø± Ø¯Ø§Ø¦Ù† Â·{" "}
           <span className="font-mono" dir="ltr" lang="en">
             {n.creditNoteNumber}
           </span>
@@ -175,7 +174,7 @@ function InvoiceOutcomeStatusCell({ inv }: { inv: InvoiceListRow }) {
           key={`dn-${n.debitNoteNumber}`}
           className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-950 ring-1 ring-amber-200/90"
         >
-          إشعار مدين ·{" "}
+          Ø¥Ø´Ø¹Ø§Ø± Ù…Ø¯ÙŠÙ† Â·{" "}
           <span className="font-mono" dir="ltr" lang="en">
             {n.debitNoteNumber}
           </span>
@@ -187,19 +186,19 @@ function InvoiceOutcomeStatusCell({ inv }: { inv: InvoiceListRow }) {
 
 type ListScope = "from_quote" | "manual" | "all";
 
-/** عرض مبسّط: مدفوع، متأخرة، ملغية، وباقي الحالات «قيد التحصيل». */
+/** Ø¹Ø±Ø¶ Ù…Ø¨Ø³Ù‘Ø·: Ù…Ø¯ÙÙˆØ¹ØŒ Ù…ØªØ£Ø®Ø±Ø©ØŒ Ù…Ù„ØºÙŠØ©ØŒ ÙˆØ¨Ø§Ù‚ÙŠ Ø§Ù„Ø­Ø§Ù„Ø§Øª Â«Ù‚ÙŠØ¯ Ø§Ù„ØªØ­ØµÙŠÙ„Â». */
 function invoiceOutcomeLabelAr(inv: { status: InvoiceStatus; amountPaid: number; total: number }): string {
   const fullyPaid = (inv.amountPaid ?? 0) >= (inv.total ?? 0) - 1e-4;
-  if (fullyPaid) return "مدفوع";
-  if (inv.status === InvoiceStatus.PAID) return "مدفوع";
-  if (inv.status === InvoiceStatus.OVERDUE) return "متأخرة";
-  if (inv.status === InvoiceStatus.CANCELLED) return "مؤرشفة";
-  return "قيد التحصيل";
+  if (fullyPaid) return "Ù…Ø¯ÙÙˆØ¹";
+  if (inv.status === InvoiceStatus.PAID) return "Ù…Ø¯ÙÙˆØ¹";
+  if (inv.status === InvoiceStatus.OVERDUE) return "Ù…ØªØ£Ø®Ø±Ø©";
+  if (inv.status === InvoiceStatus.CANCELLED) return "Ù…Ø¤Ø±Ø´ÙØ©";
+  return "Ù‚ÙŠØ¯ Ø§Ù„ØªØ­ØµÙŠÙ„";
 }
 
 function docTypeLabelAr(t: string | null | undefined): string | null {
-  if (t === "STORAGE") return "تخزين";
-  if (t === "SHIPPING") return "شحن";
+  if (t === "STORAGE") return "ØªØ®Ø²ÙŠÙ†";
+  if (t === "SHIPPING") return "Ø´Ø­Ù†";
   return null;
 }
 
@@ -220,33 +219,33 @@ function outcomeBadgeClass(inv: { status: InvoiceStatus; amountPaid: number; tot
 
 function invoiceUiErrorMessage(msg: string): string {
   const known: Record<string, string> = {
-    "Invoice not found": "الفاتورة غير موجودة",
-    Unauthorized: "انتهت الجلسة أو غير مصرّح. سجّل الدخول ثم أعد المحاولة.",
-    "Failed to download PDF": "تعذر تنزيل ملف PDF",
-    "Cannot edit archived invoice": "لا يمكن تعديل فاتورة مؤرشفة",
-    "Invalid due date": "تاريخ الاستحقاق غير صالح",
-    "Cannot change a cancelled invoice": "لا يمكن تعديل فاتورة ملغاة",
-    "Cannot cancel a paid invoice": "لا يمكن إلغاء فاتورة مدفوعة",
-    "Cannot record payment while cancelling": "لا يمكن تسجيل دفعة مع إلغاء الفاتورة في نفس الوقت",
-    "Invalid payment amount": "مبلغ الدفعة غير صالح",
-    "Invalid paid amount": "قيمة المدفوع غير صالحة",
-    "Paid amount exceeds invoice total": "لا يمكن أن يتجاوز المدفوع إجمالي الفاتورة",
-    "Cannot record payment while editing paid amount": "لا يمكن تسجيل دفعة جديدة أثناء تعديل المدفوع",
-    "Cannot edit paid amount while cancelling": "لا يمكن تعديل المدفوع أثناء إلغاء الفاتورة",
-    "Invalid installment date": "تاريخ أحد الأقساط غير صالح",
-    "Installment amount must be positive": "يجب أن يكون مبلغ كل قسط أكبر من صفر",
-    "Invoice is already fully paid": "الفاتورة مدفوعة بالكامل",
-    "Payment exceeds invoice total": "لا يمكن أن يتجاوز مجموع المدفوعات إجمالي الفاتورة",
-    "Payment exceeds remaining balance": "لا يمكن أن يتجاوز مبلغ الدفعة المبلغ المتبقي",
-    "Cannot record payment on archived invoice": "لا يمكن تسجيل دفعة على فاتورة مؤرشفة",
-    "Only draft invoices can be deleted": "يمكن حذف الفواتير المسودة فقط",
-    "لا يمكن حذف فاتورة مدفوعة بالكامل": "لا يمكن حذف فاتورة مدفوعة بالكامل",
-    "Failed to delete invoice": "تعذر حذف الفاتورة",
-    "Invoice is not archived": "الفاتورة ليست مؤرشفة",
-    "Invoice must be fully paid before sending": "لا يمكن الإرسال إلا بعد سداد الفاتورة بالكامل",
-    "Invoice must be fully paid before PDF download": "لا يمكن تحميل PDF إلا بعد سداد الفاتورة بالكامل",
-    "يمكن تعديل بنود الفاتورة والحقول الأساسية في حالة المسودة فقط.":
-      "يمكن تعديل بنود الفاتورة والحقول الأساسية في حالة المسودة فقط.",
+    "Invoice not found": "Ø§Ù„ÙØ§ØªÙˆØ±Ø© ØºÙŠØ± Ù…ÙˆØ¬ÙˆØ¯Ø©",
+    Unauthorized: "Ø§Ù†ØªÙ‡Øª Ø§Ù„Ø¬Ù„Ø³Ø© Ø£Ùˆ ØºÙŠØ± Ù…ØµØ±Ù‘Ø­. Ø³Ø¬Ù‘Ù„ Ø§Ù„Ø¯Ø®ÙˆÙ„ Ø«Ù… Ø£Ø¹Ø¯ Ø§Ù„Ù…Ø­Ø§ÙˆÙ„Ø©.",
+    "Failed to download PDF": "ØªØ¹Ø°Ø± ØªÙ†Ø²ÙŠÙ„ Ù…Ù„Ù PDF",
+    "Cannot edit archived invoice": "Ù„Ø§ ÙŠÙ…ÙƒÙ† ØªØ¹Ø¯ÙŠÙ„ ÙØ§ØªÙˆØ±Ø© Ù…Ø¤Ø±Ø´ÙØ©",
+    "Invalid due date": "ØªØ§Ø±ÙŠØ® Ø§Ù„Ø§Ø³ØªØ­Ù‚Ø§Ù‚ ØºÙŠØ± ØµØ§Ù„Ø­",
+    "Cannot change a cancelled invoice": "Ù„Ø§ ÙŠÙ…ÙƒÙ† ØªØ¹Ø¯ÙŠÙ„ ÙØ§ØªÙˆØ±Ø© Ù…Ù„ØºØ§Ø©",
+    "Cannot cancel a paid invoice": "Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø¥Ù„ØºØ§Ø¡ ÙØ§ØªÙˆØ±Ø© Ù…Ø¯ÙÙˆØ¹Ø©",
+    "Cannot record payment while cancelling": "Ù„Ø§ ÙŠÙ…ÙƒÙ† ØªØ³Ø¬ÙŠÙ„ Ø¯ÙØ¹Ø© Ù…Ø¹ Ø¥Ù„ØºØ§Ø¡ Ø§Ù„ÙØ§ØªÙˆØ±Ø© ÙÙŠ Ù†ÙØ³ Ø§Ù„ÙˆÙ‚Øª",
+    "Invalid payment amount": "Ù…Ø¨Ù„Øº Ø§Ù„Ø¯ÙØ¹Ø© ØºÙŠØ± ØµØ§Ù„Ø­",
+    "Invalid paid amount": "Ù‚ÙŠÙ…Ø© Ø§Ù„Ù…Ø¯ÙÙˆØ¹ ØºÙŠØ± ØµØ§Ù„Ø­Ø©",
+    "Paid amount exceeds invoice total": "Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø£Ù† ÙŠØªØ¬Ø§ÙˆØ² Ø§Ù„Ù…Ø¯ÙÙˆØ¹ Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„ÙØ§ØªÙˆØ±Ø©",
+    "Cannot record payment while editing paid amount": "Ù„Ø§ ÙŠÙ…ÙƒÙ† ØªØ³Ø¬ÙŠÙ„ Ø¯ÙØ¹Ø© Ø¬Ø¯ÙŠØ¯Ø© Ø£Ø«Ù†Ø§Ø¡ ØªØ¹Ø¯ÙŠÙ„ Ø§Ù„Ù…Ø¯ÙÙˆØ¹",
+    "Cannot edit paid amount while cancelling": "Ù„Ø§ ÙŠÙ…ÙƒÙ† ØªØ¹Ø¯ÙŠÙ„ Ø§Ù„Ù…Ø¯ÙÙˆØ¹ Ø£Ø«Ù†Ø§Ø¡ Ø¥Ù„ØºØ§Ø¡ Ø§Ù„ÙØ§ØªÙˆØ±Ø©",
+    "Invalid installment date": "ØªØ§Ø±ÙŠØ® Ø£Ø­Ø¯ Ø§Ù„Ø£Ù‚Ø³Ø§Ø· ØºÙŠØ± ØµØ§Ù„Ø­",
+    "Installment amount must be positive": "ÙŠØ¬Ø¨ Ø£Ù† ÙŠÙƒÙˆÙ† Ù…Ø¨Ù„Øº ÙƒÙ„ Ù‚Ø³Ø· Ø£ÙƒØ¨Ø± Ù…Ù† ØµÙØ±",
+    "Invoice is already fully paid": "Ø§Ù„ÙØ§ØªÙˆØ±Ø© Ù…Ø¯ÙÙˆØ¹Ø© Ø¨Ø§Ù„ÙƒØ§Ù…Ù„",
+    "Payment exceeds invoice total": "Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø£Ù† ÙŠØªØ¬Ø§ÙˆØ² Ù…Ø¬Ù…ÙˆØ¹ Ø§Ù„Ù…Ø¯ÙÙˆØ¹Ø§Øª Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„ÙØ§ØªÙˆØ±Ø©",
+    "Payment exceeds remaining balance": "Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø£Ù† ÙŠØªØ¬Ø§ÙˆØ² Ù…Ø¨Ù„Øº Ø§Ù„Ø¯ÙØ¹Ø© Ø§Ù„Ù…Ø¨Ù„Øº Ø§Ù„Ù…ØªØ¨Ù‚ÙŠ",
+    "Cannot record payment on archived invoice": "Ù„Ø§ ÙŠÙ…ÙƒÙ† ØªØ³Ø¬ÙŠÙ„ Ø¯ÙØ¹Ø© Ø¹Ù„Ù‰ ÙØ§ØªÙˆØ±Ø© Ù…Ø¤Ø±Ø´ÙØ©",
+    "Only draft invoices can be deleted": "ÙŠÙ…ÙƒÙ† Ø­Ø°Ù Ø§Ù„ÙÙˆØ§ØªÙŠØ± Ø§Ù„Ù…Ø³ÙˆØ¯Ø© ÙÙ‚Ø·",
+    "Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø­Ø°Ù ÙØ§ØªÙˆØ±Ø© Ù…Ø¯ÙÙˆØ¹Ø© Ø¨Ø§Ù„ÙƒØ§Ù…Ù„": "Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø­Ø°Ù ÙØ§ØªÙˆØ±Ø© Ù…Ø¯ÙÙˆØ¹Ø© Ø¨Ø§Ù„ÙƒØ§Ù…Ù„",
+    "Failed to delete invoice": "ØªØ¹Ø°Ø± Ø­Ø°Ù Ø§Ù„ÙØ§ØªÙˆØ±Ø©",
+    "Invoice is not archived": "Ø§Ù„ÙØ§ØªÙˆØ±Ø© Ù„ÙŠØ³Øª Ù…Ø¤Ø±Ø´ÙØ©",
+    "Invoice must be fully paid before sending": "Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø§Ù„Ø¥Ø±Ø³Ø§Ù„ Ø¥Ù„Ø§ Ø¨Ø¹Ø¯ Ø³Ø¯Ø§Ø¯ Ø§Ù„ÙØ§ØªÙˆØ±Ø© Ø¨Ø§Ù„ÙƒØ§Ù…Ù„",
+    "Invoice must be fully paid before PDF download": "Ù„Ø§ ÙŠÙ…ÙƒÙ† ØªØ­Ù…ÙŠÙ„ PDF Ø¥Ù„Ø§ Ø¨Ø¹Ø¯ Ø³Ø¯Ø§Ø¯ Ø§Ù„ÙØ§ØªÙˆØ±Ø© Ø¨Ø§Ù„ÙƒØ§Ù…Ù„",
+    "ÙŠÙ…ÙƒÙ† ØªØ¹Ø¯ÙŠÙ„ Ø¨Ù†ÙˆØ¯ Ø§Ù„ÙØ§ØªÙˆØ±Ø© ÙˆØ§Ù„Ø­Ù‚ÙˆÙ„ Ø§Ù„Ø£Ø³Ø§Ø³ÙŠØ© ÙÙŠ Ø­Ø§Ù„Ø© Ø§Ù„Ù…Ø³ÙˆØ¯Ø© ÙÙ‚Ø·.":
+      "ÙŠÙ…ÙƒÙ† ØªØ¹Ø¯ÙŠÙ„ Ø¨Ù†ÙˆØ¯ Ø§Ù„ÙØ§ØªÙˆØ±Ø© ÙˆØ§Ù„Ø­Ù‚ÙˆÙ„ Ø§Ù„Ø£Ø³Ø§Ø³ÙŠØ© ÙÙŠ Ø­Ø§Ù„Ø© Ø§Ù„Ù…Ø³ÙˆØ¯Ø© ÙÙ‚Ø·.",
   };
   return known[msg] ?? msg;
 }
@@ -310,9 +309,9 @@ function fmtMoney(n: number, cur: string) {
 }
 
 function formatAttachmentSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} بايت`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} ك.ب`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} م.ب`;
+  if (bytes < 1024) return `${bytes} Ø¨Ø§ÙŠØª`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ùƒ.Ø¨`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} Ù….Ø¨`;
 }
 
 function routeSegment(city: string | null | undefined, country: string | null | undefined): string {
@@ -325,8 +324,8 @@ function routeSegment(city: string | null | undefined, country: string | null | 
 }
 
 function formatInvoiceRoute(inv: InvoiceListRow): string {
-  if (!inv.fromCountry?.trim() && !inv.toCountry?.trim()) return "—";
-  return `${routeSegment(inv.fromCity, inv.fromCountry)} ← ${routeSegment(inv.toCity, inv.toCountry)}`;
+  if (!inv.fromCountry?.trim() && !inv.toCountry?.trim()) return "â€”";
+  return `${routeSegment(inv.fromCity, inv.fromCountry)} â† ${routeSegment(inv.toCity, inv.toCountry)}`;
 }
 
 type LineDraft = {
@@ -362,20 +361,6 @@ type AdjustmentLineDraft = {
   discount: string;
 };
 
-type InstallmentDraft = {
-  key: string;
-  dueDate: string;
-  amount: string;
-};
-
-function newInstallmentRow(): InstallmentDraft {
-  return {
-    key: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-    dueDate: new Date().toISOString().slice(0, 10),
-    amount: "",
-  };
-}
-
 type Props = {
   initialInvoices: InvoiceListRow[];
   initialListScope: ListScope;
@@ -389,7 +374,7 @@ type Props = {
   internationalWeightUnit: string;
   /** null = admin/no restriction. string[] = allowed currency codes for this employee. */
   employeeCurrencies?: string[] | null;
-  /** يسمح بتعديل بنود الفاتورة بعد التأكيد (غير المسودة) مع تحذير — حساب info@tamayozline.com فقط. */
+  /** ÙŠØ³Ù…Ø­ Ø¨ØªØ¹Ø¯ÙŠÙ„ Ø¨Ù†ÙˆØ¯ Ø§Ù„ÙØ§ØªÙˆØ±Ø© Ø¨Ø¹Ø¯ Ø§Ù„ØªØ£ÙƒÙŠØ¯ (ØºÙŠØ± Ø§Ù„Ù…Ø³ÙˆØ¯Ø©) Ù…Ø¹ ØªØ­Ø°ÙŠØ± â€” Ø­Ø³Ø§Ø¨ info@tamayozline.com ÙÙ‚Ø·. */
   canEditConfirmedInvoiceBody?: boolean;
 };
 
@@ -544,8 +529,8 @@ export function InvoicesPageClient({
         type="button"
         className="inline-flex size-11 items-center justify-center rounded-xl bg-white/10 text-white shadow-sm ring-1 ring-white/15 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
         onClick={toggleFilters}
-        aria-label={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
-        title={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
+        aria-label={filtersVisible ? "Ø¥Ø®ÙØ§Ø¡ Ø§Ù„ØªØµÙÙŠØ©" : "Ø¥Ø¸Ù‡Ø§Ø± Ø§Ù„ØªØµÙÙŠØ©"}
+        title={filtersVisible ? "Ø¥Ø®ÙØ§Ø¡ Ø§Ù„ØªØµÙÙŠØ©" : "Ø¥Ø¸Ù‡Ø§Ø± Ø§Ù„ØªØµÙÙŠØ©"}
       >
         <Search className="h-5 w-5" aria-hidden />
       </button>,
@@ -568,9 +553,9 @@ export function InvoicesPageClient({
     null | { kind: "send" | "pdf"; inv: InvoiceListRow; after: "send" | "whatsapp" | "pdf" }
   >(null);
   const [emailPreview, setEmailPreview] = useState<null | { inv: InvoiceListRow }>(null);
-  // ── Account statement ────────────────────────────────────────
+  // â”€â”€ Account statement â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const [acctStmtOpen, setAcctStmtOpen] = useState(false);
-  // ── Bulk state ──────────────────────────────────────────────
+  // â”€â”€ Bulk state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const [bulkMode, setBulkMode] = useState(false);
   const [bulkClientId, setBulkClientId] = useState("");
   const [bulkDateFrom, setBulkDateFrom] = useState("");
@@ -605,10 +590,10 @@ export function InvoicesPageClient({
   const [addToCountry, setAddToCountry] = useState("");
   const [addToCity, setAddToCity] = useState("");
   const [lines, setLines] = useState<LineDraft[]>(() => [newLine()]);
-  /** كجم — يظهر ويُحفَظ مع العملة SAR فقط */
+  /** ÙƒØ¬Ù… â€” ÙŠØ¸Ù‡Ø± ÙˆÙŠÙØ­ÙÙŽØ¸ Ù…Ø¹ Ø§Ù„Ø¹Ù…Ù„Ø© SAR ÙÙ‚Ø· */
   const [addTotalWeightKg, setAddTotalWeightKg] = useState("");
   const [addInternationalWeight, setAddInternationalWeight] = useState("");
-  /** نوع الفاتورة: STANDARD (افتراضي) | STORAGE (تخزين) | SHIPPING (شحن) */
+  /** Ù†ÙˆØ¹ Ø§Ù„ÙØ§ØªÙˆØ±Ø©: STANDARD (Ø§ÙØªØ±Ø§Ø¶ÙŠ) | STORAGE (ØªØ®Ø²ÙŠÙ†) | SHIPPING (Ø´Ø­Ù†) */
   const [docType, setDocType] = useState<"STANDARD" | "STORAGE" | "SHIPPING">("STANDARD");
   const [periodFrom, setPeriodFrom] = useState("");
   const [periodTo, setPeriodTo] = useState("");
@@ -625,17 +610,9 @@ export function InvoicesPageClient({
     kind: "send" | "download" | "downloadPo" | "archive" | "delete";
   } | null>(null);
 
-  const [editTarget, setEditTarget] = useState<InvoiceListRow | null>(null);
+  const [collectionTarget, setCollectionTarget] = useState<InvoiceListRow | null>(null);
   const [confirmedEditWarning, setConfirmedEditWarning] = useState<InvoiceListRow | null>(null);
   const [confirmedDeleteWarning, setConfirmedDeleteWarning] = useState<InvoiceListRow | null>(null);
-  const [editDue, setEditDue] = useState("");
-  const [editNotes, setEditNotes] = useState("");
-  const [editPaymentAmount, setEditPaymentAmount] = useState("");
-  const [editPaidMode, setEditPaidMode] = useState(false);
-  const [editPaidValue, setEditPaidValue] = useState("");
-  const [editInstallments, setEditInstallments] = useState<InstallmentDraft[]>([]);
-  const [editCancelInvoice, setEditCancelInvoice] = useState(false);
-  const [editSaving, setEditSaving] = useState(false);
 
   const [attachmentsInvoice, setAttachmentsInvoice] = useState<InvoiceListRow | null>(null);
   const [attachmentRows, setAttachmentRows] = useState<
@@ -659,7 +636,6 @@ export function InvoicesPageClient({
   const [adjustmentLines, setAdjustmentLines] = useState<AdjustmentLineDraft[]>([]);
   const [adjustmentSaving, setAdjustmentSaving] = useState(false);
 
-  const [paymentReceiptTarget, setPaymentReceiptTarget] = useState<InvoiceListRow | null>(null);
   const [partialClaimTarget, setPartialClaimTarget] = useState<InvoiceListRow | null>(null);
 
   const invoiceActionIcon = "h-5 w-5 shrink-0";
@@ -681,7 +657,7 @@ export function InvoicesPageClient({
 
   const anyModalOpen =
     addOpen ||
-    editTarget !== null ||
+    collectionTarget !== null ||
     attachmentsInvoice !== null ||
     adjustmentModal !== null ||
     confirmedEditWarning !== null ||
@@ -736,7 +712,7 @@ export function InvoicesPageClient({
     for (const file of Array.from(files)) {
       if (file.size > INVOICE_ATTACHMENT_MAX_BYTES) {
         toast.error(
-          `«${file.name}» أكبر من ${Math.round(INVOICE_ATTACHMENT_MAX_BYTES / (1024 * 1024))} ميجابايت لكل ملف.`,
+          `Â«${file.name}Â» Ø£ÙƒØ¨Ø± Ù…Ù† ${Math.round(INVOICE_ATTACHMENT_MAX_BYTES / (1024 * 1024))} Ù…ÙŠØ¬Ø§Ø¨Ø§ÙŠØª Ù„ÙƒÙ„ Ù…Ù„Ù.`,
         );
         continue;
       }
@@ -760,7 +736,7 @@ export function InvoicesPageClient({
           };
         };
         if (!res.ok) {
-          toast.error(typeof j.error === "string" ? j.error : "تعذر رفع الملف.");
+          toast.error(typeof j.error === "string" ? j.error : "ØªØ¹Ø°Ø± Ø±ÙØ¹ Ø§Ù„Ù…Ù„Ù.");
           continue;
         }
         if (j.attachment) {
@@ -784,7 +760,7 @@ export function InvoicesPageClient({
       }
     }
     if (attachmentFileInputRef.current) attachmentFileInputRef.current.value = "";
-    if (anyOk) toast.success("تم رفع المستندات المحددة.");
+    if (anyOk) toast.success("ØªÙ… Ø±ÙØ¹ Ø§Ù„Ù…Ø³ØªÙ†Ø¯Ø§Øª Ø§Ù„Ù…Ø­Ø¯Ø¯Ø©.");
     router.refresh();
   }
 
@@ -810,7 +786,7 @@ export function InvoicesPageClient({
           : x,
       ),
     );
-    toast.success("تم حذف المستند.");
+    toast.success("ØªÙ… Ø­Ø°Ù Ø§Ù„Ù…Ø³ØªÙ†Ø¯.");
     router.refresh();
   }
 
@@ -918,7 +894,7 @@ export function InvoicesPageClient({
         credentials: "include",
         body: JSON.stringify({ invoiceIds: bulkFilteredInvoices.map((inv) => inv.id) }),
       });
-      if (!res.ok) { toast.error("تعذر توليد PDF"); return; }
+      if (!res.ok) { toast.error("ØªØ¹Ø°Ø± ØªÙˆÙ„ÙŠØ¯ PDF"); return; }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -928,7 +904,7 @@ export function InvoicesPageClient({
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-    } catch { toast.error("تعذر توليد PDF"); }
+    } catch { toast.error("ØªØ¹Ø°Ø± ØªÙˆÙ„ÙŠØ¯ PDF"); }
     finally { setBulkDownloading(false); }
   }
 
@@ -1073,7 +1049,7 @@ export function InvoicesPageClient({
   function openInvoiceFullEdit(inv: InvoiceListRow) {
     if (inv.status === InvoiceStatus.CANCELLED) return;
     if (!canInvoiceBodyEdit(inv)) {
-      toast.error("يمكن تعديل بنود الفاتورة في المسودة فقط.");
+      toast.error("ÙŠÙ…ÙƒÙ† ØªØ¹Ø¯ÙŠÙ„ Ø¨Ù†ÙˆØ¯ Ø§Ù„ÙØ§ØªÙˆØ±Ø© ÙÙŠ Ø§Ù„Ù…Ø³ÙˆØ¯Ø© ÙÙ‚Ø·.");
       return;
     }
     setAddSaveConfirmOpen(false);
@@ -1117,7 +1093,7 @@ export function InvoicesPageClient({
         toast.error(invoiceUiErrorMessage(r.error));
         return;
       }
-      toast.success("تم حذف الفاتورة");
+      toast.success("ØªÙ… Ø­Ø°Ù Ø§Ù„ÙØ§ØªÙˆØ±Ø©");
       await refreshList(listScope);
     } finally {
       setRowBusy(null);
@@ -1130,15 +1106,15 @@ export function InvoicesPageClient({
       setConfirmedDeleteWarning(inv);
       return;
     }
-    if (!window.confirm(`حذف الفاتورة «${inv.invoiceNumber}»؟ سيتم نقلها إلى سلة المحذوفات.`)) return;
+    if (!window.confirm(`Ø­Ø°Ù Ø§Ù„ÙØ§ØªÙˆØ±Ø© Â«${inv.invoiceNumber}Â»ØŸ Ø³ÙŠØªÙ… Ù†Ù‚Ù„Ù‡Ø§ Ø¥Ù„Ù‰ Ø³Ù„Ø© Ø§Ù„Ù…Ø­Ø°ÙˆÙØ§Øª.`)) return;
     void runDeleteInvoice(inv);
   }
 
   const selectedClient = clients.find((c) => c.id === clientId);
   const selectedClientPhone = (selectedClient?.phone ?? "").trim();
 
-  /** عند اختيار العميل في وضع فاتورة الشحن: استنسخ هاتفه في حقل هاتف المُرسل
-   *  ما لم يكن المستخدم قد عدّله يدوياً للعميل الحالي. */
+  /** Ø¹Ù†Ø¯ Ø§Ø®ØªÙŠØ§Ø± Ø§Ù„Ø¹Ù…ÙŠÙ„ ÙÙŠ ÙˆØ¶Ø¹ ÙØ§ØªÙˆØ±Ø© Ø§Ù„Ø´Ø­Ù†: Ø§Ø³ØªÙ†Ø³Ø® Ù‡Ø§ØªÙÙ‡ ÙÙŠ Ø­Ù‚Ù„ Ù‡Ø§ØªÙ Ø§Ù„Ù…ÙØ±Ø³Ù„
+   *  Ù…Ø§ Ù„Ù… ÙŠÙƒÙ† Ø§Ù„Ù…Ø³ØªØ®Ø¯Ù… Ù‚Ø¯ Ø¹Ø¯Ù‘Ù„Ù‡ ÙŠØ¯ÙˆÙŠØ§Ù‹ Ù„Ù„Ø¹Ù…ÙŠÙ„ Ø§Ù„Ø­Ø§Ù„ÙŠ. */
   useEffect(() => {
     if (docType !== "SHIPPING") return;
     if (shippingClientRole === "SENDER") {
@@ -1161,7 +1137,7 @@ export function InvoicesPageClient({
     selectedClient?.name,
   ]);
 
-  /** تغيير العميل = إعادة تعيين «عُدِّل يدوياً» كي يُستنسخ رقم العميل الجديد. */
+  /** ØªØºÙŠÙŠØ± Ø§Ù„Ø¹Ù…ÙŠÙ„ = Ø¥Ø¹Ø§Ø¯Ø© ØªØ¹ÙŠÙŠÙ† Â«Ø¹ÙØ¯ÙÙ‘Ù„ ÙŠØ¯ÙˆÙŠØ§Ù‹Â» ÙƒÙŠ ÙŠÙØ³ØªÙ†Ø³Ø® Ø±Ù‚Ù… Ø§Ù„Ø¹Ù…ÙŠÙ„ Ø§Ù„Ø¬Ø¯ÙŠØ¯. */
   useEffect(() => {
     setSenderPhoneTouched(false);
     setReceiverTouched(false);
@@ -1170,12 +1146,12 @@ export function InvoicesPageClient({
   async function handleQuickAddClient() {
     const name = quickAddName.trim();
     if (name.length < 2) {
-      toast.error("اسم العميل يجب أن يكون حرفين على الأقل");
+      toast.error("Ø§Ø³Ù… Ø§Ù„Ø¹Ù…ÙŠÙ„ ÙŠØ¬Ø¨ Ø£Ù† ÙŠÙƒÙˆÙ† Ø­Ø±ÙÙŠÙ† Ø¹Ù„Ù‰ Ø§Ù„Ø£Ù‚Ù„");
       return;
     }
     const contact = quickAddContact.trim();
     if (!contact) {
-      toast.error("رقم التواصل مطلوب");
+      toast.error("Ø±Ù‚Ù… Ø§Ù„ØªÙˆØ§ØµÙ„ Ù…Ø·Ù„ÙˆØ¨");
       return;
     }
     setQuickAddSaving(true);
@@ -1237,11 +1213,11 @@ export function InvoicesPageClient({
         };
       } {
     if (!clientId) {
-      return { ok: false, message: "اختر العميل" };
+      return { ok: false, message: "Ø§Ø®ØªØ± Ø§Ù„Ø¹Ù…ÙŠÙ„" };
     }
     const tr = parseFloat(taxRate);
     if (!Number.isFinite(tr) || tr < 0 || tr > 100) {
-      return { ok: false, message: "نسبة الضريبة غير صالحة" };
+      return { ok: false, message: "Ù†Ø³Ø¨Ø© Ø§Ù„Ø¶Ø±ÙŠØ¨Ø© ØºÙŠØ± ØµØ§Ù„Ø­Ø©" };
     }
     const items = lines
       .map((l, index) => {
@@ -1265,21 +1241,21 @@ export function InvoicesPageClient({
       })
       .filter((it) => it.description.length > 0);
     if (items.length === 0 || items.some((it) => it.quantity <= 0)) {
-      return { ok: false, message: "أضف بنداً واحداً على الأقل بكمية أكبر من صفر" };
+      return { ok: false, message: "Ø£Ø¶Ù Ø¨Ù†Ø¯Ø§Ù‹ ÙˆØ§Ø­Ø¯Ø§Ù‹ Ø¹Ù„Ù‰ Ø§Ù„Ø£Ù‚Ù„ Ø¨ÙƒÙ…ÙŠØ© Ø£ÙƒØ¨Ø± Ù…Ù† ØµÙØ±" };
     }
     if (isInternational && items.some((it) => !it.hsCode || !it.origin)) {
-      return { ok: false, message: "اكمل HS Code وأصل البضاعة لكل بند في الفاتورة الدولية." };
+      return { ok: false, message: "Ø§ÙƒÙ…Ù„ HS Code ÙˆØ£ØµÙ„ Ø§Ù„Ø¨Ø¶Ø§Ø¹Ø© Ù„ÙƒÙ„ Ø¨Ù†Ø¯ ÙÙŠ Ø§Ù„ÙØ§ØªÙˆØ±Ø© Ø§Ù„Ø¯ÙˆÙ„ÙŠØ©." };
     }
-    /** الفواتير المحلية لا تلزم باختيار دول؛ المسار الاختياري لا يفرض الدول. */
+    /** Ø§Ù„ÙÙˆØ§ØªÙŠØ± Ø§Ù„Ù…Ø­Ù„ÙŠØ© Ù„Ø§ ØªÙ„Ø²Ù… Ø¨Ø§Ø®ØªÙŠØ§Ø± Ø¯ÙˆÙ„Ø› Ø§Ù„Ù…Ø³Ø§Ø± Ø§Ù„Ø§Ø®ØªÙŠØ§Ø±ÙŠ Ù„Ø§ ÙŠÙØ±Ø¶ Ø§Ù„Ø¯ÙˆÙ„. */
     if (isInternational) {
       if (operatingCountries.length === 0) {
-        return { ok: false, message: "أضف دولاً معتمدة من الإعدادات قبل إنشاء فاتورة دولية." };
+        return { ok: false, message: "Ø£Ø¶Ù Ø¯ÙˆÙ„Ø§Ù‹ Ù…Ø¹ØªÙ…Ø¯Ø© Ù…Ù† Ø§Ù„Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª Ù‚Ø¨Ù„ Ø¥Ù†Ø´Ø§Ø¡ ÙØ§ØªÙˆØ±Ø© Ø¯ÙˆÙ„ÙŠØ©." };
       }
       if (!addFromCountry || !addToCountry) {
-        return { ok: false, message: "اختر الدولة لـ «من» و«إلى» من القائمة المعتمدة في الإعدادات." };
+        return { ok: false, message: "Ø§Ø®ØªØ± Ø§Ù„Ø¯ÙˆÙ„Ø© Ù„Ù€ Â«Ù…Ù†Â» ÙˆÂ«Ø¥Ù„Ù‰Â» Ù…Ù† Ø§Ù„Ù‚Ø§Ø¦Ù…Ø© Ø§Ù„Ù…Ø¹ØªÙ…Ø¯Ø© ÙÙŠ Ø§Ù„Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª." };
       }
       if (addFromCountry === addToCountry) {
-        return { ok: false, message: "الفاتورة الدولية يجب أن تكون لمسار دولي (من ≠ إلى)." };
+        return { ok: false, message: "Ø§Ù„ÙØ§ØªÙˆØ±Ø© Ø§Ù„Ø¯ÙˆÙ„ÙŠØ© ÙŠØ¬Ø¨ Ø£Ù† ØªÙƒÙˆÙ† Ù„Ù…Ø³Ø§Ø± Ø¯ÙˆÙ„ÙŠ (Ù…Ù† â‰  Ø¥Ù„Ù‰)." };
       }
     }
     const isSar = currency.trim().toUpperCase() === "SAR";
@@ -1288,29 +1264,29 @@ export function InvoicesPageClient({
       const rawW = addInternationalWeight.trim().replace(",", ".");
       const w = rawW === "" ? 0 : Number.parseFloat(rawW);
       if (internationalWeightRequired && rawW === "") {
-        return { ok: false, message: "الوزن الإجمالي مطلوب للفواتير الدولية." };
+        return { ok: false, message: "Ø§Ù„ÙˆØ²Ù† Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ù…Ø·Ù„ÙˆØ¨ Ù„Ù„ÙÙˆØ§ØªÙŠØ± Ø§Ù„Ø¯ÙˆÙ„ÙŠØ©." };
       }
       if (!Number.isFinite(w) || w < 0) {
-        return { ok: false, message: `أدخل وزناً إجمالياً صالحاً (${internationalWeightUnit}).` };
+        return { ok: false, message: `Ø£Ø¯Ø®Ù„ ÙˆØ²Ù†Ø§Ù‹ Ø¥Ø¬Ù…Ø§Ù„ÙŠØ§Ù‹ ØµØ§Ù„Ø­Ø§Ù‹ (${internationalWeightUnit}).` };
       }
       totalWeightPayload = w;
     } else if (isSar) {
       const rawW = addTotalWeightKg.trim().replace(",", ".");
       const w = rawW === "" ? 0 : Number.parseFloat(rawW);
       if (!Number.isFinite(w) || w < 0) {
-        return { ok: false, message: "أدخل وزناً إجمالياً صالحاً بالكيلوغرام (أو اتركه فارغاً للصفر)." };
+        return { ok: false, message: "Ø£Ø¯Ø®Ù„ ÙˆØ²Ù†Ø§Ù‹ Ø¥Ø¬Ù…Ø§Ù„ÙŠØ§Ù‹ ØµØ§Ù„Ø­Ø§Ù‹ Ø¨Ø§Ù„ÙƒÙŠÙ„ÙˆØºØ±Ø§Ù… (Ø£Ùˆ Ø§ØªØ±ÙƒÙ‡ ÙØ§Ø±ØºØ§Ù‹ Ù„Ù„ØµÙØ±)." };
       }
       totalWeightPayload = w;
     }
     if (docType === "STORAGE") {
-      if (!periodFrom) return { ok: false, message: "أدخل بداية فترة التخزين." };
-      if (!periodTo) return { ok: false, message: "أدخل نهاية فترة التخزين." };
+      if (!periodFrom) return { ok: false, message: "Ø£Ø¯Ø®Ù„ Ø¨Ø¯Ø§ÙŠØ© ÙØªØ±Ø© Ø§Ù„ØªØ®Ø²ÙŠÙ†." };
+      if (!periodTo) return { ok: false, message: "Ø£Ø¯Ø®Ù„ Ù†Ù‡Ø§ÙŠØ© ÙØªØ±Ø© Ø§Ù„ØªØ®Ø²ÙŠÙ†." };
       if (new Date(periodFrom) > new Date(periodTo)) {
-        return { ok: false, message: "نهاية فترة التخزين يجب أن تكون بعد بدايتها." };
+        return { ok: false, message: "Ù†Ù‡Ø§ÙŠØ© ÙØªØ±Ø© Ø§Ù„ØªØ®Ø²ÙŠÙ† ÙŠØ¬Ø¨ Ø£Ù† ØªÙƒÙˆÙ† Ø¨Ø¹Ø¯ Ø¨Ø¯Ø§ÙŠØªÙ‡Ø§." };
       }
     }
     if (docType === "SHIPPING") {
-      if (!receiverName.trim()) return { ok: false, message: "أدخل اسم المستلم." };
+      if (!receiverName.trim()) return { ok: false, message: "Ø£Ø¯Ø®Ù„ Ø§Ø³Ù… Ø§Ù„Ù…Ø³ØªÙ„Ù…." };
     }
     return {
       ok: true,
@@ -1368,7 +1344,7 @@ export function InvoicesPageClient({
           toast.error(invoiceUiErrorMessage(r.error));
           return;
         }
-        toast.success("تم حفظ تعديلات الفاتورة");
+        toast.success("ØªÙ… Ø­ÙØ¸ ØªØ¹Ø¯ÙŠÙ„Ø§Øª Ø§Ù„ÙØ§ØªÙˆØ±Ø©");
         rememberHsPairs(built.payload.items);
       } else {
         const r = await createInvoice(built.payload);
@@ -1376,7 +1352,7 @@ export function InvoicesPageClient({
           toast.error(r.error);
           return;
         }
-        toast.success("تم حفظ الفاتورة");
+        toast.success("ØªÙ… Ø­ÙØ¸ Ø§Ù„ÙØ§ØªÙˆØ±Ø©");
         rememberHsPairs(built.payload.items);
       }
       setAddOpen(false);
@@ -1386,14 +1362,14 @@ export function InvoicesPageClient({
       setListScope("all");
       await refreshList("all");
     } catch (err) {
-      // Server-action threw (e.g. DB error, unique-constraint race, network) —
+      // Server-action threw (e.g. DB error, unique-constraint race, network) â€”
       // without this, the modal would stay open with no toast and the user
       // would see "nothing happens".
       console.error("Invoice save failed", err);
       const msg =
         err instanceof Error && err.message
           ? err.message
-          : "تعذر حفظ الفاتورة. تحقق من الاتصال وحاول مجدداً.";
+          : "ØªØ¹Ø°Ø± Ø­ÙØ¸ Ø§Ù„ÙØ§ØªÙˆØ±Ø©. ØªØ­Ù‚Ù‚ Ù…Ù† Ø§Ù„Ø§ØªØµØ§Ù„ ÙˆØ­Ø§ÙˆÙ„ Ù…Ø¬Ø¯Ø¯Ø§Ù‹.";
       toast.error(msg);
     } finally {
       addSavingInFlightRef.current = false;
@@ -1420,7 +1396,7 @@ export function InvoicesPageClient({
   function openAdjustmentModal(kind: "credit" | "debit", inv: InvoiceListRow) {
     if (!canCreateAdjustmentNote(inv)) {
       toast.error(
-        "يمكن إنشاء إشعار دائن/مدين للفواتير المؤكَّدة والمدفوعة بالكامل فقط (ليست مسودة وغير مؤرشفة).",
+        "ÙŠÙ…ÙƒÙ† Ø¥Ù†Ø´Ø§Ø¡ Ø¥Ø´Ø¹Ø§Ø± Ø¯Ø§Ø¦Ù†/Ù…Ø¯ÙŠÙ† Ù„Ù„ÙÙˆØ§ØªÙŠØ± Ø§Ù„Ù…Ø¤ÙƒÙ‘ÙŽØ¯Ø© ÙˆØ§Ù„Ù…Ø¯ÙÙˆØ¹Ø© Ø¨Ø§Ù„ÙƒØ§Ù…Ù„ ÙÙ‚Ø· (Ù„ÙŠØ³Øª Ù…Ø³ÙˆØ¯Ø© ÙˆØºÙŠØ± Ù…Ø¤Ø±Ø´ÙØ©).",
       );
       return;
     }
@@ -1450,12 +1426,12 @@ export function InvoicesPageClient({
     if (!adjustmentModal) return;
     const selected = adjustmentLines.filter((l) => l.selected);
     if (selected.length === 0) {
-      toast.error("اختر بنداً واحداً على الأقل.");
+      toast.error("Ø§Ø®ØªØ± Ø¨Ù†Ø¯Ø§Ù‹ ÙˆØ§Ø­Ø¯Ø§Ù‹ Ø¹Ù„Ù‰ Ø§Ù„Ø£Ù‚Ù„.");
       return;
     }
     const reason = adjustmentReason.trim();
     if (!reason) {
-      toast.error("سبب الإشعار مطلوب.");
+      toast.error("Ø³Ø¨Ø¨ Ø§Ù„Ø¥Ø´Ø¹Ø§Ø± Ù…Ø·Ù„ÙˆØ¨.");
       return;
     }
     const items = selected.map((l, i) => {
@@ -1478,11 +1454,11 @@ export function InvoicesPageClient({
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       if (!Number.isFinite(it.quantity) || it.quantity <= 0) {
-        toast.error(`الكمية غير صالحة في البند ${i + 1}.`);
+        toast.error(`Ø§Ù„ÙƒÙ…ÙŠØ© ØºÙŠØ± ØµØ§Ù„Ø­Ø© ÙÙŠ Ø§Ù„Ø¨Ù†Ø¯ ${i + 1}.`);
         return;
       }
       if (!Number.isFinite(it.unitPrice) || it.unitPrice < 0) {
-        toast.error(`السعر غير صالح في البند ${i + 1}.`);
+        toast.error(`Ø§Ù„Ø³Ø¹Ø± ØºÙŠØ± ØµØ§Ù„Ø­ ÙÙŠ Ø§Ù„Ø¨Ù†Ø¯ ${i + 1}.`);
         return;
       }
     }
@@ -1502,7 +1478,7 @@ export function InvoicesPageClient({
         toast.error(invoiceUiErrorMessage(r.error));
         return;
       }
-      toast.success(adjustmentModal.kind === "credit" ? "تم إنشاء إشعار الدائن" : "تم إنشاء إشعار المدين");
+      toast.success(adjustmentModal.kind === "credit" ? "ØªÙ… Ø¥Ù†Ø´Ø§Ø¡ Ø¥Ø´Ø¹Ø§Ø± Ø§Ù„Ø¯Ø§Ø¦Ù†" : "ØªÙ… Ø¥Ù†Ø´Ø§Ø¡ Ø¥Ø´Ø¹Ø§Ø± Ø§Ù„Ù…Ø¯ÙŠÙ†");
       closeAdjustmentModal();
       await refreshList(listScope);
     } finally {
@@ -1516,7 +1492,7 @@ export function InvoicesPageClient({
 
   function requestSendInvoice(inv: InvoiceListRow) {
     if (sendDisabled(inv)) {
-      toast.error("لا يمكن إرسال الفاتورة النهائية إلا بعد اكتمال الدفع 100٪. يمكنك إرسالها كمسودة من «معاينة».");
+      toast.error("Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø¥Ø±Ø³Ø§Ù„ Ø§Ù„ÙØ§ØªÙˆØ±Ø© Ø§Ù„Ù†Ù‡Ø§Ø¦ÙŠØ© Ø¥Ù„Ø§ Ø¨Ø¹Ø¯ Ø§ÙƒØªÙ…Ø§Ù„ Ø§Ù„Ø¯ÙØ¹ 100Ùª. ÙŠÙ…ÙƒÙ†Ùƒ Ø¥Ø±Ø³Ø§Ù„Ù‡Ø§ ÙƒÙ…Ø³ÙˆØ¯Ø© Ù…Ù† Â«Ù…Ø¹Ø§ÙŠÙ†Ø©Â».");
       return;
     }
     if (invoiceNeedsLockConfirm(inv)) {
@@ -1545,7 +1521,7 @@ export function InvoicesPageClient({
     if (!emailPreview) return;
     const to = payload.email.trim();
     if (!to) {
-      toast.error("أدخل البريد الإلكتروني للمستلم");
+      toast.error("Ø£Ø¯Ø®Ù„ Ø§Ù„Ø¨Ø±ÙŠØ¯ Ø§Ù„Ø¥Ù„ÙƒØªØ±ÙˆÙ†ÙŠ Ù„Ù„Ù…Ø³ØªÙ„Ù…");
       return;
     }
     setEmailSending(true);
@@ -1563,14 +1539,14 @@ export function InvoicesPageClient({
       });
       if (!res.ok) {
         const j = (await res.json().catch(() => ({}))) as { error?: string };
-        toast.error(j.error ?? "تعذر إرسال البريد الإلكتروني");
+        toast.error(j.error ?? "ØªØ¹Ø°Ø± Ø¥Ø±Ø³Ø§Ù„ Ø§Ù„Ø¨Ø±ÙŠØ¯ Ø§Ù„Ø¥Ù„ÙƒØªØ±ÙˆÙ†ÙŠ");
         return;
       }
-      toast.success("تم إرسال البريد الإلكتروني");
+      toast.success("ØªÙ… Ø¥Ø±Ø³Ø§Ù„ Ø§Ù„Ø¨Ø±ÙŠØ¯ Ø§Ù„Ø¥Ù„ÙƒØªØ±ÙˆÙ†ÙŠ");
       setEmailPreview(null);
       await refreshList(listScope);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "تعذر إرسال البريد الإلكتروني");
+      toast.error(e instanceof Error ? e.message : "ØªØ¹Ø°Ø± Ø¥Ø±Ø³Ø§Ù„ Ø§Ù„Ø¨Ø±ÙŠØ¯ Ø§Ù„Ø¥Ù„ÙƒØªØ±ÙˆÙ†ÙŠ");
     } finally {
       setEmailSending(false);
     }
@@ -1578,7 +1554,7 @@ export function InvoicesPageClient({
 
   function requestWhatsApp(inv: InvoiceListRow) {
     if (sendDisabled(inv)) {
-      toast.error("لا يمكن إرسال الفاتورة النهائية عبر واتساب إلا بعد اكتمال الدفع 100٪. يمكنك إرسالها كمسودة من «معاينة».");
+      toast.error("Ù„Ø§ ÙŠÙ…ÙƒÙ† Ø¥Ø±Ø³Ø§Ù„ Ø§Ù„ÙØ§ØªÙˆØ±Ø© Ø§Ù„Ù†Ù‡Ø§Ø¦ÙŠØ© Ø¹Ø¨Ø± ÙˆØ§ØªØ³Ø§Ø¨ Ø¥Ù„Ø§ Ø¨Ø¹Ø¯ Ø§ÙƒØªÙ…Ø§Ù„ Ø§Ù„Ø¯ÙØ¹ 100Ùª. ÙŠÙ…ÙƒÙ†Ùƒ Ø¥Ø±Ø³Ø§Ù„Ù‡Ø§ ÙƒÙ…Ø³ÙˆØ¯Ø© Ù…Ù† Â«Ù…Ø¹Ø§ÙŠÙ†Ø©Â».");
       return;
     }
     if (invoiceNeedsLockConfirm(inv)) {
@@ -1598,7 +1574,7 @@ export function InvoicesPageClient({
     if (!whatsappPreview) return;
     const digits = payload.phone.replace(/\D+/g, "");
     if (!digits) {
-      toast.error("أدخل رقم واتساب صحيح");
+      toast.error("Ø£Ø¯Ø®Ù„ Ø±Ù‚Ù… ÙˆØ§ØªØ³Ø§Ø¨ ØµØ­ÙŠØ­");
       return;
     }
     const url = `https://wa.me/${digits}?text=${encodeURIComponent(payload.message)}`;
@@ -1612,7 +1588,7 @@ export function InvoicesPageClient({
     if (!receiptWhatsappPreview) return;
     const digits = payload.phone.replace(/\D+/g, "");
     if (!digits) {
-      toast.error("أدخل رقم واتساب صحيح");
+      toast.error("Ø£Ø¯Ø®Ù„ Ø±Ù‚Ù… ÙˆØ§ØªØ³Ø§Ø¨ ØµØ­ÙŠØ­");
       return;
     }
     const url = `https://wa.me/${digits}?text=${encodeURIComponent(payload.message)}`;
@@ -1651,21 +1627,21 @@ export function InvoicesPageClient({
         await refreshList(listScope);
       }
       await downloadInvoicePdf(inv.id, invoiceNumber);
-      toast.success(wasDraft ? "تم تأكيد الفاتورة وتحميل الملف" : "تم تحميل PDF النهائي");
+      toast.success(wasDraft ? "ØªÙ… ØªØ£ÙƒÙŠØ¯ Ø§Ù„ÙØ§ØªÙˆØ±Ø© ÙˆØªØ­Ù…ÙŠÙ„ Ø§Ù„Ù…Ù„Ù" : "ØªÙ… ØªØ­Ù…ÙŠÙ„ PDF Ø§Ù„Ù†Ù‡Ø§Ø¦ÙŠ");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "تعذر تنزيل الملف");
+      toast.error(e instanceof Error ? e.message : "ØªØ¹Ø°Ø± ØªÙ†Ø²ÙŠÙ„ Ø§Ù„Ù…Ù„Ù");
     } finally {
       setRowBusy(null);
     }
   }
 
-  /** تنزيل فقط — للفواتير غير المسودة أو بعد القفل. */
+  /** ØªÙ†Ø²ÙŠÙ„ ÙÙ‚Ø· â€” Ù„Ù„ÙÙˆØ§ØªÙŠØ± ØºÙŠØ± Ø§Ù„Ù…Ø³ÙˆØ¯Ø© Ø£Ùˆ Ø¨Ø¹Ø¯ Ø§Ù„Ù‚ÙÙ„. */
   async function runDownloadPdfPlain(inv: InvoiceListRow) {
     setRowBusy({ id: inv.id, kind: "download" });
     try {
       await downloadInvoicePdf(inv.id, inv.invoiceNumber);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "تعذر تنزيل الملف");
+      toast.error(e instanceof Error ? e.message : "ØªØ¹Ø°Ø± ØªÙ†Ø²ÙŠÙ„ Ø§Ù„Ù…Ù„Ù");
     } finally {
       setRowBusy(null);
     }
@@ -1680,13 +1656,13 @@ export function InvoicesPageClient({
     try {
       await downloadInvoicePurchaseOrderPdf(inv.id, inv.invoiceNumber);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "تعذر تنزيل الملف");
+      toast.error(e instanceof Error ? e.message : "ØªØ¹Ø°Ø± ØªÙ†Ø²ÙŠÙ„ Ø§Ù„Ù…Ù„Ù");
     } finally {
       setRowBusy(null);
     }
   }
 
-  /** مسودة: بعد التأكيد — إصدار الفاتورة ثم التحميل (قفل التعديل/الحذف). */
+  /** Ù…Ø³ÙˆØ¯Ø©: Ø¨Ø¹Ø¯ Ø§Ù„ØªØ£ÙƒÙŠØ¯ â€” Ø¥ØµØ¯Ø§Ø± Ø§Ù„ÙØ§ØªÙˆØ±Ø© Ø«Ù… Ø§Ù„ØªØ­Ù…ÙŠÙ„ (Ù‚ÙÙ„ Ø§Ù„ØªØ¹Ø¯ÙŠÙ„/Ø§Ù„Ø­Ø°Ù). */
   async function confirmLockPdfAndIssue() {
     if (!lockDialog || lockDialog.kind !== "pdf") return;
     const inv = lockDialog.inv;
@@ -1700,9 +1676,9 @@ export function InvoicesPageClient({
       }
       await refreshList(listScope);
       await downloadInvoicePdf(inv.id, inv.invoiceNumber);
-      toast.success("تم التحميل وإصدار الفاتورة");
+      toast.success("ØªÙ… Ø§Ù„ØªØ­Ù…ÙŠÙ„ ÙˆØ¥ØµØ¯Ø§Ø± Ø§Ù„ÙØ§ØªÙˆØ±Ø©");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "تعذر تنزيل الملف");
+      toast.error(e instanceof Error ? e.message : "ØªØ¹Ø°Ø± ØªÙ†Ø²ÙŠÙ„ Ø§Ù„Ù…Ù„Ù");
     } finally {
       setRowBusy(null);
     }
@@ -1732,38 +1708,9 @@ export function InvoicesPageClient({
     }
   }
 
-  function fillEditPaymentToRemaining() {
-    if (!editTarget) return;
-    if (editTarget.status === InvoiceStatus.PAID || editCancelInvoice) return;
-    const remaining = Math.max(0, editTarget.total - editTarget.amountPaid);
-    if (remaining <= 1e-4) {
-      toast.info("الفاتورة مسددة بالكامل.");
-      return;
-    }
-    setEditPaidMode(false);
-    const rounded = Math.round(remaining * 100) / 100;
-    setEditPaymentAmount(Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2));
-  }
-
-  function openEdit(inv: InvoiceListRow) {
+  function openCollection(inv: InvoiceListRow) {
     if (inv.status === InvoiceStatus.CANCELLED) return;
-    setEditTarget(inv);
-    setEditDue(new Date(inv.dueDate).toISOString().slice(0, 10));
-    setEditNotes(inv.notes ?? "");
-    setEditPaymentAmount("");
-    setEditPaidMode(false);
-    setEditPaidValue(String(inv.amountPaid ?? 0));
-    setEditCancelInvoice(false);
-    const inst = inv.installments ?? [];
-    setEditInstallments(
-      inst.length > 0
-        ? inst.map((row) => ({
-            key: row.id,
-            dueDate: new Date(row.dueDate).toISOString().slice(0, 10),
-            amount: String(row.amount),
-          }))
-        : [],
-    );
+    setCollectionTarget(inv);
   }
 
   const openInvoiceFromQueryHandled = useRef<string | null>(null);
@@ -1776,15 +1723,15 @@ export function InvoicesPageClient({
       openInvoiceFromQueryHandled.current = openId;
       const found = invoices.find((inv) => inv.id === openId);
       if (found) {
-        openEdit(found);
+        openCollection(found);
         router.replace("/dashboard/invoices", { scroll: false });
         return;
       }
       const r = await getInvoice(openId);
       if (r.success) {
-        openEdit(r.data as InvoiceListRow);
+        openCollection(r.data as InvoiceListRow);
       } else {
-        toast.error("الفاتورة غير موجودة.");
+        toast.error("Ø§Ù„ÙØ§ØªÙˆØ±Ø© ØºÙŠØ± Ù…ÙˆØ¬ÙˆØ¯Ø©.");
       }
       router.replace("/dashboard/invoices", { scroll: false });
     };
@@ -1792,118 +1739,14 @@ export function InvoicesPageClient({
     void run();
   }, [searchParams, invoices, router]);
 
-  async function handleEditSave(e: React.FormEvent) {
-    e.preventDefault();
-    if (!editTarget) return;
-
-    if (editCancelInvoice) {
-      if (
-        !window.confirm(
-          "إرشفة وإلغاء هذه الفاتورة؟ لن تُحسب ضمن التحصيل النشط. يمكنك المتابعة؟",
-        )
-      ) {
-        return;
-      }
-    }
-
-    const installmentsPayload: { dueDate: string; amount: number }[] = [];
-    for (const row of editInstallments) {
-      const amtStr = row.amount.trim();
-      const dateEmpty = !row.dueDate;
-      const amtEmpty = !amtStr;
-      if (dateEmpty && amtEmpty) continue;
-      if (dateEmpty || amtEmpty) {
-        toast.error("أكمل تاريخ الاستحقاق والمبلغ لكل قسط، أو احذف الصف الفارغ.");
-        return;
-      }
-      const amt = parseFloat(amtStr.replace(",", "."));
-      if (!Number.isFinite(amt) || amt <= 0) {
-        toast.error("مبلغ كل قسط يجب أن يكون أكبر من صفر.");
-        return;
-      }
-      installmentsPayload.push({ dueDate: row.dueDate, amount: amt });
-    }
-
-    const payStr = editPaymentAmount.trim();
-    let recordPaymentAmount = 0;
-    if (payStr) {
-      recordPaymentAmount = parseFloat(payStr.replace(",", "."));
-      if (!Number.isFinite(recordPaymentAmount) || recordPaymentAmount < 0) {
-        toast.error("مبلغ الدفعة غير صالح.");
-        return;
-      }
-      if (recordPaymentAmount === 0) {
-        /* treat as no payment */
-      }
-    }
-
-    if (editCancelInvoice && recordPaymentAmount > 0) {
-      toast.error("لا يمكن تسجيل دفعة مع إلغاء الفاتورة.");
-      return;
-    }
-
-    const paidStr = editPaidValue.trim();
-    const wantsSetPaid = editPaidMode && paidStr !== "";
-    let setAmountPaid: number | null = null;
-    if (wantsSetPaid) {
-      const n = parseFloat(paidStr.replace(",", "."));
-      if (!Number.isFinite(n) || n < 0) {
-        toast.error("قيمة المدفوع غير صالحة.");
-        return;
-      }
-      if (n > editTarget.total + 1e-4) {
-        toast.error("لا يمكن أن يتجاوز المدفوع إجمالي الفاتورة.");
-        return;
-      }
-      setAmountPaid = n;
-    }
-    if (setAmountPaid !== null && recordPaymentAmount > 0) {
-      toast.error("اختر إما تسجيل دفعة جديدة أو تعديل المدفوع (ليس كلاهما).");
-      return;
-    }
-    if (editCancelInvoice && setAmountPaid !== null) {
-      toast.error("لا يمكن تعديل المدفوع مع إلغاء الفاتورة.");
-      return;
-    }
-
-    if (recordPaymentAmount > 0) {
-      const remaining = Math.max(0, editTarget.total - editTarget.amountPaid);
-      if (recordPaymentAmount > remaining + 1e-4) {
-        toast.error("لا يمكن أن يتجاوز مبلغ الدفعة المبلغ المتبقي أو إجمالي الفاتورة.");
-        return;
-      }
-    }
-
-    setEditSaving(true);
-    try {
-      const r = await applyInvoiceUpdate(editTarget.id, {
-        dueDate: editDue,
-        notes: editNotes.trim() || null,
-        installments: installmentsPayload,
-        recordPaymentAmount,
-        setAmountPaid,
-        cancelInvoice: editCancelInvoice,
-      });
-      if (!r.success) {
-        toast.error(invoiceUiErrorMessage(r.error));
-        return;
-      }
-      toast.success("تم حفظ التعديلات");
-      setEditTarget(null);
-      await refreshList(listScope);
-    } finally {
-      setEditSaving(false);
-    }
-  }
-
   async function handleArchive(inv: InvoiceListRow) {
     if (inv.status === InvoiceStatus.PAID) return;
     const archived = inv.status === InvoiceStatus.CANCELLED;
     if (
       !window.confirm(
         archived
-          ? `استعادة الفاتورة «${inv.invoiceNumber}» من الأرشيف؟`
-          : `أرشفة الفاتورة «${inv.invoiceNumber}»؟`,
+          ? `Ø§Ø³ØªØ¹Ø§Ø¯Ø© Ø§Ù„ÙØ§ØªÙˆØ±Ø© Â«${inv.invoiceNumber}Â» Ù…Ù† Ø§Ù„Ø£Ø±Ø´ÙŠÙØŸ`
+          : `Ø£Ø±Ø´ÙØ© Ø§Ù„ÙØ§ØªÙˆØ±Ø© Â«${inv.invoiceNumber}Â»ØŸ`,
       )
     )
       return;
@@ -1977,7 +1820,7 @@ export function InvoicesPageClient({
       <div className="sticky top-16 z-20 -mx-3 bg-gray-50/95 px-3 pb-3 pt-1 backdrop-blur lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0 lg:backdrop-blur-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold text-brand-dark">الفواتير</h1>
+            <h1 className="text-2xl font-bold text-brand-dark">Ø§Ù„ÙÙˆØ§ØªÙŠØ±</h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
           <button
@@ -1988,7 +1831,7 @@ export function InvoicesPageClient({
             <span className="inline-flex size-9 items-center justify-center rounded-xl bg-brand-light text-white shadow-sm" aria-hidden>
               <FileDown className="h-4 w-4" strokeWidth={2.25} />
             </span>
-            <span className="whitespace-nowrap">كشف حساب</span>
+            <span className="whitespace-nowrap">ÙƒØ´Ù Ø­Ø³Ø§Ø¨</span>
           </button>
           <button
             type="button"
@@ -2014,7 +1857,7 @@ export function InvoicesPageClient({
           </span>
           <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
             <Plus className="h-4 w-4 text-brand-light" strokeWidth={2.75} aria-hidden />
-            إضافة فاتورة
+            Ø¥Ø¶Ø§ÙØ© ÙØ§ØªÙˆØ±Ø©
           </span>
           </button>
           </div>
@@ -2023,53 +1866,53 @@ export function InvoicesPageClient({
         <div className="mt-3">
           {filtersVisible && (
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-          {/* النوع (server-fetched scope) */}
+          {/* Ø§Ù„Ù†ÙˆØ¹ (server-fetched scope) */}
           <select
             value={listScope}
             onChange={(e) => setListScope(e.target.value as ListScope)}
             disabled={scopeListLoading}
             className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 disabled:cursor-wait disabled:opacity-70 sm:h-9 sm:w-auto"
           >
-            <option value="all">النوع: الكل</option>
-            <option value="from_quote">من عرض محوّل</option>
-            <option value="manual">يدوي</option>
+            <option value="all">Ø§Ù„Ù†ÙˆØ¹: Ø§Ù„ÙƒÙ„</option>
+            <option value="from_quote">Ù…Ù† Ø¹Ø±Ø¶ Ù…Ø­ÙˆÙ‘Ù„</option>
+            <option value="manual">ÙŠØ¯ÙˆÙŠ</option>
           </select>
           {scopeListLoading && <Loader2 className="h-4 w-4 animate-spin text-gray-400" strokeWidth={2.5} aria-hidden />}
 
-          {/* العملة */}
+          {/* Ø§Ù„Ø¹Ù…Ù„Ø© */}
           <select
             value={filterCurrency}
             onChange={(e) => setFilterCurrency(e.target.value)}
             className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto"
           >
-            <option value="">العملة: الكل</option>
+            <option value="">Ø§Ù„Ø¹Ù…Ù„Ø©: Ø§Ù„ÙƒÙ„</option>
             {availableCurrencies.map((cur) => (
               <option key={cur} value={cur}>{cur}</option>
             ))}
           </select>
 
-          {/* العملاء */}
+          {/* Ø§Ù„Ø¹Ù…Ù„Ø§Ø¡ */}
           <ClientFilterCombobox
             clients={allUniqueClients}
             value={filterClientId}
             onChange={setFilterClientId}
-            emptyLabel="العملاء: الكل"
+            emptyLabel="Ø§Ù„Ø¹Ù…Ù„Ø§Ø¡: Ø§Ù„ÙƒÙ„"
             className="w-full sm:w-auto"
           />
 
-          {/* نوع المستند */}
+          {/* Ù†ÙˆØ¹ Ø§Ù„Ù…Ø³ØªÙ†Ø¯ */}
           <select
             value={filterDocType}
             onChange={(e) => setFilterDocType(e.target.value as typeof filterDocType)}
             className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto"
           >
-            <option value="">المستند: الكل</option>
-            <option value="STANDARD">عادية</option>
-            <option value="SHIPPING">شحن</option>
-            <option value="STORAGE">تخزين</option>
+            <option value="">Ø§Ù„Ù…Ø³ØªÙ†Ø¯: Ø§Ù„ÙƒÙ„</option>
+            <option value="STANDARD">Ø¹Ø§Ø¯ÙŠØ©</option>
+            <option value="SHIPPING">Ø´Ø­Ù†</option>
+            <option value="STORAGE">ØªØ®Ø²ÙŠÙ†</option>
           </select>
 
-          {/* الحالة */}
+          {/* Ø§Ù„Ø­Ø§Ù„Ø© */}
           <select
             value={filterStatusGroup}
             onChange={(e) =>
@@ -2081,14 +1924,14 @@ export function InvoicesPageClient({
             }
             className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto"
           >
-            <option value="">الحالة: الكل</option>
-            <option value="PAID">مدفوع</option>
-            <option value="OVERDUE">متأخر</option>
-            <option value="CANCELLED">مؤرشف</option>
-            <option value="COLLECTING">قيد التحصيل</option>
+            <option value="">Ø§Ù„Ø­Ø§Ù„Ø©: Ø§Ù„ÙƒÙ„</option>
+            <option value="PAID">Ù…Ø¯ÙÙˆØ¹</option>
+            <option value="OVERDUE">Ù…ØªØ£Ø®Ø±</option>
+            <option value="CANCELLED">Ù…Ø¤Ø±Ø´Ù</option>
+            <option value="COLLECTING">Ù‚ÙŠØ¯ Ø§Ù„ØªØ­ØµÙŠÙ„</option>
           </select>
 
-          {/* الترتيب */}
+          {/* Ø§Ù„ØªØ±ØªÙŠØ¨ */}
           <select
             value={sortBy}
             onChange={(e) => {
@@ -2097,25 +1940,25 @@ export function InvoicesPageClient({
             }}
             className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto sm:min-w-[12rem]"
           >
-            <option value="issue-newest">تاريخ الإصدار: الأحدث أولاً</option>
-            <option value="issue-oldest">تاريخ الإصدار: الأقدم أولاً</option>
-            <option value="number-desc">رقم الفاتورة: الأكبر أولاً</option>
-            <option value="number-asc">رقم الفاتورة: الأصغر أولاً</option>
-            <option value="due-newest">تاريخ الاستحقاق: الأحدث أولاً</option>
-            <option value="due-oldest">تاريخ الاستحقاق: الأقدم أولاً</option>
-            <option value="total-desc">الإجمالي: الأعلى أولاً</option>
-            <option value="paid-desc">المدفوع: الأعلى أولاً</option>
-            <option value="paid-asc">المدفوع: الأقل أولاً</option>
+            <option value="issue-newest">ØªØ§Ø±ÙŠØ® Ø§Ù„Ø¥ØµØ¯Ø§Ø±: Ø§Ù„Ø£Ø­Ø¯Ø« Ø£ÙˆÙ„Ø§Ù‹</option>
+            <option value="issue-oldest">ØªØ§Ø±ÙŠØ® Ø§Ù„Ø¥ØµØ¯Ø§Ø±: Ø§Ù„Ø£Ù‚Ø¯Ù… Ø£ÙˆÙ„Ø§Ù‹</option>
+            <option value="number-desc">Ø±Ù‚Ù… Ø§Ù„ÙØ§ØªÙˆØ±Ø©: Ø§Ù„Ø£ÙƒØ¨Ø± Ø£ÙˆÙ„Ø§Ù‹</option>
+            <option value="number-asc">Ø±Ù‚Ù… Ø§Ù„ÙØ§ØªÙˆØ±Ø©: Ø§Ù„Ø£ØµØºØ± Ø£ÙˆÙ„Ø§Ù‹</option>
+            <option value="due-newest">ØªØ§Ø±ÙŠØ® Ø§Ù„Ø§Ø³ØªØ­Ù‚Ø§Ù‚: Ø§Ù„Ø£Ø­Ø¯Ø« Ø£ÙˆÙ„Ø§Ù‹</option>
+            <option value="due-oldest">ØªØ§Ø±ÙŠØ® Ø§Ù„Ø§Ø³ØªØ­Ù‚Ø§Ù‚: Ø§Ù„Ø£Ù‚Ø¯Ù… Ø£ÙˆÙ„Ø§Ù‹</option>
+            <option value="total-desc">Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ: Ø§Ù„Ø£Ø¹Ù„Ù‰ Ø£ÙˆÙ„Ø§Ù‹</option>
+            <option value="paid-desc">Ø§Ù„Ù…Ø¯ÙÙˆØ¹: Ø§Ù„Ø£Ø¹Ù„Ù‰ Ø£ÙˆÙ„Ø§Ù‹</option>
+            <option value="paid-asc">Ø§Ù„Ù…Ø¯ÙÙˆØ¹: Ø§Ù„Ø£Ù‚Ù„ Ø£ÙˆÙ„Ø§Ù‹</option>
           </select>
 
-          {/* البحث */}
+          {/* Ø§Ù„Ø¨Ø­Ø« */}
           <div className="relative col-span-2 w-full sm:col-span-1 sm:flex-1 sm:min-w-[220px]">
             <Search className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <input
               type="text"
               value={filterSearch}
               onChange={(e) => setFilterSearch(e.target.value)}
-              placeholder="ابحث برقم الفاتورة أو اسم العميل أو الملاحظات…"
+              placeholder="Ø§Ø¨Ø­Ø« Ø¨Ø±Ù‚Ù… Ø§Ù„ÙØ§ØªÙˆØ±Ø© Ø£Ùˆ Ø§Ø³Ù… Ø§Ù„Ø¹Ù…ÙŠÙ„ Ø£Ùˆ Ø§Ù„Ù…Ù„Ø§Ø­Ø¸Ø§Øªâ€¦"
               className="h-10 w-full rounded-xl border border-gray-300 bg-white pe-9 ps-9 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9"
             />
             {filterSearch && (
@@ -2123,7 +1966,7 @@ export function InvoicesPageClient({
                 type="button"
                 onClick={() => setFilterSearch("")}
                 className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                aria-label="مسح"
+                aria-label="Ù…Ø³Ø­"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2134,19 +1977,19 @@ export function InvoicesPageClient({
         </div>
       </div>
 
-      {/* ── Inline bulk filter strip ── */}
+      {/* â”€â”€ Inline bulk filter strip â”€â”€ */}
       {bulkMode && (
         <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
           <div className="flex flex-wrap items-end gap-3">
             {/* Customer */}
             <div className="min-w-[160px] flex-1">
-              <label className="block text-xs font-medium text-emerald-900 mb-1">العميل</label>
+              <label className="block text-xs font-medium text-emerald-900 mb-1">Ø§Ù„Ø¹Ù…ÙŠÙ„</label>
               <select
                 value={bulkClientId}
                 onChange={(e) => setBulkClientId(e.target.value)}
                 className="h-10 w-full rounded-xl border border-emerald-200 bg-white px-3 text-sm text-gray-900 focus:border-emerald-500 focus:outline-none"
               >
-                <option value="">— اختر عميلاً —</option>
+                <option value="">â€” Ø§Ø®ØªØ± Ø¹Ù…ÙŠÙ„Ø§Ù‹ â€”</option>
                 {bulkUniqueClients.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
@@ -2154,19 +1997,19 @@ export function InvoicesPageClient({
             </div>
             {/* Date from */}
             <div className="min-w-[130px]">
-              <label className="block text-xs font-medium text-emerald-900 mb-1">من تاريخ</label>
+              <label className="block text-xs font-medium text-emerald-900 mb-1">Ù…Ù† ØªØ§Ø±ÙŠØ®</label>
               <input type="date" value={bulkDateFrom} onChange={(e) => setBulkDateFrom(e.target.value)}
                 className="h-10 w-full rounded-xl border border-emerald-200 bg-white px-3 text-sm focus:border-emerald-500 focus:outline-none" dir="ltr" />
             </div>
             {/* Date to */}
             <div className="min-w-[130px]">
-              <label className="block text-xs font-medium text-emerald-900 mb-1">إلى تاريخ</label>
+              <label className="block text-xs font-medium text-emerald-900 mb-1">Ø¥Ù„Ù‰ ØªØ§Ø±ÙŠØ®</label>
               <input type="date" value={bulkDateTo} onChange={(e) => setBulkDateTo(e.target.value)}
                 className="h-10 w-full rounded-xl border border-emerald-200 bg-white px-3 text-sm focus:border-emerald-500 focus:outline-none" dir="ltr" />
             </div>
             {/* Status filter pills */}
             <div>
-              <label className="block text-xs font-medium text-emerald-900 mb-1">الحالة</label>
+              <label className="block text-xs font-medium text-emerald-900 mb-1">Ø§Ù„Ø­Ø§Ù„Ø©</label>
               <div className="flex gap-1.5">
                 {(["all", "paid"] as const).map((opt) => (
                   <button key={opt} type="button" onClick={() => setBulkStatusFilter(opt)}
@@ -2175,7 +2018,7 @@ export function InvoicesPageClient({
                         ? "bg-emerald-600 text-white"
                         : "bg-white text-gray-700 ring-1 ring-emerald-200 hover:bg-emerald-50"
                     }`}>
-                    {opt === "all" ? "الكل" : "المدفوع فقط"}
+                    {opt === "all" ? "Ø§Ù„ÙƒÙ„" : "Ø§Ù„Ù…Ø¯ÙÙˆØ¹ ÙÙ‚Ø·"}
                   </button>
                 ))}
               </div>
@@ -2191,21 +2034,21 @@ export function InvoicesPageClient({
           {bulkClientId && (
             <p className="mt-3 text-xs text-emerald-800">
               {bulkFilteredInvoices.length === 0
-                ? "لا توجد فواتير تطابق هذه التصفية"
-                : `${bulkFilteredInvoices.length} فاتورة — إجمالي: ${bulkFilteredInvoices.reduce((s, i) => s + i.total, 0).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${[...new Set(bulkFilteredInvoices.map((i) => i.currency ?? ""))].join(" / ")}`}
+                ? "Ù„Ø§ ØªÙˆØ¬Ø¯ ÙÙˆØ§ØªÙŠØ± ØªØ·Ø§Ø¨Ù‚ Ù‡Ø°Ù‡ Ø§Ù„ØªØµÙÙŠØ©"
+                : `${bulkFilteredInvoices.length} ÙØ§ØªÙˆØ±Ø© â€” Ø¥Ø¬Ù…Ø§Ù„ÙŠ: ${bulkFilteredInvoices.reduce((s, i) => s + i.total, 0).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${[...new Set(bulkFilteredInvoices.map((i) => i.currency ?? ""))].join(" / ")}`}
             </p>
           )}
         </div>
       )}
 
-      {/* ── Bulk action bar (appears above the list when results exist) ── */}
+      {/* â”€â”€ Bulk action bar (appears above the list when results exist) â”€â”€ */}
       {bulkMode && bulkFilteredInvoices.length > 0 && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-600 px-5 py-3 shadow-md">
           <span className="text-sm font-semibold text-white">
-            {bulkFilteredInvoices.length} فاتورة محددة
+            {bulkFilteredInvoices.length} ÙØ§ØªÙˆØ±Ø© Ù…Ø­Ø¯Ø¯Ø©
             {bulkFilteredInvoices.some((inv) => inv.status !== InvoiceStatus.PAID) && (
               <span className="mr-2 rounded-full bg-white/20 px-2 py-0.5 text-xs font-medium text-white">
-                غير المدفوعة ستظهر كمسودة
+                ØºÙŠØ± Ø§Ù„Ù…Ø¯ÙÙˆØ¹Ø© Ø³ØªØ¸Ù‡Ø± ÙƒÙ…Ø³ÙˆØ¯Ø©
               </span>
             )}
           </span>
@@ -2213,17 +2056,17 @@ export function InvoicesPageClient({
             <button type="button" disabled={bulkDownloading} onClick={handleBulkDownloadPdf}
               className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/25 disabled:opacity-60">
               {bulkDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-              تحميل PDF
+              ØªØ­Ù…ÙŠÙ„ PDF
             </button>
             <button type="button" onClick={() => setBulkSendMode("whatsapp")}
               className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/25">
               <MessageCircle className="h-4 w-4" />
-              واتساب
+              ÙˆØ§ØªØ³Ø§Ø¨
             </button>
             <button type="button" onClick={() => setBulkSendMode("email")}
               className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-50">
               <Mail className="h-4 w-4" />
-              بريد إلكتروني
+              Ø¨Ø±ÙŠØ¯ Ø¥Ù„ÙƒØªØ±ÙˆÙ†ÙŠ
             </button>
           </div>
         </div>
@@ -2233,7 +2076,7 @@ export function InvoicesPageClient({
       <div className="mt-6 lg:hidden" aria-busy={scopeListLoading}>
         {filteredInvoices.length === 0 ? (
           <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">
-            لا توجد فواتير في هذا العرض. استخدم «تحويل إلى فاتورة» من عروض الأسعار، أو «إضافة فاتورة»، أو غيّر التصفية.
+            Ù„Ø§ ØªÙˆØ¬Ø¯ ÙÙˆØ§ØªÙŠØ± ÙÙŠ Ù‡Ø°Ø§ Ø§Ù„Ø¹Ø±Ø¶. Ø§Ø³ØªØ®Ø¯Ù… Â«ØªØ­ÙˆÙŠÙ„ Ø¥Ù„Ù‰ ÙØ§ØªÙˆØ±Ø©Â» Ù…Ù† Ø¹Ø±ÙˆØ¶ Ø§Ù„Ø£Ø³Ø¹Ø§Ø±ØŒ Ø£Ùˆ Â«Ø¥Ø¶Ø§ÙØ© ÙØ§ØªÙˆØ±Ø©Â»ØŒ Ø£Ùˆ ØºÙŠÙ‘Ø± Ø§Ù„ØªØµÙÙŠØ©.
           </div>
         ) : (
           <div className="space-y-3">
@@ -2253,18 +2096,18 @@ export function InvoicesPageClient({
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="text-xs text-gray-500">رقم الفاتورة</p>
+                        <p className="text-xs text-gray-500">Ø±Ù‚Ù… Ø§Ù„ÙØ§ØªÙˆØ±Ø©</p>
                           <p className="truncate text-base font-bold text-brand-dark" dir="ltr" lang="en">
                             {inv.invoiceNumber}
                           </p>
                           {inv._count?.attachments ? (
                             <p className="mt-0.5 text-[11px] text-gray-500">
-                              مرفقات: {inv._count.attachments}
+                              Ù…Ø±ÙÙ‚Ø§Øª: {inv._count.attachments}
                             </p>
                           ) : null}
                           <p className="mt-1 truncate text-sm text-gray-800">
                             {inv.client.name}
-                          {inv.client.company?.trim() ? <span className="text-gray-500"> — {inv.client.company}</span> : null}
+                          {inv.client.company?.trim() ? <span className="text-gray-500"> â€” {inv.client.company}</span> : null}
                         </p>
                       </div>
                       <div className="flex shrink-0 flex-col items-end gap-1">
@@ -2281,21 +2124,21 @@ export function InvoicesPageClient({
 
                     <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
                       <div className="rounded-xl bg-gray-50 px-3 py-2">
-                        <p className="text-[11px] text-gray-500">تاريخ الإصدار</p>
+                        <p className="text-[11px] text-gray-500">ØªØ§Ø±ÙŠØ® Ø§Ù„Ø¥ØµØ¯Ø§Ø±</p>
                         <p className="font-semibold text-gray-900">{formatDate(inv.issueDate)}</p>
                       </div>
                       <div className="rounded-xl bg-gray-50 px-3 py-2">
-                        <p className="text-[11px] text-gray-500">الاستحقاق</p>
+                        <p className="text-[11px] text-gray-500">Ø§Ù„Ø§Ø³ØªØ­Ù‚Ø§Ù‚</p>
                         <p className="font-semibold text-gray-900">{formatDate(inv.dueDate)}</p>
                       </div>
                       <div className="rounded-xl bg-gray-50 px-3 py-2">
-                        <p className="text-[11px] text-gray-500">الإجمالي</p>
+                        <p className="text-[11px] text-gray-500">Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ</p>
                         <p className="font-semibold tabular-nums text-gray-900" dir="ltr" lang="en">
                           {fmtMoney(inv.total, inv.currency)}
                         </p>
                       </div>
                       <div className="rounded-xl bg-gray-50 px-3 py-2">
-                        <p className="text-[11px] text-gray-500">المدفوع</p>
+                        <p className="text-[11px] text-gray-500">Ø§Ù„Ù…Ø¯ÙÙˆØ¹</p>
                         <p className="font-semibold tabular-nums text-gray-900" dir="ltr" lang="en">
                           {fmtMoney(inv.amountPaid, inv.currency)}
                         </p>
@@ -2303,13 +2146,13 @@ export function InvoicesPageClient({
                     </div>
 
                     <div className="mt-3 rounded-xl border border-gray-200 bg-white px-3 py-2">
-                      <p className="text-[11px] text-gray-500">من ← إلى</p>
+                      <p className="text-[11px] text-gray-500">Ù…Ù† â† Ø¥Ù„Ù‰</p>
                       <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-gray-800">
                         {formatInvoiceRoute(inv)}
                       </p>
                       {inv.convertedFromQuote ? (
                         <p className="mt-1 text-[11px] text-gray-500">
-                          من عرض:{" "}
+                          Ù…Ù† Ø¹Ø±Ø¶:{" "}
                           <span className="font-mono text-[11px] text-brand-dark">
                             {inv.convertedFromQuote.quoteNumber}
                           </span>
@@ -2322,14 +2165,14 @@ export function InvoicesPageClient({
                         items={[
                           {
                             id: "preview",
-                            label: "معاينة",
+                            label: "Ù…Ø¹Ø§ÙŠÙ†Ø©",
                             icon: <Eye className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
                             onClick: () => previewInvoicePdf(inv.id, inv.status === InvoiceStatus.PAID),
                             disabled: rowDisabled,
                           },
                           {
                             id: "edit-body",
-                            label: "تعديل",
+                            label: "ØªØ¹Ø¯ÙŠÙ„",
                             icon: (
                               <Pencil
                                 className={`${invoiceActionIcon}${isConfirmedInvoiceBodyEdit(inv) ? " text-red-600" : ""}`}
@@ -2342,42 +2185,29 @@ export function InvoicesPageClient({
                             danger: isConfirmedInvoiceBodyEdit(inv),
                           },
                           {
-                            id: "edit-settlement",
-                            label: "تحديث",
-                            icon: <RefreshCw className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
-                            onClick: () => openEdit(inv),
-                            disabled: archived || rowDisabled,
-                          },
-                          {
-                            id: "add-payment",
-                            label: "سند قبض",
-                            icon: (
-                              <FileText
-                                className={invoiceActionIcon}
-                                strokeWidth={2.25}
-                                aria-hidden
-                              />
-                            ),
-                            onClick: () => setPaymentReceiptTarget(inv),
+                            id: "collection",
+                            label: "Ø§Ù„ØªØ­ØµÙŠÙ„",
+                            icon: <Wallet className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
+                            onClick: () => openCollection(inv),
                             disabled: archived || rowDisabled,
                           },
                           {
                             id: "partial-claim",
-                            label: "تجزيئ الفاتورة / مطالبة جزء من فاتورة",
+                            label: "ØªØ¬Ø²ÙŠØ¦ Ø§Ù„ÙØ§ØªÙˆØ±Ø© / Ù…Ø·Ø§Ù„Ø¨Ø© Ø¬Ø²Ø¡ Ù…Ù† ÙØ§ØªÙˆØ±Ø©",
                             icon: <Split className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
                             onClick: () => setPartialClaimTarget(inv),
                             disabled: archived || rowDisabled || !canPartialClaim(inv),
                           },
                           {
                             id: "attachments",
-                            label: "مستندات مرافقة",
+                            label: "Ù…Ø³ØªÙ†Ø¯Ø§Øª Ù…Ø±Ø§ÙÙ‚Ø©",
                             icon: <Paperclip className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
                             onClick: () => void openAttachmentsModal(inv),
                             disabled: rowDisabled,
                           },
                           {
                             id: "mail",
-                            label: "إرسال",
+                            label: "Ø¥Ø±Ø³Ø§Ù„",
                             icon: busySend ? (
                               <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
                             ) : (
@@ -2388,7 +2218,7 @@ export function InvoicesPageClient({
                           },
                           {
                             id: "whatsapp",
-                            label: "إرسال عبر واتساب",
+                            label: "Ø¥Ø±Ø³Ø§Ù„ Ø¹Ø¨Ø± ÙˆØ§ØªØ³Ø§Ø¨",
                             icon: (
                               <MessageCircle
                                 className={`${invoiceActionIcon} text-emerald-600`}
@@ -2403,7 +2233,7 @@ export function InvoicesPageClient({
                             ? [
                                 {
                                   id: "wa-sender",
-                                  label: "إرسال مستند المرسل",
+                                  label: "Ø¥Ø±Ø³Ø§Ù„ Ù…Ø³ØªÙ†Ø¯ Ø§Ù„Ù…Ø±Ø³Ù„",
                                   icon: (
                                     <MessageCircle
                                       className={`${invoiceActionIcon} text-emerald-600`}
@@ -2416,7 +2246,7 @@ export function InvoicesPageClient({
                                 },
                                 {
                                   id: "wa-receiver",
-                                  label: "إرسال مستند المستلم",
+                                  label: "Ø¥Ø±Ø³Ø§Ù„ Ù…Ø³ØªÙ†Ø¯ Ø§Ù„Ù…Ø³ØªÙ„Ù…",
                                   icon: (
                                     <MessageCircle
                                       className={`${invoiceActionIcon} text-emerald-600`}
@@ -2431,7 +2261,7 @@ export function InvoicesPageClient({
                             : []),
                           {
                             id: "pdf",
-                            label: "تحميل PDF",
+                            label: "ØªØ­Ù…ÙŠÙ„ PDF",
                             icon: busyDl ? (
                               <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
                             ) : (
@@ -2442,7 +2272,7 @@ export function InvoicesPageClient({
                           },
                           {
                             id: "purchase-order-pdf",
-                            label: "تحميل طلب شراء",
+                            label: "ØªØ­Ù…ÙŠÙ„ Ø·Ù„Ø¨ Ø´Ø±Ø§Ø¡",
                             icon: busyPo ? (
                               <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
                             ) : (
@@ -2455,7 +2285,7 @@ export function InvoicesPageClient({
                             ? [
                                 {
                                   id: "credit-note",
-                                  label: "إشعار دائن (خصم)",
+                                  label: "Ø¥Ø´Ø¹Ø§Ø± Ø¯Ø§Ø¦Ù† (Ø®ØµÙ…)",
                                   icon: (
                                     <TrendingDown
                                       className={`${invoiceActionIcon} text-emerald-700`}
@@ -2468,7 +2298,7 @@ export function InvoicesPageClient({
                                 },
                                 {
                                   id: "debit-note",
-                                  label: "إشعار مدين (رفع)",
+                                  label: "Ø¥Ø´Ø¹Ø§Ø± Ù…Ø¯ÙŠÙ† (Ø±ÙØ¹)",
                                   icon: (
                                     <TrendingUp
                                       className={`${invoiceActionIcon} text-amber-700`}
@@ -2483,7 +2313,7 @@ export function InvoicesPageClient({
                             : []),
                           {
                             id: "archive",
-                            label: archived ? "استعادة من الأرشيف" : "أرشفة",
+                            label: archived ? "Ø§Ø³ØªØ¹Ø§Ø¯Ø© Ù…Ù† Ø§Ù„Ø£Ø±Ø´ÙŠÙ" : "Ø£Ø±Ø´ÙØ©",
                             icon: busyArch ? (
                               <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
                             ) : (
@@ -2494,7 +2324,7 @@ export function InvoicesPageClient({
                           },
                           {
                             id: "delete",
-                            label: "حذف",
+                            label: "Ø­Ø°Ù",
                             icon: busyDel ? (
                               <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
                             ) : (
@@ -2525,23 +2355,23 @@ export function InvoicesPageClient({
         <table className="w-full min-w-0 table-fixed divide-y divide-gray-200 text-sm [&_th]:break-words [&_td]:break-words">
           <thead className="bg-gray-50">
             <tr>
-              <th className="px-4 py-3 text-start font-semibold text-gray-700">رقم الفاتورة</th>
-              <th className="px-4 py-3 text-start font-semibold text-gray-700">عرض السعر</th>
-              <th className="px-4 py-3 text-start font-semibold text-gray-700">تاريخ الإصدار</th>
-              <th className="px-4 py-3 text-start font-semibold text-gray-700">الاستحقاق</th>
-              <th className="px-4 py-3 text-start font-semibold text-gray-700">العميل</th>
-              <th className="px-4 py-3 text-start font-semibold text-gray-700">من ← إلى</th>
-              <th className="px-4 py-3 text-start font-semibold text-gray-700">الإجمالي</th>
-              <th className="px-4 py-3 text-start font-semibold text-gray-700">المدفوع</th>
-              <th className="px-4 py-3 text-start font-semibold text-gray-700">الحالة</th>
-              <th className="px-4 py-3 text-start font-semibold text-gray-700">الإجراءات</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">Ø±Ù‚Ù… Ø§Ù„ÙØ§ØªÙˆØ±Ø©</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">Ø¹Ø±Ø¶ Ø§Ù„Ø³Ø¹Ø±</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">ØªØ§Ø±ÙŠØ® Ø§Ù„Ø¥ØµØ¯Ø§Ø±</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">Ø§Ù„Ø§Ø³ØªØ­Ù‚Ø§Ù‚</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">Ø§Ù„Ø¹Ù…ÙŠÙ„</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">Ù…Ù† â† Ø¥Ù„Ù‰</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">Ø§Ù„Ù…Ø¯ÙÙˆØ¹</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">Ø§Ù„Ø­Ø§Ù„Ø©</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">Ø§Ù„Ø¥Ø¬Ø±Ø§Ø¡Ø§Øª</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {filteredInvoices.length === 0 ? (
               <tr>
                 <td colSpan={10} className="px-4 py-10 text-center text-gray-500">
-                  لا توجد فواتير في هذا العرض. استخدم «تحويل إلى فاتورة» من عروض الأسعار، أو «إضافة فاتورة»، أو غيّر التصفية.
+                  Ù„Ø§ ØªÙˆØ¬Ø¯ ÙÙˆØ§ØªÙŠØ± ÙÙŠ Ù‡Ø°Ø§ Ø§Ù„Ø¹Ø±Ø¶. Ø§Ø³ØªØ®Ø¯Ù… Â«ØªØ­ÙˆÙŠÙ„ Ø¥Ù„Ù‰ ÙØ§ØªÙˆØ±Ø©Â» Ù…Ù† Ø¹Ø±ÙˆØ¶ Ø§Ù„Ø£Ø³Ø¹Ø§Ø±ØŒ Ø£Ùˆ Â«Ø¥Ø¶Ø§ÙØ© ÙØ§ØªÙˆØ±Ø©Â»ØŒ Ø£Ùˆ ØºÙŠÙ‘Ø± Ø§Ù„ØªØµÙÙŠØ©.
                 </td>
               </tr>
             ) : (
@@ -2567,7 +2397,7 @@ export function InvoicesPageClient({
                       ) : null}
                       {inv._count?.attachments ? (
                         <div className="mt-0.5 text-[11px] font-normal text-gray-500">
-                          مرفقات: {inv._count.attachments}
+                          Ù…Ø±ÙÙ‚Ø§Øª: {inv._count.attachments}
                         </div>
                       ) : null}
                     </td>
@@ -2575,7 +2405,7 @@ export function InvoicesPageClient({
                       {inv.convertedFromQuote ? (
                         <span className="font-mono text-xs text-brand-dark">{inv.convertedFromQuote.quoteNumber}</span>
                       ) : (
-                        <span className="text-gray-400">—</span>
+                        <span className="text-gray-400">â€”</span>
                       )}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-gray-600">{formatDate(inv.issueDate)}</td>
@@ -2600,14 +2430,14 @@ export function InvoicesPageClient({
                           items={[
                             {
                               id: "preview",
-                              label: "معاينة",
+                              label: "Ù…Ø¹Ø§ÙŠÙ†Ø©",
                               icon: <Eye className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
                               onClick: () => previewInvoicePdf(inv.id, inv.status === InvoiceStatus.PAID),
                               disabled: rowDisabled,
                             },
                             {
                               id: "edit-body",
-                              label: "تعديل",
+                              label: "ØªØ¹Ø¯ÙŠÙ„",
                               icon: (
                                 <Pencil
                                   className={`${invoiceActionIcon}${isConfirmedInvoiceBodyEdit(inv) ? " text-red-600" : ""}`}
@@ -2620,42 +2450,29 @@ export function InvoicesPageClient({
                               danger: isConfirmedInvoiceBodyEdit(inv),
                             },
                             {
-                              id: "edit-settlement",
-                              label: "تحديث",
-                              icon: <RefreshCw className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
-                              onClick: () => openEdit(inv),
-                              disabled: archived || rowDisabled,
-                            },
-                            {
-                              id: "add-payment",
-                              label: "سند قبض",
-                              icon: (
-                                <FileText
-                                  className={invoiceActionIcon}
-                                  strokeWidth={2.25}
-                                  aria-hidden
-                                />
-                              ),
-                              onClick: () => setPaymentReceiptTarget(inv),
+                              id: "collection",
+                              label: "Ø§Ù„ØªØ­ØµÙŠÙ„",
+                              icon: <Wallet className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
+                              onClick: () => openCollection(inv),
                               disabled: archived || rowDisabled,
                             },
                             {
                               id: "partial-claim",
-                              label: "تجزيئ الفاتورة / مطالبة جزء من فاتورة",
+                              label: "ØªØ¬Ø²ÙŠØ¦ Ø§Ù„ÙØ§ØªÙˆØ±Ø© / Ù…Ø·Ø§Ù„Ø¨Ø© Ø¬Ø²Ø¡ Ù…Ù† ÙØ§ØªÙˆØ±Ø©",
                               icon: <Split className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
                               onClick: () => setPartialClaimTarget(inv),
                               disabled: archived || rowDisabled || !canPartialClaim(inv),
                             },
                             {
                               id: "attachments",
-                              label: "مستندات مرافقة",
+                              label: "Ù…Ø³ØªÙ†Ø¯Ø§Øª Ù…Ø±Ø§ÙÙ‚Ø©",
                               icon: <Paperclip className={invoiceActionIcon} strokeWidth={2.25} aria-hidden />,
                               onClick: () => void openAttachmentsModal(inv),
                               disabled: rowDisabled,
                             },
                             {
                               id: "mail",
-                              label: "إرسال",
+                              label: "Ø¥Ø±Ø³Ø§Ù„",
                               icon: busySend ? (
                                 <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
                               ) : (
@@ -2666,7 +2483,7 @@ export function InvoicesPageClient({
                             },
                             {
                               id: "whatsapp",
-                              label: "إرسال عبر واتساب",
+                              label: "Ø¥Ø±Ø³Ø§Ù„ Ø¹Ø¨Ø± ÙˆØ§ØªØ³Ø§Ø¨",
                               icon: (
                                 <MessageCircle
                                   className={`${invoiceActionIcon} text-emerald-600`}
@@ -2681,7 +2498,7 @@ export function InvoicesPageClient({
                               ? [
                                   {
                                     id: "wa-sender",
-                                    label: "إرسال مستند المرسل",
+                                    label: "Ø¥Ø±Ø³Ø§Ù„ Ù…Ø³ØªÙ†Ø¯ Ø§Ù„Ù…Ø±Ø³Ù„",
                                     icon: (
                                       <MessageCircle
                                         className={`${invoiceActionIcon} text-emerald-600`}
@@ -2694,7 +2511,7 @@ export function InvoicesPageClient({
                                   },
                                   {
                                     id: "wa-receiver",
-                                    label: "إرسال مستند المستلم",
+                                    label: "Ø¥Ø±Ø³Ø§Ù„ Ù…Ø³ØªÙ†Ø¯ Ø§Ù„Ù…Ø³ØªÙ„Ù…",
                                     icon: (
                                       <MessageCircle
                                         className={`${invoiceActionIcon} text-emerald-600`}
@@ -2709,7 +2526,7 @@ export function InvoicesPageClient({
                               : []),
                             {
                               id: "pdf",
-                              label: "تحميل PDF",
+                              label: "ØªØ­Ù…ÙŠÙ„ PDF",
                               icon: busyDl ? (
                                 <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
                               ) : (
@@ -2720,7 +2537,7 @@ export function InvoicesPageClient({
                             },
                             {
                               id: "purchase-order-pdf",
-                              label: "تحميل طلب شراء",
+                              label: "ØªØ­Ù…ÙŠÙ„ Ø·Ù„Ø¨ Ø´Ø±Ø§Ø¡",
                               icon: busyPo ? (
                                 <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
                               ) : (
@@ -2733,7 +2550,7 @@ export function InvoicesPageClient({
                               ? [
                                   {
                                     id: "credit-note",
-                                    label: "إشعار دائن (خصم)",
+                                    label: "Ø¥Ø´Ø¹Ø§Ø± Ø¯Ø§Ø¦Ù† (Ø®ØµÙ…)",
                                     icon: (
                                       <TrendingDown
                                         className={`${invoiceActionIcon} text-emerald-700`}
@@ -2746,7 +2563,7 @@ export function InvoicesPageClient({
                                   },
                                   {
                                     id: "debit-note",
-                                    label: "إشعار مدين (رفع)",
+                                    label: "Ø¥Ø´Ø¹Ø§Ø± Ù…Ø¯ÙŠÙ† (Ø±ÙØ¹)",
                                     icon: (
                                       <TrendingUp
                                         className={`${invoiceActionIcon} text-amber-700`}
@@ -2761,7 +2578,7 @@ export function InvoicesPageClient({
                               : []),
                             {
                               id: "archive",
-                              label: archived ? "استعادة من الأرشيف" : "أرشفة",
+                              label: archived ? "Ø§Ø³ØªØ¹Ø§Ø¯Ø© Ù…Ù† Ø§Ù„Ø£Ø±Ø´ÙŠÙ" : "Ø£Ø±Ø´ÙØ©",
                               icon: busyArch ? (
                                 <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
                               ) : (
@@ -2772,7 +2589,7 @@ export function InvoicesPageClient({
                             },
                             {
                               id: "delete",
-                              label: "حذف",
+                              label: "Ø­Ø°Ù",
                               icon: busyDel ? (
                                 <Loader2 className={`${invoiceActionIcon} animate-spin`} strokeWidth={2.25} aria-hidden />
                               ) : (
@@ -2812,7 +2629,7 @@ export function InvoicesPageClient({
               <button
                 type="button"
                 className="absolute inset-0 cursor-default bg-slate-900/55 backdrop-blur-[2px]"
-                aria-label="إغلاق"
+                aria-label="Ø¥ØºÙ„Ø§Ù‚"
                 onClick={() => closeAdjustmentModal()}
               />
               <div className="fixed inset-0 z-10 overflow-y-auto overflow-x-hidden">
@@ -2824,38 +2641,38 @@ export function InvoicesPageClient({
                     <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
                       <div>
                         <h2 id="adjustment-note-title" className="text-lg font-bold text-brand-dark">
-                          {adjustmentModal.kind === "credit" ? "إشعار دائن (خصم)" : "إشعار مدين (رفع)"}
+                          {adjustmentModal.kind === "credit" ? "Ø¥Ø´Ø¹Ø§Ø± Ø¯Ø§Ø¦Ù† (Ø®ØµÙ…)" : "Ø¥Ø´Ø¹Ø§Ø± Ù…Ø¯ÙŠÙ† (Ø±ÙØ¹)"}
                         </h2>
                         <p className="mt-0.5 text-sm text-gray-600">
-                          للفاتورة{" "}
+                          Ù„Ù„ÙØ§ØªÙˆØ±Ø©{" "}
                           <span className="font-mono font-semibold text-brand-dark">
                             {adjustmentModal.invoice.invoiceNumber}
                           </span>{" "}
-                          — {adjustmentModal.invoice.client.name}
+                          â€” {adjustmentModal.invoice.client.name}
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => closeAdjustmentModal()}
                         className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
-                        aria-label="إغلاق"
+                        aria-label="Ø¥ØºÙ„Ø§Ù‚"
                       >
                         <X className="h-5 w-5" />
                       </button>
                     </div>
                     <div className="max-h-[min(80dvh,42rem)] space-y-4 overflow-y-auto px-6 py-5">
                       <div>
-                        <label className="mb-1 block text-sm font-medium text-gray-800">سبب الإشعار</label>
+                        <label className="mb-1 block text-sm font-medium text-gray-800">Ø³Ø¨Ø¨ Ø§Ù„Ø¥Ø´Ø¹Ø§Ø±</label>
                         <textarea
                           value={adjustmentReason}
                           onChange={(e) => setAdjustmentReason(e.target.value)}
                           rows={3}
                           className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-                          placeholder="مثال: خصم بسبب إرجاع جزئي، أو زيادة رسوم إضافية…"
+                          placeholder="Ù…Ø«Ø§Ù„: Ø®ØµÙ… Ø¨Ø³Ø¨Ø¨ Ø¥Ø±Ø¬Ø§Ø¹ Ø¬Ø²Ø¦ÙŠØŒ Ø£Ùˆ Ø²ÙŠØ§Ø¯Ø© Ø±Ø³ÙˆÙ… Ø¥Ø¶Ø§ÙÙŠØ©â€¦"
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-sm font-medium text-gray-800">تاريخ الإصدار</label>
+                        <label className="mb-1 block text-sm font-medium text-gray-800">ØªØ§Ø±ÙŠØ® Ø§Ù„Ø¥ØµØ¯Ø§Ø±</label>
                         <input
                           type="date"
                           value={adjustmentIssueDate}
@@ -2868,11 +2685,11 @@ export function InvoicesPageClient({
                         <table className="min-w-full divide-y divide-gray-100 text-xs">
                           <thead className="bg-gray-50">
                             <tr>
-                              <th className="px-2 py-2 text-start font-semibold text-gray-700">✓</th>
-                              <th className="px-2 py-2 text-start font-semibold text-gray-700">الوصف</th>
-                              <th className="px-2 py-2 text-start font-semibold text-gray-700">كمية</th>
-                              <th className="px-2 py-2 text-start font-semibold text-gray-700">سعر</th>
-                              <th className="px-2 py-2 text-start font-semibold text-gray-700">خصم</th>
+                              <th className="px-2 py-2 text-start font-semibold text-gray-700">âœ“</th>
+                              <th className="px-2 py-2 text-start font-semibold text-gray-700">Ø§Ù„ÙˆØµÙ</th>
+                              <th className="px-2 py-2 text-start font-semibold text-gray-700">ÙƒÙ…ÙŠØ©</th>
+                              <th className="px-2 py-2 text-start font-semibold text-gray-700">Ø³Ø¹Ø±</th>
+                              <th className="px-2 py-2 text-start font-semibold text-gray-700">Ø®ØµÙ…</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-gray-100">
@@ -2907,7 +2724,7 @@ export function InvoicesPageClient({
                                   />
                                   {(line.hsCode || line.origin) && (
                                     <p className="mt-1 text-[10px] text-gray-500">
-                                      HS {line.hsCode || "—"} · {line.origin || "—"}
+                                      HS {line.hsCode || "â€”"} Â· {line.origin || "â€”"}
                                     </p>
                                   )}
                                 </td>
@@ -2971,7 +2788,7 @@ export function InvoicesPageClient({
                         </table>
                       </div>
                       <p className="text-xs text-gray-500">
-                        نسبة الضريبة المطبقة على الإشعار هي نفس نسبة الفاتورة الأصلية ({adjustmentModal.invoice.taxRate}
+                        Ù†Ø³Ø¨Ø© Ø§Ù„Ø¶Ø±ÙŠØ¨Ø© Ø§Ù„Ù…Ø·Ø¨Ù‚Ø© Ø¹Ù„Ù‰ Ø§Ù„Ø¥Ø´Ø¹Ø§Ø± Ù‡ÙŠ Ù†ÙØ³ Ù†Ø³Ø¨Ø© Ø§Ù„ÙØ§ØªÙˆØ±Ø© Ø§Ù„Ø£ØµÙ„ÙŠØ© ({adjustmentModal.invoice.taxRate}
                         %).
                       </p>
                     </div>
@@ -2982,7 +2799,7 @@ export function InvoicesPageClient({
                         disabled={adjustmentSaving}
                         className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                       >
-                        إلغاء
+                        Ø¥Ù„ØºØ§Ø¡
                       </button>
                       <button
                         type="button"
@@ -2991,7 +2808,7 @@ export function InvoicesPageClient({
                         className="inline-flex items-center gap-2 rounded-lg bg-brand-light px-4 py-2 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-50"
                       >
                         {adjustmentSaving ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-                        {adjustmentSaving ? "جاري الحفظ…" : "إنشاء الإشعار"}
+                        {adjustmentSaving ? "Ø¬Ø§Ø±ÙŠ Ø§Ù„Ø­ÙØ¸â€¦" : "Ø¥Ù†Ø´Ø§Ø¡ Ø§Ù„Ø¥Ø´Ø¹Ø§Ø±"}
                       </button>
                     </div>
                   </div>
@@ -3032,12 +2849,12 @@ export function InvoicesPageClient({
                     <div className="flex shrink-0 items-center justify-between border-b border-gray-200 bg-gradient-to-l from-white to-gray-50/90 px-5 py-4">
                       <h2 id="add-invoice-title" className="text-lg font-bold text-brand-dark">
                         {editingInvoiceId && editingInvoiceNumber
-                          ? `تعديل فاتورة ${editingInvoiceNumber}`
+                          ? `ØªØ¹Ø¯ÙŠÙ„ ÙØ§ØªÙˆØ±Ø© ${editingInvoiceNumber}`
                           : docType === "STORAGE"
-                            ? "إضافة فاتورة تخزين"
+                            ? "Ø¥Ø¶Ø§ÙØ© ÙØ§ØªÙˆØ±Ø© ØªØ®Ø²ÙŠÙ†"
                             : docType === "SHIPPING"
-                              ? "إضافة فاتورة شحن"
-                              : "إضافة فاتورة"}
+                              ? "Ø¥Ø¶Ø§ÙØ© ÙØ§ØªÙˆØ±Ø© Ø´Ø­Ù†"
+                              : "Ø¥Ø¶Ø§ÙØ© ÙØ§ØªÙˆØ±Ø©"}
                       </h2>
                       <button
                         type="button"
@@ -3048,7 +2865,7 @@ export function InvoicesPageClient({
                           setAddOpen(false);
                         }}
                         className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100"
-                        aria-label="إغلاق"
+                        aria-label="Ø¥ØºÙ„Ø§Ù‚"
                       >
                         <X className="h-5 w-5" />
                       </button>
@@ -3058,7 +2875,7 @@ export function InvoicesPageClient({
                       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 sm:py-5 [scrollbar-gutter:stable]">
                         <div className="grid gap-4 sm:grid-cols-2">
                           <div className="sm:col-span-2">
-                            <p className="text-sm font-semibold text-brand-dark">نوع المستند</p>
+                            <p className="text-sm font-semibold text-brand-dark">Ù†ÙˆØ¹ Ø§Ù„Ù…Ø³ØªÙ†Ø¯</p>
                             <div className="mt-2 grid gap-2 sm:grid-cols-3">
                               <button
                                 type="button"
@@ -3069,7 +2886,7 @@ export function InvoicesPageClient({
                                     : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
                                 }`}
                               >
-                                فاتورة (افتراضي)
+                                ÙØ§ØªÙˆØ±Ø© (Ø§ÙØªØ±Ø§Ø¶ÙŠ)
                               </button>
                               <button
                                 type="button"
@@ -3080,7 +2897,7 @@ export function InvoicesPageClient({
                                     : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
                                 }`}
                               >
-                                فاتورة تخزين
+                                ÙØ§ØªÙˆØ±Ø© ØªØ®Ø²ÙŠÙ†
                               </button>
                               <button
                                 type="button"
@@ -3094,15 +2911,15 @@ export function InvoicesPageClient({
                                     : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
                                 }`}
                               >
-                                فاتورة شحن
+                                ÙØ§ØªÙˆØ±Ø© Ø´Ø­Ù†
                               </button>
                             </div>
                             <p className="mt-2 text-xs text-gray-500">
-                              التخزين: إدخال فترة من/إلى يدوياً. الشحن: المُرسل = العميل (هاتفه يُستنسخ تلقائياً، كل الحقول قابلة للتعديل).
+                              Ø§Ù„ØªØ®Ø²ÙŠÙ†: Ø¥Ø¯Ø®Ø§Ù„ ÙØªØ±Ø© Ù…Ù†/Ø¥Ù„Ù‰ ÙŠØ¯ÙˆÙŠØ§Ù‹. Ø§Ù„Ø´Ø­Ù†: Ø§Ù„Ù…ÙØ±Ø³Ù„ = Ø§Ù„Ø¹Ù…ÙŠÙ„ (Ù‡Ø§ØªÙÙ‡ ÙŠÙØ³ØªÙ†Ø³Ø® ØªÙ„Ù‚Ø§Ø¦ÙŠØ§Ù‹ØŒ ÙƒÙ„ Ø§Ù„Ø­Ù‚ÙˆÙ„ Ù‚Ø§Ø¨Ù„Ø© Ù„Ù„ØªØ¹Ø¯ÙŠÙ„).
                             </p>
                           </div>
                           <div className="sm:col-span-2">
-                            <p className="text-sm font-semibold text-brand-dark">نوع الفاتورة</p>
+                            <p className="text-sm font-semibold text-brand-dark">Ù†ÙˆØ¹ Ø§Ù„ÙØ§ØªÙˆØ±Ø©</p>
                             <div className="mt-2 grid gap-2 sm:grid-cols-2">
                               <button
                                 type="button"
@@ -3117,7 +2934,7 @@ export function InvoicesPageClient({
                                     : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
                                 }`}
                               >
-                                محلية
+                                Ù…Ø­Ù„ÙŠØ©
                               </button>
                               <button
                                 type="button"
@@ -3132,15 +2949,15 @@ export function InvoicesPageClient({
                                     : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
                                 }`}
                               >
-                                دولية
+                                Ø¯ÙˆÙ„ÙŠØ©
                               </button>
                             </div>
                             <p className="mt-2 text-xs text-gray-500">
-                              الدولية: تتطلب HS Code وأصل البضاعة لكل بند، وتُظهر مسار الشحن. المحلية: بدون HS/Origin، والمسار اختياري.
+                              Ø§Ù„Ø¯ÙˆÙ„ÙŠØ©: ØªØªØ·Ù„Ø¨ HS Code ÙˆØ£ØµÙ„ Ø§Ù„Ø¨Ø¶Ø§Ø¹Ø© Ù„ÙƒÙ„ Ø¨Ù†Ø¯ØŒ ÙˆØªÙØ¸Ù‡Ø± Ù…Ø³Ø§Ø± Ø§Ù„Ø´Ø­Ù†. Ø§Ù„Ù…Ø­Ù„ÙŠØ©: Ø¨Ø¯ÙˆÙ† HS/OriginØŒ ÙˆØ§Ù„Ù…Ø³Ø§Ø± Ø§Ø®ØªÙŠØ§Ø±ÙŠ.
                             </p>
                           </div>
                           <div>
-                            <label className="mb-1 block text-sm font-medium text-gray-700">العملة</label>
+                            <label className="mb-1 block text-sm font-medium text-gray-700">Ø§Ù„Ø¹Ù…Ù„Ø©</label>
                             <select
                               value={currency}
                               onChange={(e) => {
@@ -3161,7 +2978,7 @@ export function InvoicesPageClient({
                             </select>
                           </div>
                           <div>
-                            <label className="mb-1 block text-sm font-medium text-gray-700">نسبة الضريبة (VAT) %</label>
+                            <label className="mb-1 block text-sm font-medium text-gray-700">Ù†Ø³Ø¨Ø© Ø§Ù„Ø¶Ø±ÙŠØ¨Ø© (VAT) %</label>
                             <input
                               type="number"
                               inputMode="decimal"
@@ -3170,14 +2987,14 @@ export function InvoicesPageClient({
                               step="any"
                               value={taxRate}
                               onChange={(e) => setTaxRate(e.target.value)}
-                              placeholder="مثال: 15"
+                              placeholder="Ù…Ø«Ø§Ù„: 15"
                               className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                               dir="ltr"
                               lang="en"
                             />
                           </div>
                       <div>
-                        <label className="mb-1 block text-sm font-medium text-gray-700">تاريخ الفاتورة</label>
+                        <label className="mb-1 block text-sm font-medium text-gray-700">ØªØ§Ø±ÙŠØ® Ø§Ù„ÙØ§ØªÙˆØ±Ø©</label>
                         <input
                           type="date"
                           value={issueDate}
@@ -3203,34 +3020,34 @@ export function InvoicesPageClient({
                           {quickAddOpen ? (
                             <div className="sm:col-span-2 rounded-xl border border-gray-200 bg-gray-50/60 p-4">
                               <div className="flex items-center justify-between gap-3">
-                                <p className="text-sm font-semibold text-gray-800">إضافة سريعة</p>
+                                <p className="text-sm font-semibold text-gray-800">Ø¥Ø¶Ø§ÙØ© Ø³Ø±ÙŠØ¹Ø©</p>
                                 <button
                                   type="button"
                                   onClick={() => setQuickAddOpen(false)}
                                   className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100"
-                                  aria-label="إغلاق"
+                                  aria-label="Ø¥ØºÙ„Ø§Ù‚"
                                 >
                                   <X className="h-4 w-4" />
                                 </button>
                               </div>
                               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                                 <div>
-                                  <label className="mb-1 block text-sm font-medium text-gray-700">اسم العميل</label>
+                                  <label className="mb-1 block text-sm font-medium text-gray-700">Ø§Ø³Ù… Ø§Ù„Ø¹Ù…ÙŠÙ„</label>
                                   <input
                                     value={quickAddName}
                                     onChange={(e) => setQuickAddName(e.target.value)}
                                     className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                                    placeholder="مثال: شركة TAMZ"
+                                    placeholder="Ù…Ø«Ø§Ù„: Ø´Ø±ÙƒØ© TAMZ"
                                     required
                                   />
                                 </div>
                                 <div>
-                                  <label className="mb-1 block text-sm font-medium text-gray-700">رقم التواصل</label>
+                                  <label className="mb-1 block text-sm font-medium text-gray-700">Ø±Ù‚Ù… Ø§Ù„ØªÙˆØ§ØµÙ„</label>
                                   <input
                                     value={quickAddContact}
                                     onChange={(e) => setQuickAddContact(e.target.value)}
                                     className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                                    placeholder="+966…"
+                                    placeholder="+966â€¦"
                                     dir="ltr"
                                     lang="en"
                                     required
@@ -3244,20 +3061,20 @@ export function InvoicesPageClient({
                                   disabled={quickAddSaving}
                                   className="rounded-lg bg-brand-dark px-4 py-2 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
                                 >
-                                  {quickAddSaving ? "جاري الإضافة…" : "إضافة"}
+                                  {quickAddSaving ? "Ø¬Ø§Ø±ÙŠ Ø§Ù„Ø¥Ø¶Ø§ÙØ©â€¦" : "Ø¥Ø¶Ø§ÙØ©"}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setQuickAddOpen(false)}
                                   className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
                                 >
-                                  إلغاء
+                                  Ø¥Ù„ØºØ§Ø¡
                                 </button>
                               </div>
                             </div>
                           ) : null}
                           <div>
-                            <label className="mb-1 block text-sm font-medium text-gray-700">تاريخ الاستحقاق</label>
+                            <label className="mb-1 block text-sm font-medium text-gray-700">ØªØ§Ø±ÙŠØ® Ø§Ù„Ø§Ø³ØªØ­Ù‚Ø§Ù‚</label>
                             <input
                               type="date"
                               value={dueDate}
@@ -3266,7 +3083,7 @@ export function InvoicesPageClient({
                             />
                           </div>
                           <div>
-                            <label className="mb-1 block text-sm font-medium text-gray-700">ملاحظات (اختياري)</label>
+                            <label className="mb-1 block text-sm font-medium text-gray-700">Ù…Ù„Ø§Ø­Ø¸Ø§Øª (Ø§Ø®ØªÙŠØ§Ø±ÙŠ)</label>
                             <textarea
                               value={notes}
                               onChange={(e) => setNotes(e.target.value)}
@@ -3278,11 +3095,11 @@ export function InvoicesPageClient({
 
                         {docType === "STORAGE" ? (
                           <div className="rounded-lg border border-gray-200 bg-amber-50/40 p-4">
-                            <p className="text-sm font-semibold text-brand-dark">فترة التخزين</p>
-                            <p className="mt-1 text-xs text-gray-600">أدخل تواريخ بداية ونهاية الفترة يدوياً.</p>
+                            <p className="text-sm font-semibold text-brand-dark">ÙØªØ±Ø© Ø§Ù„ØªØ®Ø²ÙŠÙ†</p>
+                            <p className="mt-1 text-xs text-gray-600">Ø£Ø¯Ø®Ù„ ØªÙˆØ§Ø±ÙŠØ® Ø¨Ø¯Ø§ÙŠØ© ÙˆÙ†Ù‡Ø§ÙŠØ© Ø§Ù„ÙØªØ±Ø© ÙŠØ¯ÙˆÙŠØ§Ù‹.</p>
                             <div className="mt-3 grid gap-3 sm:grid-cols-2">
                               <div>
-                                <label className="mb-1 block text-sm font-medium text-gray-700">من تاريخ</label>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">Ù…Ù† ØªØ§Ø±ÙŠØ®</label>
                                 <input
                                   type="date"
                                   value={periodFrom}
@@ -3292,7 +3109,7 @@ export function InvoicesPageClient({
                                 />
                               </div>
                               <div>
-                                <label className="mb-1 block text-sm font-medium text-gray-700">إلى تاريخ</label>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">Ø¥Ù„Ù‰ ØªØ§Ø±ÙŠØ®</label>
                                 <input
                                   type="date"
                                   value={periodTo}
@@ -3307,13 +3124,13 @@ export function InvoicesPageClient({
 
                         {docType === "SHIPPING" ? (
                           <div className="rounded-lg border border-gray-200 bg-indigo-50/40 p-4">
-                            <p className="text-sm font-semibold text-brand-dark">بيانات الشحن (المُرسل / المستلم)</p>
+                            <p className="text-sm font-semibold text-brand-dark">Ø¨ÙŠØ§Ù†Ø§Øª Ø§Ù„Ø´Ø­Ù† (Ø§Ù„Ù…ÙØ±Ø³Ù„ / Ø§Ù„Ù…Ø³ØªÙ„Ù…)</p>
                             <p className="mt-1 text-xs text-gray-600">
-                              اختر ما إذا كان العميل هو المُرسل أو المستلم. افتراضياً العميل = المستلم.
+                              Ø§Ø®ØªØ± Ù…Ø§ Ø¥Ø°Ø§ ÙƒØ§Ù† Ø§Ù„Ø¹Ù…ÙŠÙ„ Ù‡Ùˆ Ø§Ù„Ù…ÙØ±Ø³Ù„ Ø£Ùˆ Ø§Ù„Ù…Ø³ØªÙ„Ù…. Ø§ÙØªØ±Ø§Ø¶ÙŠØ§Ù‹ Ø§Ù„Ø¹Ù…ÙŠÙ„ = Ø§Ù„Ù…Ø³ØªÙ„Ù….
                             </p>
                             <div className="mt-3 grid gap-3 sm:grid-cols-2">
                               <div>
-                                <label className="mb-1 block text-sm font-medium text-gray-700">العميل هو</label>
+                                <label className="mb-1 block text-sm font-medium text-gray-700">Ø§Ù„Ø¹Ù…ÙŠÙ„ Ù‡Ùˆ</label>
                                 <select
                                   value={shippingClientRole}
                                   onChange={(e) => {
@@ -3324,23 +3141,23 @@ export function InvoicesPageClient({
                                   }}
                                   className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                                 >
-                                  <option value="RECEIVER">المستلم (افتراضي)</option>
-                                  <option value="SENDER">المُرسل</option>
+                                  <option value="RECEIVER">Ø§Ù„Ù…Ø³ØªÙ„Ù… (Ø§ÙØªØ±Ø§Ø¶ÙŠ)</option>
+                                  <option value="SENDER">Ø§Ù„Ù…ÙØ±Ø³Ù„</option>
                                 </select>
                               </div>
                               <div>
                                 <label className="mb-1 block text-sm font-medium text-gray-700">
-                                  {shippingClientRole === "SENDER" ? "المُرسل (العميل)" : "المستلم (العميل)"}
+                                  {shippingClientRole === "SENDER" ? "Ø§Ù„Ù…ÙØ±Ø³Ù„ (Ø§Ù„Ø¹Ù…ÙŠÙ„)" : "Ø§Ù„Ù…Ø³ØªÙ„Ù… (Ø§Ù„Ø¹Ù…ÙŠÙ„)"}
                                 </label>
                                 <input
-                                  value={selectedClient?.company ? `${selectedClient.name} (${selectedClient.company})` : (selectedClient?.name ?? "—")}
+                                  value={selectedClient?.company ? `${selectedClient.name} (${selectedClient.company})` : (selectedClient?.name ?? "â€”")}
                                   readOnly
                                   className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-gray-700"
                                 />
                               </div>
                               <div>
                                 <label className="mb-1 block text-sm font-medium text-gray-700">
-                                  {shippingClientRole === "SENDER" ? "هاتف المُرسل" : "هاتف المُرسل (غير العميل)"}
+                                  {shippingClientRole === "SENDER" ? "Ù‡Ø§ØªÙ Ø§Ù„Ù…ÙØ±Ø³Ù„" : "Ù‡Ø§ØªÙ Ø§Ù„Ù…ÙØ±Ø³Ù„ (ØºÙŠØ± Ø§Ù„Ø¹Ù…ÙŠÙ„)"}
                                 </label>
                                 <input
                                   value={senderPhone}
@@ -3348,24 +3165,24 @@ export function InvoicesPageClient({
                                     setSenderPhoneTouched(true);
                                     setSenderPhone(e.target.value);
                                   }}
-                                  placeholder={selectedClientPhone ? "" : "لا يوجد رقم للمُرسل — أدخله يدوياً"}
+                                  placeholder={selectedClientPhone ? "" : "Ù„Ø§ ÙŠÙˆØ¬Ø¯ Ø±Ù‚Ù… Ù„Ù„Ù…ÙØ±Ø³Ù„ â€” Ø£Ø¯Ø®Ù„Ù‡ ÙŠØ¯ÙˆÙŠØ§Ù‹"}
                                   className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                                   dir="ltr"
                                   lang="en"
                                 />
                                 {shippingClientRole === "SENDER" ? (
                                   !selectedClientPhone ? (
-                                    <p className="mt-1 text-xs text-amber-700">لا يوجد رقم تواصل محفوظ لهذا العميل.</p>
+                                    <p className="mt-1 text-xs text-amber-700">Ù„Ø§ ÙŠÙˆØ¬Ø¯ Ø±Ù‚Ù… ØªÙˆØ§ØµÙ„ Ù…Ø­ÙÙˆØ¸ Ù„Ù‡Ø°Ø§ Ø§Ù„Ø¹Ù…ÙŠÙ„.</p>
                                   ) : (
-                                    <p className="mt-1 text-xs text-gray-500">تم استنساخ الرقم من ملف العميل — يمكنك تعديله.</p>
+                                    <p className="mt-1 text-xs text-gray-500">ØªÙ… Ø§Ø³ØªÙ†Ø³Ø§Ø® Ø§Ù„Ø±Ù‚Ù… Ù…Ù† Ù…Ù„Ù Ø§Ù„Ø¹Ù…ÙŠÙ„ â€” ÙŠÙ…ÙƒÙ†Ùƒ ØªØ¹Ø¯ÙŠÙ„Ù‡.</p>
                                   )
                                 ) : (
-                                  <p className="mt-1 text-xs text-gray-500">أدخل رقم المُرسل يدوياً (العميل هنا هو المستلم).</p>
+                                  <p className="mt-1 text-xs text-gray-500">Ø£Ø¯Ø®Ù„ Ø±Ù‚Ù… Ø§Ù„Ù…ÙØ±Ø³Ù„ ÙŠØ¯ÙˆÙŠØ§Ù‹ (Ø§Ù„Ø¹Ù…ÙŠÙ„ Ù‡Ù†Ø§ Ù‡Ùˆ Ø§Ù„Ù…Ø³ØªÙ„Ù…).</p>
                                 )}
                               </div>
                               <div>
                                 <label className="mb-1 block text-sm font-medium text-gray-700">
-                                  اسم المستلم{shippingClientRole === "RECEIVER" ? " (العميل)" : ""}
+                                  Ø§Ø³Ù… Ø§Ù„Ù…Ø³ØªÙ„Ù…{shippingClientRole === "RECEIVER" ? " (Ø§Ù„Ø¹Ù…ÙŠÙ„)" : ""}
                                 </label>
                                 <input
                                   value={receiverName}
@@ -3373,7 +3190,7 @@ export function InvoicesPageClient({
                                     setReceiverTouched(true);
                                     setReceiverName(e.target.value);
                                   }}
-                                  placeholder="اسم المستلم"
+                                  placeholder="Ø§Ø³Ù… Ø§Ù„Ù…Ø³ØªÙ„Ù…"
                                   className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                                   required
                                   readOnly={shippingClientRole === "RECEIVER"}
@@ -3381,7 +3198,7 @@ export function InvoicesPageClient({
                               </div>
                               <div>
                                 <label className="mb-1 block text-sm font-medium text-gray-700">
-                                  رقم تواصل المستلم{shippingClientRole === "RECEIVER" ? " (العميل)" : ""}
+                                  Ø±Ù‚Ù… ØªÙˆØ§ØµÙ„ Ø§Ù„Ù…Ø³ØªÙ„Ù…{shippingClientRole === "RECEIVER" ? " (Ø§Ù„Ø¹Ù…ÙŠÙ„)" : ""}
                                 </label>
                                 <input
                                   value={receiverPhone}
@@ -3389,7 +3206,7 @@ export function InvoicesPageClient({
                                     setReceiverTouched(true);
                                     setReceiverPhone(e.target.value);
                                   }}
-                                  placeholder="+966…"
+                                  placeholder="+966â€¦"
                                   className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                                   dir="ltr"
                                   lang="en"
@@ -3402,27 +3219,27 @@ export function InvoicesPageClient({
 
                         {isInternational ? (
                           <div className="rounded-lg border border-gray-200 bg-sky-50/40 p-4">
-                            <p className="text-sm font-semibold text-brand-dark">مسار الشحن (من / إلى)</p>
+                            <p className="text-sm font-semibold text-brand-dark">Ù…Ø³Ø§Ø± Ø§Ù„Ø´Ø­Ù† (Ù…Ù† / Ø¥Ù„Ù‰)</p>
                             {operatingCountries.length === 0 ? (
                               <p className="mt-2 text-sm text-amber-800">
-                                لا توجد دول معتمدة. افتح{" "}
+                                Ù„Ø§ ØªÙˆØ¬Ø¯ Ø¯ÙˆÙ„ Ù…Ø¹ØªÙ…Ø¯Ø©. Ø§ÙØªØ­{" "}
                                 <a href="/dashboard/settings" className="font-semibold underline hover:text-brand-dark">
-                                  الإعدادات
+                                  Ø§Ù„Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª
                                 </a>{" "}
-                                وأضف دولاً أولاً.
+                                ÙˆØ£Ø¶Ù Ø¯ÙˆÙ„Ø§Ù‹ Ø£ÙˆÙ„Ø§Ù‹.
                               </p>
                             ) : (
                               <div className="mt-3 grid gap-4 sm:grid-cols-2">
                               <div className="space-y-3 rounded-md border border-white/80 bg-white/90 p-3 shadow-sm">
-                                <p className="text-xs font-bold uppercase tracking-wide text-gray-500">من</p>
+                                <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Ù…Ù†</p>
                                 <div>
-                                  <label className="mb-1 block text-xs font-medium text-gray-700">الدولة</label>
+                                  <label className="mb-1 block text-xs font-medium text-gray-700">Ø§Ù„Ø¯ÙˆÙ„Ø©</label>
                                   <select
                                     value={addFromCountry}
                                     onChange={(e) => setAddFromCountry(e.target.value)}
                                     className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                                   >
-                                    <option value="">— اختر الدولة —</option>
+                                    <option value="">â€” Ø§Ø®ØªØ± Ø§Ù„Ø¯ÙˆÙ„Ø© â€”</option>
                                     {operatingCountries.map((c) => (
                                       <option key={c} value={c}>
                                         {c}
@@ -3432,27 +3249,27 @@ export function InvoicesPageClient({
                                 </div>
                                 <div>
                                   <label className="mb-1 block text-xs font-medium text-gray-700">
-                                    المدينة <span className="font-normal text-gray-500">(اختياري)</span>
+                                    Ø§Ù„Ù…Ø¯ÙŠÙ†Ø© <span className="font-normal text-gray-500">(Ø§Ø®ØªÙŠØ§Ø±ÙŠ)</span>
                                   </label>
                                   <input
                                     type="text"
                                     value={addFromCity}
                                     onChange={(e) => setAddFromCity(e.target.value)}
-                                    placeholder="مثال: الرياض"
+                                    placeholder="Ù…Ø«Ø§Ù„: Ø§Ù„Ø±ÙŠØ§Ø¶"
                                     className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                                   />
                                 </div>
                               </div>
                               <div className="space-y-3 rounded-md border border-white/80 bg-white/90 p-3 shadow-sm">
-                                <p className="text-xs font-bold uppercase tracking-wide text-gray-500">إلى</p>
+                                <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Ø¥Ù„Ù‰</p>
                                 <div>
-                                  <label className="mb-1 block text-xs font-medium text-gray-700">الدولة</label>
+                                  <label className="mb-1 block text-xs font-medium text-gray-700">Ø§Ù„Ø¯ÙˆÙ„Ø©</label>
                                   <select
                                     value={addToCountry}
                                     onChange={(e) => setAddToCountry(e.target.value)}
                                     className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                                   >
-                                    <option value="">— اختر الدولة —</option>
+                                    <option value="">â€” Ø§Ø®ØªØ± Ø§Ù„Ø¯ÙˆÙ„Ø© â€”</option>
                                     {operatingCountries.map((c) => (
                                       <option key={`to-${c}`} value={c}>
                                         {c}
@@ -3462,13 +3279,13 @@ export function InvoicesPageClient({
                                 </div>
                                 <div>
                                   <label className="mb-1 block text-xs font-medium text-gray-700">
-                                    المدينة <span className="font-normal text-gray-500">(اختياري)</span>
+                                    Ø§Ù„Ù…Ø¯ÙŠÙ†Ø© <span className="font-normal text-gray-500">(Ø§Ø®ØªÙŠØ§Ø±ÙŠ)</span>
                                   </label>
                                   <input
                                     type="text"
                                     value={addToCity}
                                     onChange={(e) => setAddToCity(e.target.value)}
-                                    placeholder="مثال: الخبر"
+                                    placeholder="Ù…Ø«Ø§Ù„: Ø§Ù„Ø®Ø¨Ø±"
                                     className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                                   />
                                 </div>
@@ -3479,7 +3296,7 @@ export function InvoicesPageClient({
                         ) : (
                           <div className="rounded-lg border border-gray-200 bg-sky-50/40 p-4">
                             <div className="flex flex-wrap items-center justify-between gap-3">
-                              <p className="text-sm font-semibold text-brand-dark">مسار الشحن (اختياري)</p>
+                              <p className="text-sm font-semibold text-brand-dark">Ù…Ø³Ø§Ø± Ø§Ù„Ø´Ø­Ù† (Ø§Ø®ØªÙŠØ§Ø±ÙŠ)</p>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -3496,30 +3313,30 @@ export function InvoicesPageClient({
                                 }}
                                 className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
                               >
-                                {routeEnabled ? "إخفاء المسار" : "إضافة مسار"}
+                                {routeEnabled ? "Ø¥Ø®ÙØ§Ø¡ Ø§Ù„Ù…Ø³Ø§Ø±" : "Ø¥Ø¶Ø§ÙØ© Ù…Ø³Ø§Ø±"}
                               </button>
                             </div>
                             {routeEnabled ? (
                               operatingCountries.length === 0 ? (
                                 <p className="mt-2 text-sm text-amber-800">
-                                  لا توجد دول معتمدة. افتح{" "}
+                                  Ù„Ø§ ØªÙˆØ¬Ø¯ Ø¯ÙˆÙ„ Ù…Ø¹ØªÙ…Ø¯Ø©. Ø§ÙØªØ­{" "}
                                   <a href="/dashboard/settings" className="font-semibold underline hover:text-brand-dark">
-                                    الإعدادات
+                                    Ø§Ù„Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª
                                   </a>{" "}
-                                  وأضف دولاً أولاً.
+                                  ÙˆØ£Ø¶Ù Ø¯ÙˆÙ„Ø§Ù‹ Ø£ÙˆÙ„Ø§Ù‹.
                                 </p>
                               ) : (
                                 <div className="mt-3 grid gap-4 sm:grid-cols-2">
                                   <div className="space-y-3 rounded-md border border-white/80 bg-white/90 p-3 shadow-sm">
-                                    <p className="text-xs font-bold uppercase tracking-wide text-gray-500">من</p>
+                                    <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Ù…Ù†</p>
                                     <div>
-                                      <label className="mb-1 block text-xs font-medium text-gray-700">الدولة</label>
+                                      <label className="mb-1 block text-xs font-medium text-gray-700">Ø§Ù„Ø¯ÙˆÙ„Ø©</label>
                                       <select
                                         value={addFromCountry}
                                         onChange={(e) => setAddFromCountry(e.target.value)}
                                         className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                                       >
-                                        <option value="">— اختر الدولة —</option>
+                                        <option value="">â€” Ø§Ø®ØªØ± Ø§Ù„Ø¯ÙˆÙ„Ø© â€”</option>
                                         {operatingCountries.map((c) => (
                                           <option key={c} value={c}>
                                             {c}
@@ -3529,27 +3346,27 @@ export function InvoicesPageClient({
                                     </div>
                                     <div>
                                       <label className="mb-1 block text-xs font-medium text-gray-700">
-                                        المدينة <span className="font-normal text-gray-500">(اختياري)</span>
+                                        Ø§Ù„Ù…Ø¯ÙŠÙ†Ø© <span className="font-normal text-gray-500">(Ø§Ø®ØªÙŠØ§Ø±ÙŠ)</span>
                                       </label>
                                       <input
                                         type="text"
                                         value={addFromCity}
                                         onChange={(e) => setAddFromCity(e.target.value)}
-                                        placeholder="مثال: الرياض"
+                                        placeholder="Ù…Ø«Ø§Ù„: Ø§Ù„Ø±ÙŠØ§Ø¶"
                                         className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                                       />
                                     </div>
                                   </div>
                                   <div className="space-y-3 rounded-md border border-white/80 bg-white/90 p-3 shadow-sm">
-                                    <p className="text-xs font-bold uppercase tracking-wide text-gray-500">إلى</p>
+                                    <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Ø¥Ù„Ù‰</p>
                                     <div>
-                                      <label className="mb-1 block text-xs font-medium text-gray-700">الدولة</label>
+                                      <label className="mb-1 block text-xs font-medium text-gray-700">Ø§Ù„Ø¯ÙˆÙ„Ø©</label>
                                       <select
                                         value={addToCountry}
                                         onChange={(e) => setAddToCountry(e.target.value)}
                                         className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                                       >
-                                        <option value="">— اختر الدولة —</option>
+                                        <option value="">â€” Ø§Ø®ØªØ± Ø§Ù„Ø¯ÙˆÙ„Ø© â€”</option>
                                         {operatingCountries.map((c) => (
                                           <option key={`to-${c}`} value={c}>
                                             {c}
@@ -3559,13 +3376,13 @@ export function InvoicesPageClient({
                                     </div>
                                     <div>
                                       <label className="mb-1 block text-xs font-medium text-gray-700">
-                                        المدينة <span className="font-normal text-gray-500">(اختياري)</span>
+                                        Ø§Ù„Ù…Ø¯ÙŠÙ†Ø© <span className="font-normal text-gray-500">(Ø§Ø®ØªÙŠØ§Ø±ÙŠ)</span>
                                       </label>
                                       <input
                                         type="text"
                                         value={addToCity}
                                         onChange={(e) => setAddToCity(e.target.value)}
-                                        placeholder="مثال: الخبر"
+                                        placeholder="Ù…Ø«Ø§Ù„: Ø§Ù„Ø®Ø¨Ø±"
                                         className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                                       />
                                     </div>
@@ -3573,41 +3390,41 @@ export function InvoicesPageClient({
                                 </div>
                               )
                             ) : (
-                              <p className="mt-2 text-sm text-gray-600">المسار غير مطلوب للفاتورة المحلية.</p>
+                              <p className="mt-2 text-sm text-gray-600">Ø§Ù„Ù…Ø³Ø§Ø± ØºÙŠØ± Ù…Ø·Ù„ÙˆØ¨ Ù„Ù„ÙØ§ØªÙˆØ±Ø© Ø§Ù„Ù…Ø­Ù„ÙŠØ©.</p>
                             )}
                           </div>
                         )}
 
                         <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50/80 p-3">
-                          <p className="text-sm font-medium text-gray-800">ملخص البنود</p>
+                          <p className="text-sm font-medium text-gray-800">Ù…Ù„Ø®Øµ Ø§Ù„Ø¨Ù†ÙˆØ¯</p>
                           <p className="mt-1 text-xs text-gray-600">
                             {!isSar ? (
                               <>
-                                مجموع الكميات:{" "}
+                                Ù…Ø¬Ù…ÙˆØ¹ Ø§Ù„ÙƒÙ…ÙŠØ§Øª:{" "}
                                 <span className="font-semibold tabular-nums">{formatNumber(sumQty)}</span>
-                                {" — "}
+                                {" â€” "}
                               </>
                             ) : null}
-                            الإجمالي قبل الضريبة:{" "}
+                            Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ù‚Ø¨Ù„ Ø§Ù„Ø¶Ø±ÙŠØ¨Ø©:{" "}
                             <span className="font-semibold tabular-nums">
                               {formatDecimal(grandLineTotal, 2)} {currency}
                             </span>
                             {computedTotalDiscount > 0 ? (
                               <>
-                                {" — "}
-                                إجمالي الخصم:{" "}
+                                {" â€” "}
+                                Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„Ø®ØµÙ…:{" "}
                                 <span className="font-semibold tabular-nums">
                                   {formatDecimal(computedTotalDiscount, 2)} {currency}
                                 </span>
                               </>
                             ) : null}
-                            {" — "}
-                            الضريبة:{" "}
+                            {" â€” "}
+                            Ø§Ù„Ø¶Ø±ÙŠØ¨Ø©:{" "}
                             <span className="font-semibold tabular-nums">
                               {formatDecimal(addModalTaxAmount, 2)} {currency}
                             </span>
-                            {" — "}
-                            الإجمالي شامل الضريبة:{" "}
+                            {" â€” "}
+                            Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø´Ø§Ù…Ù„ Ø§Ù„Ø¶Ø±ÙŠØ¨Ø©:{" "}
                             <span className="font-semibold tabular-nums">
                               {formatDecimal(addModalGrandTotal, 2)} {currency}
                             </span>
@@ -3622,18 +3439,18 @@ export function InvoicesPageClient({
                             <thead>
                               <tr className="border-b border-gray-200 bg-gray-50 text-xs font-semibold text-gray-700">
                                 <th className="w-10 whitespace-nowrap px-2 py-2.5 text-center">#</th>
-                                <th className="min-w-0 px-2 py-2.5 text-right break-words">الوصف</th>
+                                <th className="min-w-0 px-2 py-2.5 text-right break-words">Ø§Ù„ÙˆØµÙ</th>
                       {isInternational ? (
                                   <>
                           <th className="w-40 whitespace-nowrap px-2 py-2.5 text-center">HS Code</th>
-                          <th className="w-28 whitespace-nowrap px-2 py-2.5 text-right">أصل البضاعة</th>
+                          <th className="w-28 whitespace-nowrap px-2 py-2.5 text-right">Ø£ØµÙ„ Ø§Ù„Ø¨Ø¶Ø§Ø¹Ø©</th>
                                   </>
                                 ) : null}
-                                <th className="w-28 whitespace-nowrap px-2 py-2.5 text-center">سعر الوحدة</th>
-                                <th className="w-24 whitespace-nowrap px-2 py-2.5 text-center">الكمية</th>
-                                <th className="w-24 whitespace-nowrap px-2 py-2.5 text-center">الخصم</th>
-                                <th className="w-32 whitespace-nowrap px-2 py-2.5 text-center">إجمالي البند</th>
-                                <th className="w-14 px-1 py-2.5 text-center" aria-label="حذف" />
+                                <th className="w-28 whitespace-nowrap px-2 py-2.5 text-center">Ø³Ø¹Ø± Ø§Ù„ÙˆØ­Ø¯Ø©</th>
+                                <th className="w-24 whitespace-nowrap px-2 py-2.5 text-center">Ø§Ù„ÙƒÙ…ÙŠØ©</th>
+                                <th className="w-24 whitespace-nowrap px-2 py-2.5 text-center">Ø§Ù„Ø®ØµÙ…</th>
+                                <th className="w-32 whitespace-nowrap px-2 py-2.5 text-center">Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„Ø¨Ù†Ø¯</th>
+                                <th className="w-14 px-1 py-2.5 text-center" aria-label="Ø­Ø°Ù" />
                               </tr>
                             </thead>
                             <tbody>
@@ -3665,7 +3482,7 @@ export function InvoicesPageClient({
                                         onLineItemEnterKeyNavigate(e, idx, "description", lines.length, isInternational)
                                       }
                                       className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
-                                      placeholder="وصف البند"
+                                      placeholder="ÙˆØµÙ Ø§Ù„Ø¨Ù†Ø¯"
                                       list="invoice-hs-desc-list"
                                     />
                                   </td>
@@ -3711,7 +3528,7 @@ export function InvoicesPageClient({
                                             onLineItemEnterKeyNavigate(e, idx, "origin", lines.length, isInternational)
                                           }
                                 className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
-                                          placeholder="الصين…"
+                                          placeholder="Ø§Ù„ØµÙŠÙ†â€¦"
                                         />
                                       </td>
                                     </>
@@ -3797,14 +3614,14 @@ export function InvoicesPageClient({
                                       <button
                                         type="button"
                                         className="inline-flex rounded-md p-1.5 text-red-600 hover:bg-red-50"
-                                        title="حذف السطر"
-                                        aria-label="حذف السطر"
+                                        title="Ø­Ø°Ù Ø§Ù„Ø³Ø·Ø±"
+                                        aria-label="Ø­Ø°Ù Ø§Ù„Ø³Ø·Ø±"
                                         onClick={() => setLines((prev) => prev.filter((x) => x.key !== line.key))}
                                       >
                                         <Trash2 className="h-4 w-4" />
                                       </button>
                                     ) : (
-                                      <span className="inline-block w-8 text-center text-gray-300">—</span>
+                                      <span className="inline-block w-8 text-center text-gray-300">â€”</span>
                                     )}
                                   </td>
                                 </tr>
@@ -3816,7 +3633,7 @@ export function InvoicesPageClient({
                                   <td colSpan={9} className="px-3 py-3">
                                     <div className="flex flex-wrap items-center justify-between gap-4 text-sm text-gray-900">
                                       <span className="font-semibold">
-                                        مجموع الكميات:{" "}
+                                        Ù…Ø¬Ù…ÙˆØ¹ Ø§Ù„ÙƒÙ…ÙŠØ§Øª:{" "}
                                         <span className="tabular-nums font-bold" dir="ltr" lang="en">
                                           {formatNumber(sumQty)}
                                         </span>
@@ -3826,7 +3643,7 @@ export function InvoicesPageClient({
                                           htmlFor="invoice-add-total-weight-kg"
                                           className="font-semibold whitespace-nowrap"
                                         >
-                                          الوزن الإجمالي (كجم)
+                                          Ø§Ù„ÙˆØ²Ù† Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ (ÙƒØ¬Ù…)
                                         </label>
                                         <input
                                           id="invoice-add-total-weight-kg"
@@ -3862,14 +3679,14 @@ export function InvoicesPageClient({
                               >
                                 <div className="mb-2 flex items-center justify-between">
                                   <span className="text-xs font-semibold text-gray-500">
-                                    بند #{idx + 1}
+                                    Ø¨Ù†Ø¯ #{idx + 1}
                                   </span>
                                   {lines.length > 1 ? (
                                     <button
                                       type="button"
                                       className="inline-flex rounded-md p-1.5 text-red-600 hover:bg-red-50"
-                                      aria-label="حذف السطر"
-                                      title="حذف السطر"
+                                      aria-label="Ø­Ø°Ù Ø§Ù„Ø³Ø·Ø±"
+                                      title="Ø­Ø°Ù Ø§Ù„Ø³Ø·Ø±"
                                       onClick={() =>
                                         setLines((prev) => prev.filter((x) => x.key !== line.key))
                                       }
@@ -3881,7 +3698,7 @@ export function InvoicesPageClient({
                                 <div className="grid grid-cols-2 gap-2">
                                   <div className="col-span-2">
                                     <label className="mb-1 block text-xs font-medium text-gray-700">
-                                      الوصف
+                                      Ø§Ù„ÙˆØµÙ
                                     </label>
                                     <input
                                       value={line.description}
@@ -3898,14 +3715,14 @@ export function InvoicesPageClient({
                                           }),
                                         );
                                       }}
-                                      placeholder="وصف البند"
+                                      placeholder="ÙˆØµÙ Ø§Ù„Ø¨Ù†Ø¯"
                                       className="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
                                       list="invoice-hs-desc-list"
                                     />
                                   </div>
                                   <div>
                                     <label className="mb-1 block text-xs font-medium text-gray-700">
-                                      سعر الوحدة
+                                      Ø³Ø¹Ø± Ø§Ù„ÙˆØ­Ø¯Ø©
                                     </label>
                                     <input
                                       type="number"
@@ -3927,7 +3744,7 @@ export function InvoicesPageClient({
                                   </div>
                                   <div>
                                     <label className="mb-1 block text-xs font-medium text-gray-700">
-                                      الكمية
+                                      Ø§Ù„ÙƒÙ…ÙŠØ©
                                     </label>
                                     <input
                                       type="number"
@@ -3949,7 +3766,7 @@ export function InvoicesPageClient({
                                   </div>
                                   <div className="col-span-2">
                                     <label className="mb-1 block text-xs font-medium text-gray-700">
-                                      إجمالي البند
+                                      Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„Ø¨Ù†Ø¯
                                     </label>
                                     <div
                                       className="rounded-md border border-gray-200 bg-gray-100/80 px-2 py-1.5 text-center text-sm tabular-nums text-gray-900"
@@ -3989,7 +3806,7 @@ export function InvoicesPageClient({
                                     </div>
                                     <div>
                                       <label className="mb-1 block text-xs font-medium text-gray-700">
-                                        أصل البضاعة
+                                        Ø£ØµÙ„ Ø§Ù„Ø¨Ø¶Ø§Ø¹Ø©
                                       </label>
                                       <input
                                         value={line.origin}
@@ -4001,7 +3818,7 @@ export function InvoicesPageClient({
                                             ),
                                           );
                                         }}
-                                        placeholder="الصين…"
+                                        placeholder="Ø§Ù„ØµÙŠÙ†â€¦"
                                         className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-light focus:outline-none focus:ring-1 focus:ring-brand-light/40"
                                       />
                                     </div>
@@ -4013,14 +3830,14 @@ export function InvoicesPageClient({
                               <div className="mt-2 rounded-xl border-t-2 border-brand-light/40 bg-gray-100/95 p-3">
                                 <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-gray-900">
                                   <span className="font-semibold">
-                                    مجموع الكميات:{" "}
+                                    Ù…Ø¬Ù…ÙˆØ¹ Ø§Ù„ÙƒÙ…ÙŠØ§Øª:{" "}
                                     <span className="tabular-nums font-bold" dir="ltr" lang="en">
                                       {formatNumber(sumQty)}
                                     </span>
                                   </span>
                                   <span className="flex flex-wrap items-center gap-2">
                                     <label className="font-semibold whitespace-nowrap">
-                                      الوزن الإجمالي (كجم)
+                                      Ø§Ù„ÙˆØ²Ù† Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ (ÙƒØ¬Ù…)
                                     </label>
                                     <input
                                       type="number"
@@ -4044,7 +3861,7 @@ export function InvoicesPageClient({
                         {isInternational ? (
                           <div className="rounded-lg border border-gray-200 bg-gray-50/60 p-4">
                             <label className="mb-1 block text-sm font-medium text-gray-700">
-                              الوزن الإجمالي ({internationalWeightUnit})
+                              Ø§Ù„ÙˆØ²Ù† Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ ({internationalWeightUnit})
                               {internationalWeightRequired ? <span className="text-red-500"> *</span> : null}
                             </label>
                             <input
@@ -4054,7 +3871,7 @@ export function InvoicesPageClient({
                               step="any"
                               value={addInternationalWeight}
                               onChange={(e) => setAddInternationalWeight(e.target.value)}
-                              placeholder="مثال: 1250.5"
+                              placeholder="Ù…Ø«Ø§Ù„: 1250.5"
                               required={internationalWeightRequired}
                               className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                               dir="ltr"
@@ -4068,7 +3885,7 @@ export function InvoicesPageClient({
                           onClick={() => setLines((prev) => [...prev, newLine()])}
                           className="text-sm font-medium text-brand-light hover:underline"
                         >
-                          + إضافة بند
+                          + Ø¥Ø¶Ø§ÙØ© Ø¨Ù†Ø¯
                         </button>
 
                       </div>
@@ -4081,7 +3898,7 @@ export function InvoicesPageClient({
                             onChange={(e) => setDiscountVatAsDiscount(e.target.checked)}
                             className="size-4 rounded border-gray-300 text-brand-light focus:ring-brand-light/30"
                           />
-                          خصم قيمة الضريبة من الإجمالي
+                          Ø®ØµÙ… Ù‚ÙŠÙ…Ø© Ø§Ù„Ø¶Ø±ÙŠØ¨Ø© Ù…Ù† Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ
                         </label>
                         <div className="flex flex-wrap justify-end gap-3">
                         <button
@@ -4094,14 +3911,14 @@ export function InvoicesPageClient({
                           }}
                           className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
                         >
-                          إلغاء
+                          Ø¥Ù„ØºØ§Ø¡
                         </button>
                         <button
                           type="submit"
                           disabled={addSaving}
                           className="rounded-lg bg-brand-light px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
                         >
-                          {addSaving ? "جاري الحفظ…" : editingInvoiceId ? "حفظ التعديلات" : "حفظ"}
+                          {addSaving ? "Ø¬Ø§Ø±ÙŠ Ø§Ù„Ø­ÙØ¸â€¦" : editingInvoiceId ? "Ø­ÙØ¸ Ø§Ù„ØªØ¹Ø¯ÙŠÙ„Ø§Øª" : "Ø­ÙØ¸"}
                         </button>
                         </div>
                       </div>
@@ -4118,16 +3935,16 @@ export function InvoicesPageClient({
                           onMouseDown={(e) => e.stopPropagation()}
                         >
                           <h3 id="invoice-save-confirm-title" className="text-lg font-semibold text-brand-dark">
-                            تأكيد الحفظ
+                            ØªØ£ÙƒÙŠØ¯ Ø§Ù„Ø­ÙØ¸
                           </h3>
-                          <p className="mt-3 text-sm text-gray-700">هل أنت متأكد من بيانات الفاتورة؟</p>
+                          <p className="mt-3 text-sm text-gray-700">Ù‡Ù„ Ø£Ù†Øª Ù…ØªØ£ÙƒØ¯ Ù…Ù† Ø¨ÙŠØ§Ù†Ø§Øª Ø§Ù„ÙØ§ØªÙˆØ±Ø©ØŸ</p>
                           <div className="mt-6 flex flex-wrap justify-end gap-2">
                             <button
                               type="button"
                               className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
                               onClick={() => setAddSaveConfirmOpen(false)}
                             >
-                              إلغاء
+                              Ø¥Ù„ØºØ§Ø¡
                             </button>
                             <button
                               type="button"
@@ -4135,7 +3952,7 @@ export function InvoicesPageClient({
                               className="rounded-lg bg-brand-light px-4 py-2 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
                               onClick={() => void executeAddInvoiceSave()}
                             >
-                              {addSaving ? "جاري الحفظ…" : "تأكيد الحفظ"}
+                              {addSaving ? "Ø¬Ø§Ø±ÙŠ Ø§Ù„Ø­ÙØ¸â€¦" : "ØªØ£ÙƒÙŠØ¯ Ø§Ù„Ø­ÙØ¸"}
                             </button>
                           </div>
                         </div>
@@ -4149,283 +3966,6 @@ export function InvoicesPageClient({
           )
         : null}
 
-      {editTarget && portalTarget
-        ? createPortal(
-            <div
-              className="fixed inset-0"
-              style={{ zIndex: 2147483647 }}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="edit-invoice-title"
-              dir="rtl"
-              lang="ar"
-            >
-              <div
-                className="fixed inset-0 z-0"
-                style={{
-                  backgroundColor: "rgba(15, 23, 42, 0.58)",
-                  backdropFilter: "blur(12px) saturate(1.15)",
-                  WebkitBackdropFilter: "blur(12px) saturate(1.15)",
-                }}
-                aria-hidden
-              />
-              <div className="fixed inset-0 z-10 overflow-y-auto overflow-x-hidden">
-                <div className="flex min-h-[100dvh] justify-center px-4 py-6 sm:items-center sm:px-8 sm:py-10">
-                  <div
-                    className="relative my-auto w-full max-w-lg shrink-0 rounded-2xl border border-gray-200/80 bg-white shadow-2xl ring-1 ring-white/60 sm:my-4"
-                    onMouseDown={(e) => e.stopPropagation()}
-                  >
-                    <div className="flex items-center justify-between border-b border-gray-200 px-6 py-5">
-                      <div>
-                        <h2 id="edit-invoice-title" className="text-lg font-bold text-brand-dark">
-                          تحديث الفاتورة
-                        </h2>
-                        <p className="mt-0.5 text-sm text-gray-600">{editTarget.invoiceNumber}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setEditTarget(null)}
-                        className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
-                        aria-label="إغلاق"
-                      >
-                        <X className="h-5 w-5" />
-                      </button>
-                    </div>
-                    <form onSubmit={(e) => void handleEditSave(e)} className="flex flex-col">
-                      <div className="max-h-[min(70vh,32rem)] space-y-4 overflow-y-auto px-6 py-5">
-                        <div
-                          className="rounded-lg border border-stone-200 bg-stone-50/90 px-3 py-2.5 text-sm text-stone-800"
-                          dir="ltr"
-                          lang="en"
-                        >
-                          <div className="flex flex-wrap justify-between gap-2 tabular-nums">
-                            <span>الإجمالي</span>
-                            <span className="font-medium">
-                              {fmtMoney(editTarget.total, editTarget.currency)}
-                            </span>
-                          </div>
-                          <div className="mt-1 flex flex-wrap justify-between gap-2 tabular-nums">
-                            <span>المدفوع</span>
-                            <span className="flex items-center gap-2">
-                              <span className="font-medium">{fmtMoney(editTarget.amountPaid, editTarget.currency)}</span>
-                              <button
-                                type="button"
-                                onClick={() => setEditPaidMode((v) => !v)}
-                                disabled={editTarget.status === InvoiceStatus.PAID || editCancelInvoice}
-                                className="rounded-md border border-stone-200 bg-white px-2 py-0.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
-                              >
-                                {editPaidMode ? "إلغاء" : "تعديل"}
-                              </button>
-                            </span>
-                          </div>
-                          {editPaidMode ? (
-                            <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
-                              <label className="text-xs font-medium text-stone-700">تعديل المدفوع</label>
-                              <input
-                                type="number"
-                                inputMode="decimal"
-                                min={0}
-                                step="any"
-                                value={editPaidValue}
-                                onChange={(e) => setEditPaidValue(e.target.value)}
-                                className="w-40 rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                                dir="ltr"
-                                lang="en"
-                              />
-                            </div>
-                          ) : null}
-                          <div className="mt-1 flex flex-wrap justify-between gap-2 border-t border-stone-200/80 pt-1.5 tabular-nums">
-                            <span>المتبقي</span>
-                            <span className="font-semibold text-brand-dark">
-                              {fmtMoney(
-                                Math.max(0, editTarget.total - editTarget.amountPaid),
-                                editTarget.currency,
-                              )}
-                            </span>
-                          </div>
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-sm font-medium text-gray-700">تاريخ الاستحقاق</label>
-                          <input
-                            type="date"
-                            value={editDue}
-                            onChange={(e) => setEditDue(e.target.value)}
-                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-sm font-medium text-gray-700">ملاحظات</label>
-                          <textarea
-                            value={editNotes}
-                            onChange={(e) => setEditNotes(e.target.value)}
-                            rows={3}
-                            className="w-full resize-y rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-sm font-medium text-gray-700">
-                            تسجيل دفعة الآن (اختياري)
-                          </label>
-                          <p className="mb-1.5 text-xs text-gray-500">
-                            يمكن دفع جزء من المبلغ فقط؛ لا يلزم تسديد 100٪ دفعة واحدة. زر «تعيين كمدفوعة»
-                            يملأ حقل الدفعة بمبلغ المتبقي فقط (مثلاً إن كانت مدفوعة 50٪ يُكمّل الـ 50٪ المتبقي).
-                          </p>
-                          <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
-                            <input
-                              type="number"
-                              inputMode="decimal"
-                              min={0}
-                              max={
-                                editTarget.status === InvoiceStatus.PAID || editCancelInvoice
-                                  ? undefined
-                                  : Math.max(0, editTarget.total - editTarget.amountPaid)
-                              }
-                              step="any"
-                              value={editPaymentAmount}
-                              onChange={(e) => setEditPaymentAmount(e.target.value)}
-                              disabled={
-                                editTarget.status === InvoiceStatus.PAID ||
-                                editCancelInvoice ||
-                                editPaidMode
-                              }
-                              placeholder={`0 — ${editTarget.currency}`}
-                              className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30 disabled:bg-gray-100 disabled:text-gray-500"
-                              dir="ltr"
-                              lang="en"
-                            />
-                            <button
-                              type="button"
-                              onClick={fillEditPaymentToRemaining}
-                              disabled={
-                                editTarget.status === InvoiceStatus.PAID ||
-                                editCancelInvoice ||
-                                editPaidMode ||
-                                Math.max(0, editTarget.total - editTarget.amountPaid) <= 1e-4
-                              }
-                              className="inline-flex shrink-0 items-center justify-center rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                              تعيين كمدفوعة
-                            </button>
-                          </div>
-                          {editTarget.status === InvoiceStatus.PAID ? (
-                            <p className="mt-1 text-xs text-gray-500">الفاتورة مسددة بالكامل.</p>
-                          ) : editPaidMode ? (
-                            <p className="mt-1 text-xs text-amber-700">
-                              ألغِ «تعديل المدفوع» أولاً لاستخدام تعيين كمدفوعة أو حقل الدفعة.
-                            </p>
-                          ) : null}
-                        </div>
-                        <div className="space-y-2">
-                          <div>
-                            <p className="text-sm font-medium text-gray-800">خطة الأقساط (اختياري)</p>
-                            <p className="text-xs text-gray-500">
-                              جدولة دفعات حسب الشهور أو أي تواريخ؛ المبالغ يمكن أن تختلف بين كل دفعة.
-                            </p>
-                          </div>
-                          {editInstallments.map((row) => (
-                            <div
-                              key={row.key}
-                              className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-gray-50/80 p-3 sm:flex-row sm:items-end"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <label className="mb-1 block text-xs font-medium text-gray-600">
-                                  تاريخ الاستحقاق
-                                </label>
-                                <input
-                                  type="date"
-                                  value={row.dueDate}
-                                  onChange={(e) =>
-                                    setEditInstallments((prev) =>
-                                      prev.map((x) =>
-                                        x.key === row.key ? { ...x, dueDate: e.target.value } : x,
-                                      ),
-                                    )
-                                  }
-                                  className="w-full rounded-md border border-gray-300 px-2 py-2 text-sm text-gray-900"
-                                />
-                              </div>
-                              <div className="w-full min-w-0 flex-1 sm:max-w-[9rem]">
-                                <label className="mb-1 block text-xs font-medium text-gray-600">المبلغ</label>
-                                <input
-                                  type="number"
-                                  inputMode="decimal"
-                                  min={0}
-                                  step="any"
-                                  value={row.amount}
-                                  onChange={(e) =>
-                                    setEditInstallments((prev) =>
-                                      prev.map((x) =>
-                                        x.key === row.key ? { ...x, amount: e.target.value } : x,
-                                      ),
-                                    )
-                                  }
-                                  placeholder="0"
-                                  className="w-full rounded-md border border-gray-300 px-2 py-2 text-sm tabular-nums text-gray-900"
-                                  dir="ltr"
-                                  lang="en"
-                                />
-                              </div>
-                              <button
-                                type="button"
-                                className="shrink-0 text-xs font-medium text-red-600 hover:underline sm:pb-2"
-                                onClick={() =>
-                                  setEditInstallments((prev) => prev.filter((x) => x.key !== row.key))
-                                }
-                              >
-                                حذف
-                              </button>
-                            </div>
-                          ))}
-                          <button
-                            type="button"
-                            onClick={() => setEditInstallments((prev) => [...prev, newInstallmentRow()])}
-                            className="text-sm font-medium text-brand-light hover:underline"
-                          >
-                            + إضافة قسط
-                          </button>
-                        </div>
-                        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-amber-200/90 bg-amber-50/80 px-3 py-3">
-                          <input
-                            type="checkbox"
-                            checked={editCancelInvoice}
-                            disabled={editTarget.status === InvoiceStatus.PAID}
-                            onChange={(e) => setEditCancelInvoice(e.target.checked)}
-                            className="mt-1 size-4 rounded border-gray-300 text-amber-700 focus:ring-amber-500"
-                          />
-                          <span className="text-sm text-amber-950">
-                            إلغاء وأرشفة الفاتورة (مؤرشفة — لا تُحسب قيد التحصيل النشط)
-                            {editTarget.status === InvoiceStatus.PAID ? (
-                              <span className="mt-1 block text-xs text-gray-600">
-                                غير متاح للفاتورة المدفوعة بالكامل.
-                              </span>
-                            ) : null}
-                          </span>
-                        </label>
-                      </div>
-                      <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-gray-200 px-6 py-5">
-                        <button
-                          type="button"
-                          onClick={() => setEditTarget(null)}
-                          className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
-                        >
-                          إلغاء
-                        </button>
-                        <button
-                          type="submit"
-                          disabled={editSaving}
-                          className="rounded-lg bg-brand-light px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
-                        >
-                          {editSaving ? "جاري الحفظ…" : "حفظ"}
-                        </button>
-                      </div>
-                    </form>
-                  </div>
-                </div>
-              </div>
-            </div>,
-            portalTarget,
-          )
-        : null}
 
       {attachmentsInvoice && attachmentPortalTarget
         ? createPortal(
@@ -4439,14 +3979,14 @@ export function InvoicesPageClient({
               <button
                 type="button"
                 className="absolute inset-0 bg-black/45"
-                aria-label="إغلاق"
+                aria-label="Ø¥ØºÙ„Ø§Ù‚"
                 onClick={closeAttachmentsModal}
               />
               <div className="relative z-10 max-h-[min(90vh,40rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-gray-200 bg-white p-6 shadow-xl">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 id="invoice-attachments-title" className="text-lg font-semibold text-brand-dark">
-                      مستندات مرافقة
+                      Ù…Ø³ØªÙ†Ø¯Ø§Øª Ù…Ø±Ø§ÙÙ‚Ø©
                     </h3>
                     <p className="mt-1 font-mono text-sm text-gray-600" dir="ltr" lang="en">
                       {attachmentsInvoice.invoiceNumber}
@@ -4456,17 +3996,17 @@ export function InvoicesPageClient({
                     type="button"
                     onClick={closeAttachmentsModal}
                     className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
-                    aria-label="إغلاق"
+                    aria-label="Ø¥ØºÙ„Ø§Ù‚"
                   >
                     <X className="h-5 w-5" />
                   </button>
                 </div>
                 <p className="mt-4 text-xs leading-relaxed text-gray-600">
-                  صور أو PDF بسيطة مرافقة للفاتورة. الحد:{" "}
-                  <strong>{Math.round(INVOICE_ATTACHMENT_MAX_BYTES / (1024 * 1024))} ميجابايت</strong> لكل ملف،
-                  وإجمالي{" "}
-                  <strong>{INVOICE_ATTACHMENT_MAX_PER_INVOICE}</strong> ملفات كحد أقصى. التخزين حالياً على
-                  الخادم؛ يمكن لاحقاً ربط تخزين S3 دون تغيير واجهة الاستخدام.
+                  ØµÙˆØ± Ø£Ùˆ PDF Ø¨Ø³ÙŠØ·Ø© Ù…Ø±Ø§ÙÙ‚Ø© Ù„Ù„ÙØ§ØªÙˆØ±Ø©. Ø§Ù„Ø­Ø¯:{" "}
+                  <strong>{Math.round(INVOICE_ATTACHMENT_MAX_BYTES / (1024 * 1024))} Ù…ÙŠØ¬Ø§Ø¨Ø§ÙŠØª</strong> Ù„ÙƒÙ„ Ù…Ù„ÙØŒ
+                  ÙˆØ¥Ø¬Ù…Ø§Ù„ÙŠ{" "}
+                  <strong>{INVOICE_ATTACHMENT_MAX_PER_INVOICE}</strong> Ù…Ù„ÙØ§Øª ÙƒØ­Ø¯ Ø£Ù‚ØµÙ‰. Ø§Ù„ØªØ®Ø²ÙŠÙ† Ø­Ø§Ù„ÙŠØ§Ù‹ Ø¹Ù„Ù‰
+                  Ø§Ù„Ø®Ø§Ø¯Ù…Ø› ÙŠÙ…ÙƒÙ† Ù„Ø§Ø­Ù‚Ø§Ù‹ Ø±Ø¨Ø· ØªØ®Ø²ÙŠÙ† S3 Ø¯ÙˆÙ† ØªØºÙŠÙŠØ± ÙˆØ§Ø¬Ù‡Ø© Ø§Ù„Ø§Ø³ØªØ®Ø¯Ø§Ù….
                 </p>
                 <input
                   ref={attachmentFileInputRef}
@@ -4493,7 +4033,7 @@ export function InvoicesPageClient({
                     ) : (
                       <Paperclip className="h-4 w-4" aria-hidden />
                     )}
-                    إضافة ملفات
+                    Ø¥Ø¶Ø§ÙØ© Ù…Ù„ÙØ§Øª
                   </button>
                   <span className="self-center text-xs text-gray-500">
                     {attachmentRows.length} / {INVOICE_ATTACHMENT_MAX_PER_INVOICE}
@@ -4503,7 +4043,7 @@ export function InvoicesPageClient({
                       href={`/api/invoices/${attachmentsInvoice.id}/attachments/download-all`}
                       className="inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
                     >
-                      تنزيل الكل
+                      ØªÙ†Ø²ÙŠÙ„ Ø§Ù„ÙƒÙ„
                     </a>
                   ) : null}
                 </div>
@@ -4514,7 +4054,7 @@ export function InvoicesPageClient({
                     </div>
                   ) : attachmentRows.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-8 text-center text-sm text-gray-600">
-                      لا توجد مرفقات بعد.
+                      Ù„Ø§ ØªÙˆØ¬Ø¯ Ù…Ø±ÙÙ‚Ø§Øª Ø¨Ø¹Ø¯.
                     </p>
                   ) : (
                     <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200">
@@ -4528,7 +4068,7 @@ export function InvoicesPageClient({
                               {a.originalName}
                             </p>
                             <p className="text-[11px] text-gray-500">
-                              {formatAttachmentSize(a.sizeBytes)} ·{" "}
+                              {formatAttachmentSize(a.sizeBytes)} Â·{" "}
                               {formatDate(typeof a.createdAt === "string" ? new Date(a.createdAt) : a.createdAt)}
                             </p>
                           </div>
@@ -4539,21 +4079,21 @@ export function InvoicesPageClient({
                               rel="noopener noreferrer"
                               className="text-xs font-medium text-brand-light hover:underline"
                             >
-                              عرض
+                              Ø¹Ø±Ø¶
                             </a>
                             <a
                               href={`/api/invoices/${attachmentsInvoice.id}/attachments/${a.id}?download=1`}
                               className="text-xs font-medium text-gray-600 hover:underline"
                               download
                             >
-                              تنزيل
+                              ØªÙ†Ø²ÙŠÙ„
                             </a>
                             <button
                               type="button"
                               onClick={() => void handleDeleteInvoiceAttachment(a.id)}
                               disabled={attachmentsBusy}
                               className="rounded p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
-                              title="حذف"
+                              title="Ø­Ø°Ù"
                             >
                               <Trash2 className="h-4 w-4" aria-hidden />
                             </button>
@@ -4632,7 +4172,7 @@ export function InvoicesPageClient({
         <ConfirmLockActionDialog
           open
           kind={lockDialog.kind}
-          documentLabel="الفاتورة"
+          documentLabel="Ø§Ù„ÙØ§ØªÙˆØ±Ø©"
           busy={Boolean(rowBusy && rowBusy.id === lockDialog.inv.id)}
           onCancel={() => setLockDialog(null)}
           onEdit={() => {
@@ -4686,7 +4226,7 @@ export function InvoicesPageClient({
         const senderPhone = ((inv as unknown as { senderPhone?: string | null }).senderPhone ?? "").trim();
         const receiverPhone = ((inv as unknown as { receiverPhone?: string | null }).receiverPhone ?? "").trim();
         const receiverName = ((inv as unknown as { receiverName?: string | null }).receiverName ?? "").trim();
-        const name = kind === "receiver" ? receiverName || "المستلم" : inv.client.name;
+        const name = kind === "receiver" ? receiverName || "Ø§Ù„Ù…Ø³ØªÙ„Ù…" : inv.client.name;
         const phone = kind === "receiver" ? receiverPhone : senderPhone;
         const phoneIsSaved = Boolean(phone);
         const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -4694,7 +4234,7 @@ export function InvoicesPageClient({
         return (
           <ReceiptWhatsAppPreviewDialog
             open
-            titleAr={kind === "sender" ? "إرسال سند المرسل" : "إرسال سند المستلم"}
+            titleAr={kind === "sender" ? "Ø¥Ø±Ø³Ø§Ù„ Ø³Ù†Ø¯ Ø§Ù„Ù…Ø±Ø³Ù„" : "Ø¥Ø±Ø³Ø§Ù„ Ø³Ù†Ø¯ Ø§Ù„Ù…Ø³ØªÙ„Ù…"}
             titleEn={kind === "sender" ? "Send Sender Receipt" : "Send Receiver Receipt"}
             personName={name}
             personPhone={phone}
@@ -4742,37 +4282,25 @@ export function InvoicesPageClient({
         />
       ) : null}
 
-      {paymentReceiptTarget ? (
-        <PaymentReceiptDialog
+      {collectionTarget ? (
+        <InvoiceCollectionDialog
           invoice={{
-            id: paymentReceiptTarget.id,
-            invoiceNumber: paymentReceiptTarget.invoiceNumber,
-            total: paymentReceiptTarget.total,
-            amountPaid: paymentReceiptTarget.amountPaid,
-            currency: paymentReceiptTarget.currency,
+            id: collectionTarget.id,
+            invoiceNumber: collectionTarget.invoiceNumber,
+            total: collectionTarget.total,
+            amountPaid: collectionTarget.amountPaid,
+            currency: collectionTarget.currency,
+            dueDate: collectionTarget.dueDate,
+            notes: collectionTarget.notes,
+            status: collectionTarget.status,
+            installments: collectionTarget.installments,
             client: {
-              name: paymentReceiptTarget.client.name,
-              company: paymentReceiptTarget.client.company,
+              name: collectionTarget.client.name,
+              company: collectionTarget.client.company,
             },
           }}
-          onClose={() => setPaymentReceiptTarget(null)}
-          onPaymentSaved={(newAmountPaid) => {
-            setInvoices((prev) =>
-              prev.map((inv) => {
-                if (inv.id !== paymentReceiptTarget.id) return inv;
-                const fullyPaid = newAmountPaid >= inv.total - 1e-4;
-                return {
-                  ...inv,
-                  amountPaid: newAmountPaid,
-                  status: fullyPaid
-                    ? InvoiceStatus.PAID
-                    : inv.status === InvoiceStatus.PAID
-                      ? InvoiceStatus.PARTIALLY_PAID
-                      : inv.status,
-                };
-              }),
-            );
-          }}
+          onClose={() => setCollectionTarget(null)}
+          onSaved={() => void refreshList(listScope)}
         />
       ) : null}
     </div>

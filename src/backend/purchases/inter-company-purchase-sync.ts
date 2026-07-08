@@ -8,7 +8,7 @@ import {
   getInternalCompanyClientIds,
 } from "@/backend/purchases/cost-center";
 import {
-  extractUserNonVatLines,
+  buildLinkedPurchasePayloadFromExistingItems,
   linkedSalesInvoiceItemDescription,
 } from "@/backend/purchases/linked-sales-invoice-item";
 
@@ -41,8 +41,22 @@ async function updateInterCompanyPurchase(
       where: { purchaseId },
       orderBy: { sortOrder: "asc" },
     });
-    const userExtras = extractUserNonVatLines(existingItems);
-    const nonVatTotal = userExtras.reduce((s, l) => s + l.amount, 0);
+    const existingPurchase = await tx.purchase.findUnique({
+      where: { id: purchaseId },
+      select: { taxRate: true },
+    });
+    const built = buildLinkedPurchasePayloadFromExistingItems({
+      invoice: {
+        invoiceNumber: invoice.invoiceNumber,
+        subtotal: invoice.subtotal,
+        taxAmount: invoice.taxAmount,
+        total: invoice.total,
+        taxRate: invoice.taxRate,
+      },
+      syncDescription: description,
+      existingItems,
+      existingTaxRate: existingPurchase?.taxRate ?? invoice.taxRate,
+    });
 
     await tx.purchaseItem.deleteMany({ where: { purchaseId } });
     await tx.purchase.update({
@@ -55,30 +69,20 @@ async function updateInterCompanyPurchase(
         currency: invoice.currency,
         paymentType: "PURCHASE_INVOICE",
         entryType: "DEBIT",
-        taxRate: invoice.taxRate,
-        subtotal: invoice.subtotal + nonVatTotal,
-        taxAmount: invoice.taxAmount,
-        total: invoice.total + nonVatTotal,
+        taxRate: built.taxRate,
+        subtotal: built.subtotal,
+        taxAmount: built.taxAmount,
+        total: built.total,
         notes,
         items: {
-          create: [
-            {
-              description,
-              vatApplicable: invoice.taxRate > 0,
-              quantity: 1,
-              unitPrice: invoice.subtotal,
-              total: invoice.subtotal,
-              sortOrder: 0,
-            },
-            ...userExtras.map((line, idx) => ({
-              description: line.description,
-              vatApplicable: false,
-              quantity: 1,
-              unitPrice: line.amount,
-              total: line.amount,
-              sortOrder: idx + 1,
-            })),
-          ],
+          create: built.items.map((item) => ({
+            description: item.description,
+            vatApplicable: item.vatApplicable,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            total: item.total,
+            sortOrder: item.sortOrder,
+          })),
         },
       },
     });

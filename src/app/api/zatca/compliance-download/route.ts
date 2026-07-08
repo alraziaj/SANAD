@@ -3,6 +3,7 @@ import { prisma } from "@/backend/prisma";
 import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
 import { getExchangeSettings } from "@/backend/exchange-settings";
 import { interCompanyPurchaseInvoiceWhere } from "@/backend/internal-company";
+import { linkedPurchaseExtraAmounts } from "@/backend/purchases/linked-sales-invoice-item";
 import {
   interCompanySellerEntity,
   internalCompanyLabelAr,
@@ -185,7 +186,7 @@ export async function GET(request: NextRequest) {
 
     // ── Fetch data ────────────────────────────────────────────────────────────
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let invoices: any[], purchases: any[], paymentReceipts: any[];
+    let invoices: any[], purchases: any[], linkedPurchases: any[], interCompanyLinkedPurchases: any[], paymentReceipts: any[];
     // International export/import are Saudi-only by ZATCA scope — locked to SAR data regardless of caller's currency.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let internationalInvoices: any[], internationalPurchases: any[], interCompanyImports: any[];
@@ -194,6 +195,8 @@ export async function GET(request: NextRequest) {
       const demo = makeDemoData(currency);
       invoices = demo.invoices;
       purchases = demo.purchases;
+      linkedPurchases = [];
+      interCompanyLinkedPurchases = [];
       paymentReceipts = demo.paymentReceipts;
       internationalInvoices = [];
       internationalPurchases = [];
@@ -206,7 +209,7 @@ export async function GET(request: NextRequest) {
         { status: { not: InvoiceStatus.CANCELLED } },
       );
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      [invoices, purchases, paymentReceipts, internationalInvoices, internationalPurchases, interCompanyImports] =
+      [invoices, purchases, linkedPurchases, interCompanyLinkedPurchases, paymentReceipts, internationalInvoices, internationalPurchases, interCompanyImports] =
         await Promise.all([
         (prisma.invoice as any).findMany({
           where: {
@@ -235,6 +238,40 @@ export async function GET(request: NextRequest) {
           },
           orderBy: { issueDate: "asc" },
         }),
+        (prisma.purchase as any).findMany({
+          where: {
+            userId: ownerId,
+            currency,
+            issueDate: { gte: start, lte: end },
+            deletedAt: null,
+            linkedSalesInvoiceId: { not: null },
+          },
+          include: {
+            items: { orderBy: { sortOrder: "asc" } },
+            linkedSalesInvoice: {
+              select: { taxAmount: true, subtotal: true, total: true, taxRate: true },
+            },
+          },
+          orderBy: { issueDate: "asc" },
+        }),
+        interCompanyImportWhere
+          ? (prisma.purchase as any).findMany({
+              where: {
+                userId: ownerId,
+                issueDate: { gte: start, lte: end },
+                deletedAt: null,
+                linkedSalesInvoiceId: { not: null },
+                linkedSalesInvoice: interCompanyImportWhere,
+              },
+              include: {
+                items: { orderBy: { sortOrder: "asc" } },
+                linkedSalesInvoice: {
+                  select: { taxAmount: true, subtotal: true, total: true, taxRate: true, currency: true },
+                },
+              },
+              orderBy: { issueDate: "asc" },
+            })
+          : Promise.resolve([]),
         prisma.paymentReceipt.findMany({
           where: {
             userId: ownerId,
@@ -321,7 +358,55 @@ export async function GET(request: NextRequest) {
     // ─── Generate all file buffers ────────────────────────────────────────────
 
     // ── 1. Local Purchases 15% VAT ────────────────────────────────────────────
-    const purchaseRows = purchases
+    const interCompanyLinkedPurchaseIds = new Set(
+      interCompanyLinkedPurchases.map((p: { id?: string }) => String(p.id ?? "")),
+    );
+
+    const interCompanyLinkedExtraRows = interCompanyLinkedPurchases.flatMap((p: any) => {
+      const inv = p.linkedSalesInvoice;
+      if (!inv) return [];
+      const { extraSubtotal, extraTax, extraTotal } = linkedPurchaseExtraAmounts(
+        { subtotal: p.subtotal, taxAmount: p.taxAmount, total: p.total, items: p.items ?? [] },
+        inv,
+      );
+      if (extraTax <= 0) return [];
+      const invCur = String(p.currency ?? inv.currency ?? "SAR").trim().toUpperCase();
+      const qty = (p.items as any[]).reduce((s: number, it: any) => s + safeMoney(it.quantity), 0);
+      return [{
+        issueDate: p.issueDate,
+        purchaseNumber: p.purchaseNumber,
+        supplierName: p.supplierName,
+        supplierTaxId: p.supplierTaxId,
+        taxRate: p.taxRate,
+        subtotal: convertToSar(extraSubtotal, invCur, exchange),
+        tax: convertToSar(extraTax, invCur, exchange),
+        total: convertToSar(extraTotal, invCur, exchange),
+        qty,
+      }];
+    });
+
+    const linkedExtraPurchaseRows = linkedPurchases
+      .filter((p: { id?: string }) => !interCompanyLinkedPurchaseIds.has(String(p.id ?? "")))
+      .flatMap((p: any) => {
+      const inv = p.linkedSalesInvoice;
+      if (!inv) return [];
+      const { extraSubtotal, extraTax, extraTotal } = linkedPurchaseExtraAmounts(
+        { subtotal: p.subtotal, taxAmount: p.taxAmount, total: p.total, items: p.items ?? [] },
+        inv,
+      );
+      if (extraTax <= 0) return [];
+      const qty = (p.items as any[]).reduce((s: number, it: any) => s + safeMoney(it.quantity), 0);
+      return [{
+        purchase: p,
+        extraSubtotal,
+        extraTax,
+        extraTotal,
+        qty,
+      }];
+    });
+
+    const purchaseRows = [
+      ...purchases
       .filter((p) => safeMoney(p.taxRate) === 15 || safeMoney(p.taxAmount) > 0)
       .map((p) => {
         const subtotal = safeMoney(p.subtotal);
@@ -344,7 +429,20 @@ export async function GET(request: NextRequest) {
           "كمية المشتريات": fmt(qty),
           "العملة": currency,
         };
-      });
+      }),
+      ...linkedExtraPurchaseRows.map(({ purchase: p, extraSubtotal, extraTax, extraTotal, qty }) => ({
+        "رقم الفاتورة": `${p.purchaseNumber} (إضافات)`,
+        "تاريخ الفاتورة": formatDate(p.issueDate),
+        "قيمة المشتريات": fmt(extraSubtotal),
+        "ضريبة القيمة المضافة": fmt(extraTax),
+        "إجمالي الفاتورة": fmt(extraTotal),
+        "اسم المورد": p.supplierName ?? "",
+        "رقم التسجيل بضريبة القيمة المضافة": fmtSupplierTaxId(p.supplierName ?? "", p.supplierTaxId),
+        "نوعية المشتريات": "إضافات — فاتورة مرتبطة",
+        "كمية المشتريات": fmt(qty),
+        "العملة": currency,
+      })),
+    ];
 
     const purchasesWb = XLSX.utils.book_new();
     const purchasesWs = makeSheet(purchaseRows.length > 0 ? purchaseRows : [
@@ -402,9 +500,16 @@ export async function GET(request: NextRequest) {
     const totalCollected = invoices.reduce((s, inv) => s + safeMoney(inv.amountPaid), 0);
     const totalOutstanding = Math.max(0, totalSalesTotal - totalCollected);
 
-    const totalPurchasesSubtotal = purchases.reduce((s, p) => s + safeMoney(p.subtotal), 0);
-    const totalPurchasesTax = purchases.reduce((s, p) => s + safeMoney(p.taxAmount), 0);
-    const totalPurchasesTotal = purchases.reduce((s, p) => s + safeMoney(p.total), 0);
+    const linkedExtraPurchasesSubtotal = linkedExtraPurchaseRows.reduce((s, r) => s + r.extraSubtotal, 0)
+      + interCompanyLinkedExtraRows.reduce((s, r) => s + r.subtotal, 0);
+    const linkedExtraPurchasesTax = linkedExtraPurchaseRows.reduce((s, r) => s + r.extraTax, 0)
+      + interCompanyLinkedExtraRows.reduce((s, r) => s + r.tax, 0);
+    const linkedExtraPurchasesTotal = linkedExtraPurchaseRows.reduce((s, r) => s + r.extraTotal, 0)
+      + interCompanyLinkedExtraRows.reduce((s, r) => s + r.total, 0);
+
+    const totalPurchasesSubtotal = purchases.reduce((s, p) => s + safeMoney(p.subtotal), 0) + linkedExtraPurchasesSubtotal;
+    const totalPurchasesTax = purchases.reduce((s, p) => s + safeMoney(p.taxAmount), 0) + linkedExtraPurchasesTax;
+    const totalPurchasesTotal = purchases.reduce((s, p) => s + safeMoney(p.total), 0) + linkedExtraPurchasesTotal;
 
     const netVat = totalSalesTax - totalPurchasesTax;
 
@@ -674,7 +779,19 @@ export async function GET(request: NextRequest) {
         "العملة": "SAR",
       };
     });
-    const intlPurchaseRows = [...customsImportRows, ...interCompanyImportRows].sort((a, b) =>
+    const intlPurchaseRows = [...customsImportRows, ...interCompanyImportRows, ...interCompanyLinkedExtraRows.map((p) => ({
+      "رقم الفاتورة": `${p.purchaseNumber} (إضافات)`,
+      "تاريخ الفاتورة": formatDate(p.issueDate),
+      "قيمة المشتريات": fmt(p.subtotal),
+      "ضريبة القيمة المضافة": fmt(p.tax),
+      "نسبة الضريبة %": fmt(safeMoney(p.taxRate)),
+      "إجمالي الفاتورة": fmt(p.total),
+      "اسم المورد": p.supplierName ?? "",
+      "رقم التسجيل الضريبي للمورد": fmtSupplierTaxId(p.supplierName ?? "", p.supplierTaxId),
+      "نوعية المشتريات": "إضافات — استيراد شركة مرتبطة",
+      "كمية المشتريات": fmt(p.qty),
+      "العملة": "SAR",
+    }))].sort((a, b) =>
       String(a["تاريخ الفاتورة"]).localeCompare(String(b["تاريخ الفاتورة"])),
     );
 

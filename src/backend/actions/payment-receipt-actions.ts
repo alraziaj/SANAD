@@ -226,7 +226,7 @@ export async function getPaymentReceipts(invoiceId: string) {
 
   const receipts = await prisma.paymentReceipt.findMany({
     where: { invoiceId },
-    orderBy: { paymentDate: "desc" },
+    orderBy: [{ paymentDate: "asc" }, { createdAt: "asc" }],
   });
 
   return { success: true as const, data: receipts };
@@ -252,4 +252,60 @@ export async function getPaymentReceiptForPdf(id: string) {
   const settings = await prisma.companySettings.findFirst();
 
   return { success: true as const, data: { receipt, settings } };
+}
+
+export async function updatePaymentReceipt(
+  receiptId: string,
+  data: {
+    paymentMethod?: PaymentMethod;
+    paymentDate?: string;
+    notes?: string | null;
+  },
+) {
+  await requireSession();
+  const ownerId = await getOwnerUserId();
+
+  const receipt = await prisma.paymentReceipt.findUnique({
+    where: { id: receiptId },
+    include: { invoice: true },
+  });
+
+  if (!receipt) return { success: false as const, error: "Receipt not found" };
+  if (receipt.userId !== ownerId) return { success: false as const, error: "Unauthorized" };
+  if (receipt.invoice.status === InvoiceStatus.CANCELLED) {
+    return { success: false as const, error: "Cannot edit receipt on archived invoice" };
+  }
+
+  const patch: {
+    paymentMethod?: PaymentMethod;
+    paymentDate?: Date;
+    notes?: string | null;
+  } = {};
+
+  if (data.paymentMethod !== undefined) {
+    patch.paymentMethod = data.paymentMethod;
+  }
+
+  if (data.paymentDate !== undefined) {
+    const paymentDate = new Date(data.paymentDate);
+    if (Number.isNaN(paymentDate.getTime())) {
+      return { success: false as const, error: "Invalid payment date" };
+    }
+    patch.paymentDate = paymentDate;
+  }
+
+  if (data.notes !== undefined) {
+    patch.notes = data.notes?.trim() || null;
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return { success: false as const, error: "No changes provided" };
+  }
+
+  const updated = await prisma.paymentReceipt.update({
+    where: { id: receiptId },
+    data: patch,
+  });
+
+  return { success: true as const, data: updated };
 }

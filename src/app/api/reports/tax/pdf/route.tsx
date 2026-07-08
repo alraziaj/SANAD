@@ -5,6 +5,9 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import React from "react";
 import { TaxReportPdfTemplate } from "@/backend/pdf/tax-report-template";
 import { interCompanyPurchaseInvoiceWhere } from "@/backend/internal-company";
+import {
+  linkedPurchaseExtraTaxAmount,
+} from "@/backend/purchases/linked-sales-invoice-item";
 import { getExchangeSettings } from "@/backend/exchange-settings";
 import { convertCurrencyAmount } from "@/frontend/currency/exchange-rates";
 import { InvoiceStatus } from "@/generated/prisma/enums";
@@ -100,7 +103,7 @@ export async function GET(request: NextRequest) {
     );
     const exchange = await getExchangeSettings();
 
-    const [sales, purchases, creditNotes, debitNotes, interCompanyPurchases] = await Promise.all([
+    const [sales, purchases, linkedPurchases, creditNotes, debitNotes, interCompanyPurchases] = await Promise.all([
       prisma.invoice.findMany({
         where: {
           userId: ownerId,
@@ -126,6 +129,31 @@ export async function GET(request: NextRequest) {
           supplierName: true,
           entryType: true,
           paymentType: true,
+        },
+        orderBy: { issueDate: "asc" },
+      }),
+      prisma.purchase.findMany({
+        where: {
+          userId: ownerId,
+          issueDate: { gte: start, lte: end },
+          deletedAt: null,
+          linkedSalesInvoiceId: { not: null },
+          OR: [
+            { currency },
+            ...(interCompanyWhere ? [{ linkedSalesInvoice: interCompanyWhere }] : []),
+          ],
+        },
+        select: {
+          issueDate: true,
+          purchaseNumber: true,
+          taxAmount: true,
+          currency: true,
+          supplierName: true,
+          entryType: true,
+          items: { select: { description: true, total: true, vatApplicable: true } },
+          linkedSalesInvoice: {
+            select: { taxAmount: true, subtotal: true, total: true, taxRate: true },
+          },
         },
         orderBy: { issueDate: "asc" },
       }),
@@ -219,6 +247,23 @@ export async function GET(request: NextRequest) {
         details: `فاتورة شراء — ${inv.client?.name ?? "—"}`,
         debit: Math.max(0, safeMoney(taxConverted)),
         credit: 0,
+      });
+    }
+    for (const p of linkedPurchases) {
+      const inv = p.linkedSalesInvoice;
+      if (!inv) continue;
+      const invTax = invoiceTaxAmount(inv);
+      const extraTax = linkedPurchaseExtraTaxAmount(safeMoney(p.taxAmount), invTax);
+      if (extraTax <= 0) continue;
+      const purchaseCur = String((p as { currency?: string }).currency ?? currency).trim().toUpperCase();
+      const extraTaxConverted = convertCurrencyAmount(extraTax, purchaseCur, currency, exchange) ?? extraTax;
+      const entryType = String((p as unknown as { entryType?: string | null }).entryType ?? "DEBIT").toUpperCase();
+      entries.push({
+        date: p.issueDate,
+        ref: String(p.purchaseNumber ?? ""),
+        details: `إضافات شراء — ${p.supplierName ?? "—"}`,
+        debit: entryType === "CREDIT" ? 0 : Math.max(0, safeMoney(extraTaxConverted)),
+        credit: entryType === "CREDIT" ? Math.max(0, safeMoney(extraTaxConverted)) : 0,
       });
     }
     for (const cn of creditNotes) {

@@ -353,6 +353,100 @@ html[dir="ltr"] .font-english {
   animation: fadeIn 1.5s ease-in;
 }
 
+/* Wallet panel — slide-over + backdrop (respects reduced motion) */
+@keyframes wallet-backdrop-in {
+  from {
+    opacity: 0;
+    backdrop-filter: blur(0);
+    -webkit-backdrop-filter: blur(0);
+  }
+  to {
+    opacity: 1;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+}
+
+@keyframes wallet-backdrop-out {
+  from {
+    opacity: 1;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+  to {
+    opacity: 0;
+    backdrop-filter: blur(0);
+    -webkit-backdrop-filter: blur(0);
+  }
+}
+
+@keyframes wallet-panel-in {
+  from {
+    transform: translateX(100%);
+    opacity: 0.85;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes wallet-panel-out {
+  from {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(100%);
+    opacity: 0.85;
+  }
+}
+
+.wallet-panel-backdrop {
+  animation: wallet-backdrop-in 320ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+
+.wallet-panel-backdrop--closing {
+  animation: wallet-backdrop-out 280ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+
+.wallet-panel-sheet {
+  animation: wallet-panel-in 360ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+
+.wallet-panel-sheet--closing {
+  animation: wallet-panel-out 300ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+
+@keyframes wallet-badge-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45);
+  }
+  50% {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.15);
+  }
+}
+
+.wallet-negative-badge {
+  animation: wallet-badge-pulse 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wallet-panel-backdrop,
+  .wallet-panel-backdrop--closing,
+  .wallet-panel-sheet,
+  .wallet-panel-sheet--closing {
+    animation: none;
+  }
+
+  .wallet-negative-badge {
+    animation: none;
+  }
+}
+
 .nav-link-underline {
   position: relative;
 }

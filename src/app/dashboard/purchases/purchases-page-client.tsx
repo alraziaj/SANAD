@@ -25,12 +25,20 @@ import {
 import { internalCompanyLabelAr } from "@/frontend/constants/internal-companies";
 import {
   extractUserNonVatLines,
+  extractUserTaxableExtra,
   isLinkedSalesInvoiceSyncItem,
 } from "@/backend/purchases/linked-sales-invoice-item";
 
 type PurchaseWithRelations = Purchase & {
   linkedSalesInvoiceId?: string | null;
-  linkedSalesInvoice?: { id: string; invoiceNumber: string } | null;
+  linkedSalesInvoice?: {
+    id: string;
+    invoiceNumber: string;
+    subtotal?: number;
+    taxAmount?: number;
+    total?: number;
+    taxRate?: number;
+  } | null;
   items: Array<{ id: string; description: string; total: number; vatApplicable: boolean; sortOrder: number }>;
   attachments: Array<{ id: string }>;
   client?: {
@@ -406,12 +414,16 @@ export function PurchasesPageClient({
     return {
       currency: editingLinkedInvoiceSnapshot.currency,
       invoiceSubtotal: editingLinkedInvoiceSnapshot.subtotal,
-      taxAmount: editingLinkedInvoiceSnapshot.taxAmount,
+      invoiceTaxAmount: editingLinkedInvoiceSnapshot.taxAmount,
       invoiceTotal: editingLinkedInvoiceSnapshot.total,
-      subtotal: editingLinkedInvoiceSnapshot.subtotal + nonVatTotal,
-      total: editingLinkedInvoiceSnapshot.total + nonVatTotal,
+      userExtraSubtotal: totals.subtotal,
+      userExtraTax: totals.taxAmount,
+      userExtraTotal: totals.total,
+      subtotal: editingLinkedInvoiceSnapshot.subtotal + totals.subtotal,
+      taxAmount: editingLinkedInvoiceSnapshot.taxAmount + totals.taxAmount,
+      total: editingLinkedInvoiceSnapshot.total + totals.total,
     };
-  }, [editingLinkedInvoiceSnapshot, nonVatTotal]);
+  }, [editingLinkedInvoiceSnapshot, totals]);
 
   const supplierNameSuggestions = useMemo(() => {
     const unique = new Set<string>();
@@ -642,17 +654,23 @@ export function PurchasesPageClient({
     setEntryType(et === "CREDIT" ? "CREDIT" : "DEBIT");
     const items = Array.isArray(purchase.items) ? purchase.items : [];
     if (isLinked) {
+      const linkedInv = purchase.linkedSalesInvoice;
       const userNonVat = extractUserNonVatLines(items);
-      const nonVatSum = userNonVat.reduce((s, l) => s + l.amount, 0);
+      const userTaxable = extractUserTaxableExtra(items);
       setEditingLinkedInvoiceSnapshot({
-        subtotal: Math.max(0, (purchase.subtotal ?? 0) - nonVatSum),
-        taxAmount: purchase.taxAmount ?? 0,
-        total: Math.max(0, (purchase.total ?? 0) - nonVatSum),
+        subtotal: linkedInv?.subtotal ?? 0,
+        taxAmount: linkedInv?.taxAmount ?? 0,
+        total: linkedInv?.total ?? 0,
         currency: purchase.currency ?? defaultCurrency,
-        invoiceNumber: purchase.linkedSalesInvoice?.invoiceNumber ?? purchase.linkedSalesInvoiceId ?? "—",
+        invoiceNumber: linkedInv?.invoiceNumber ?? purchase.linkedSalesInvoiceId ?? "—",
       });
-      setTaxableInputMode("INCLUSIVE_TOTAL");
-      setTaxableAmountRaw("");
+      if (userTaxable) {
+        setTaxableInputMode(userTaxable.taxableInputMode);
+        setTaxableAmountRaw(String(userTaxable.taxableAmount));
+      } else {
+        setTaxableInputMode("INCLUSIVE_TOTAL");
+        setTaxableAmountRaw("");
+      }
       setNonVatLines(
         userNonVat.length > 0
           ? userNonVat.map((x) => ({
@@ -723,7 +741,7 @@ export function PurchasesPageClient({
       return;
     }
     const hasAnyNonVat = nonVatLines.some((l) => String(l.description ?? "").trim() && (Number(l.amountRaw) || 0) > 0);
-    if (!editingLinkedSalesInvoice) {
+    if (taxableInputMode !== "NON_TAX_INVOICE") {
       if (!Number.isFinite(taxableAmount) || taxableAmount < 0) {
         toast.error("أدخل قيمة صحيحة للجزء الخاضع للضريبة.");
         return;
@@ -732,10 +750,12 @@ export function PurchasesPageClient({
         toast.error("لا يمكن إدخال (قيمة الضريبة فقط) مع نسبة ضريبة 0٪.");
         return;
       }
-      if (taxableInputMode === "NON_TAX_INVOICE") {
-        if (tr !== 0) setTaxRate("0");
-        if (taxableAmountRaw !== "") setTaxableAmountRaw("");
-      }
+    }
+    if (taxableInputMode === "NON_TAX_INVOICE") {
+      if (tr !== 0) setTaxRate("0");
+      if (taxableAmountRaw !== "") setTaxableAmountRaw("");
+    }
+    if (!editingLinkedSalesInvoice) {
       if ((!Number.isFinite(totals.total) || totals.total <= 0) && !hasAnyNonVat) {
         toast.error("أدخل مبلغاً صحيحاً.");
         return;
@@ -1273,7 +1293,7 @@ export function PurchasesPageClient({
                       <div>
                         <h2 id="purchase-modal-title" className="text-lg font-bold text-brand-dark">
                           {editingLinkedSalesInvoice
-                            ? "بنود إضافية على مدفوعات مرتبطة"
+                            ? "تعديل البنود الإضافية"
                             : editingId
                               ? "تعديل مدفوعات"
                               : "إضافة مدفوعات"}
@@ -1302,8 +1322,8 @@ export function PurchasesPageClient({
                               <span className="font-mono font-semibold" dir="ltr" lang="en">
                                 {editingLinkedInvoiceSnapshot.invoiceNumber}
                               </span>{" "}
-                              يُحدَّث تلقائياً من الفاتورة. يمكنك هنا إضافة رسوم أخرى (جمارك، شحن، تخليص…) لا تدخل في
-                              الضريبة.
+                              يُحدَّث تلقائياً من الفاتورة (للقراءة فقط). يمكنك أدناه إضافة بنود خاضعة للضريبة أو
+                              بنود لا تدخل في الضريبة على جانب المدفوعات فقط.
                             </p>
                             <div className="mt-3 rounded-lg border border-sky-100 bg-white/80 p-3 text-xs text-gray-700">
                               <div className="flex justify-between gap-3">
@@ -1312,11 +1332,11 @@ export function PurchasesPageClient({
                                   {fmtMoney(editingLinkedInvoiceSnapshot.total, editingLinkedInvoiceSnapshot.currency)}
                                 </span>
                               </div>
-                              {linkedDisplayTotals && nonVatTotal > 0 ? (
+                              {linkedDisplayTotals && linkedDisplayTotals.userExtraTotal > 0 ? (
                                 <div className="mt-1 flex justify-between gap-3">
-                                  <span>البنود الإضافية</span>
+                                  <span>البنود الإضافية (مدفوعات)</span>
                                   <span className="font-semibold tabular-nums">
-                                    {fmtMoney(nonVatTotal, linkedDisplayTotals.currency)}
+                                    {fmtMoney(linkedDisplayTotals.userExtraTotal, linkedDisplayTotals.currency)}
                                   </span>
                                 </div>
                               ) : null}
@@ -1498,6 +1518,8 @@ export function PurchasesPageClient({
                             </div>
                           </div>
                         ) : null}
+                          </>
+                        ) : null}
 
                         <div className="grid gap-4 sm:grid-cols-3">
                           <div>
@@ -1552,30 +1574,76 @@ export function PurchasesPageClient({
                             />
                           </div>
                           <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50/80 p-3 text-sm text-gray-700">
-                            <div className="flex justify-between">
-                              <span>{taxableInputMode === "VAT_ONLY" ? "رسوم أخرى" : "صافي قبل الضريبة"}</span>
-                              <span className="font-semibold tabular-nums">
-                                {fmtMoney(taxableInputMode === "VAT_ONLY" ? nonVatTotal : totals.subtotal, currency)}
-                              </span>
-                            </div>
-                            {taxableInputMode !== "VAT_ONLY" && nonVatTotal > 0 ? (
-                              <div className="mt-1 flex justify-between">
-                                <span>رسوم أخرى</span>
-                                <span className="font-semibold tabular-nums">{fmtMoney(nonVatTotal, currency)}</span>
-                              </div>
-                            ) : null}
-                            <div className="mt-1 flex justify-between">
-                              <span>الضريبة</span>
-                              <span className="font-semibold tabular-nums">{fmtMoney(totals.taxAmount, currency)}</span>
-                            </div>
-                            <div className="mt-1 flex justify-between border-t border-gray-200 pt-1">
-                              <span className="font-semibold text-brand-dark">الإجمالي</span>
-                              <span className="font-bold tabular-nums text-brand-dark">{fmtMoney(totals.total, currency)}</span>
-                            </div>
+                            {editingLinkedSalesInvoice && linkedDisplayTotals ? (
+                              <>
+                                <div className="flex justify-between text-xs text-gray-500">
+                                  <span>من فاتورة المبيعات (ضريبة)</span>
+                                  <span className="tabular-nums">
+                                    {fmtMoney(linkedDisplayTotals.invoiceTaxAmount, linkedDisplayTotals.currency)}
+                                  </span>
+                                </div>
+                                <div className="mt-1 flex justify-between">
+                                  <span>{taxableInputMode === "VAT_ONLY" ? "رسوم أخرى (إضافات)" : "صافي الإضافات قبل الضريبة"}</span>
+                                  <span className="font-semibold tabular-nums">
+                                    {fmtMoney(
+                                      taxableInputMode === "VAT_ONLY" ? nonVatTotal : totals.subtotal,
+                                      linkedDisplayTotals.currency,
+                                    )}
+                                  </span>
+                                </div>
+                                {taxableInputMode !== "VAT_ONLY" && nonVatTotal > 0 ? (
+                                  <div className="mt-1 flex justify-between">
+                                    <span>رسوم أخرى (إضافات)</span>
+                                    <span className="font-semibold tabular-nums">
+                                      {fmtMoney(nonVatTotal, linkedDisplayTotals.currency)}
+                                    </span>
+                                  </div>
+                                ) : null}
+                                <div className="mt-1 flex justify-between">
+                                  <span>ضريبة الإضافات</span>
+                                  <span className="font-semibold tabular-nums">
+                                    {fmtMoney(totals.taxAmount, linkedDisplayTotals.currency)}
+                                  </span>
+                                </div>
+                                <div className="mt-1 flex justify-between border-t border-gray-200 pt-1">
+                                  <span className="font-semibold text-brand-dark">إجمالي الضريبة</span>
+                                  <span className="font-bold tabular-nums text-brand-dark">
+                                    {fmtMoney(linkedDisplayTotals.taxAmount, linkedDisplayTotals.currency)}
+                                  </span>
+                                </div>
+                                <div className="mt-1 flex justify-between border-t border-gray-200 pt-1">
+                                  <span className="font-semibold text-brand-dark">الإجمالي الكلي</span>
+                                  <span className="font-bold tabular-nums text-brand-dark">
+                                    {fmtMoney(linkedDisplayTotals.total, linkedDisplayTotals.currency)}
+                                  </span>
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div className="flex justify-between">
+                                  <span>{taxableInputMode === "VAT_ONLY" ? "رسوم أخرى" : "صافي قبل الضريبة"}</span>
+                                  <span className="font-semibold tabular-nums">
+                                    {fmtMoney(taxableInputMode === "VAT_ONLY" ? nonVatTotal : totals.subtotal, currency)}
+                                  </span>
+                                </div>
+                                {taxableInputMode !== "VAT_ONLY" && nonVatTotal > 0 ? (
+                                  <div className="mt-1 flex justify-between">
+                                    <span>رسوم أخرى</span>
+                                    <span className="font-semibold tabular-nums">{fmtMoney(nonVatTotal, currency)}</span>
+                                  </div>
+                                ) : null}
+                                <div className="mt-1 flex justify-between">
+                                  <span>الضريبة</span>
+                                  <span className="font-semibold tabular-nums">{fmtMoney(totals.taxAmount, currency)}</span>
+                                </div>
+                                <div className="mt-1 flex justify-between border-t border-gray-200 pt-1">
+                                  <span className="font-semibold text-brand-dark">الإجمالي</span>
+                                  <span className="font-bold tabular-nums text-brand-dark">{fmtMoney(totals.total, currency)}</span>
+                                </div>
+                              </>
+                            )}
                           </div>
                         </div>
-                          </>
-                        ) : null}
 
                         <div
                           className={`rounded-xl border p-4 ${

@@ -239,7 +239,7 @@ function summarize(card: MonthCard, rate: number) {
 
 /* ============================ Context ================================== */
 
-const WalletCtx = createContext<{ open: () => void } | null>(null);
+const WalletCtx = createContext<{ open: () => void; showNegativeAlert: boolean } | null>(null);
 
 export function useWallet() {
   const ctx = useContext(WalletCtx);
@@ -247,19 +247,31 @@ export function useWallet() {
   return ctx;
 }
 
+function WalletNegativeBadge() {
+  return (
+    <span
+      className="wallet-negative-badge pointer-events-none absolute -top-1 -end-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white"
+      aria-hidden
+    >
+      1
+    </span>
+  );
+}
+
 /* Mobile trigger button — call <WalletTrigger /> inside the mobile topbar.
    Styled to fit a brand-light topbar. */
 export function WalletTrigger() {
-  const { open } = useWallet();
+  const { open, showNegativeAlert } = useWallet();
   return (
     <button
       type="button"
       onClick={open}
-      className="inline-flex size-11 items-center justify-center rounded-xl bg-white/10 text-white shadow-sm ring-1 ring-white/15 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
-      aria-label="فتح الرصيد"
-      title="الرصيد"
+      className="relative inline-flex size-11 items-center justify-center rounded-xl bg-white/10 text-white shadow-sm ring-1 ring-white/15 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
+      aria-label={showNegativeAlert ? "فتح الرصيد — تنبيه رصيد سالب" : "فتح الرصيد"}
+      title={showNegativeAlert ? "رصيد سالب — اضغط للعرض" : "الرصيد"}
     >
       <Wallet className="h-5 w-5" aria-hidden />
+      {showNegativeAlert ? <WalletNegativeBadge /> : null}
     </button>
   );
 }
@@ -281,7 +293,8 @@ export function WalletProvider({
 }
 
 function WalletProviderImpl({ children }: { children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
+  const [panelMounted, setPanelMounted] = useState(false);
+  const [panelClosing, setPanelClosing] = useState(false);
   const [cards, setCards] = useState<MonthCard[]>([]);
   const [meta, setMeta] = useState<Meta>(DEFAULT_META);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -321,18 +334,38 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
     versionRef.current = r.data.version;
   }, []);
 
-  // Fetch immediately on open, then poll every 5s while the panel is open so
-  // edits made on /dev (or by the other dev) propagate without a refresh.
+  // Keep balance in sync for the badge and panel (faster poll while open).
   useEffect(() => {
-    if (!open) return;
     void refresh();
     const id = setInterval(async () => {
       const v = await getDevBalanceVersion();
       if (!v.success) return;
       if (v.data.version > versionRef.current) void refresh();
-    }, 1000);
+    }, panelMounted && !panelClosing ? 1000 : 5000);
     return () => clearInterval(id);
-  }, [open, refresh]);
+  }, [panelMounted, panelClosing, refresh]);
+
+  const openPanel = useCallback(() => {
+    setPanelClosing(false);
+    setPanelMounted(true);
+  }, []);
+
+  const closePanel = useCallback(() => {
+    setPanelClosing(true);
+    window.setTimeout(() => {
+      setPanelMounted(false);
+      setPanelClosing(false);
+    }, 320);
+  }, []);
+
+  useEffect(() => {
+    if (!panelMounted) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closePanel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panelMounted, closePanel]);
 
   async function payCard(id: string) {
     // Compute how much will newly be marked paid so we can deduct it from the
@@ -374,10 +407,14 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
     [cards],
   );
 
+  const showNegativeAlert = meta.clientBalance < 0;
   const clientBalanceNegative = meta.clientBalance < 0;
   const clientBalancePositive = meta.clientBalance > 0;
 
-  const ctxValue = useMemo(() => ({ open: () => setOpen(true) }), []);
+  const ctxValue = useMemo(
+    () => ({ open: openPanel, showNegativeAlert }),
+    [openPanel, showNegativeAlert],
+  );
 
   return (
     <WalletCtx.Provider value={ctxValue}>
@@ -386,26 +423,31 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
       {/* Desktop-only floating button. Mobile uses <WalletTrigger /> in topbar. */}
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        className="crystal-yellow fixed bottom-4 left-20 z-[2147483641] hidden h-11 w-11 items-center justify-center text-brand-dark shadow-lg ring-2 ring-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-dark/35 lg:inline-flex"
-        aria-label="فتح الرصيد"
-        title="الرصيد"
+        onClick={openPanel}
+        className="crystal-yellow relative fixed bottom-4 left-20 z-[2147483641] hidden h-11 w-11 items-center justify-center text-brand-dark shadow-lg ring-2 ring-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-dark/35 lg:inline-flex"
+        aria-label={showNegativeAlert ? "فتح الرصيد — تنبيه رصيد سالب" : "فتح الرصيد"}
+        title={showNegativeAlert ? "رصيد سالب — اضغط للعرض" : "الرصيد"}
       >
         <Wallet className="h-5 w-5" strokeWidth={2.25} aria-hidden />
+        {showNegativeAlert ? <WalletNegativeBadge /> : null}
       </button>
 
-      {open ? (
+      {panelMounted ? (
         <div
-          className="fixed inset-0 z-[2147483645] flex items-stretch justify-end bg-black/40 backdrop-blur-sm"
+          className={`wallet-panel-backdrop fixed inset-0 z-[2147483645] flex items-stretch justify-end bg-black/40 backdrop-blur-sm ${
+            panelClosing ? "wallet-panel-backdrop--closing" : ""
+          }`}
           role="dialog"
           aria-modal="true"
           aria-label="الرصيد"
-          onClick={() => setOpen(false)}
+          onClick={closePanel}
         >
           <aside
             dir="rtl"
             onClick={(e) => e.stopPropagation()}
-            className="flex h-full w-full max-w-md flex-col overflow-hidden bg-gray-50 shadow-2xl"
+            className={`wallet-panel-sheet flex h-full w-full max-w-md flex-col overflow-hidden bg-gray-50 shadow-2xl ${
+              panelClosing ? "wallet-panel-sheet--closing" : ""
+            }`}
           >
             <header className="flex items-center justify-between border-b border-gray-200 bg-white px-5 py-4">
               <div className="flex items-center gap-2">
@@ -414,7 +456,7 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
               </div>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={closePanel}
                 className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-700"
                 aria-label="إغلاق"
               >

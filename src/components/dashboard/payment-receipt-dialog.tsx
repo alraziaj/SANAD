@@ -1,5 +1,7 @@
-"use client";
+﻿"use client";
 
+import { applyInvoiceUpdate } from "@/backend/actions/invoice-actions";
+import { InvoiceStatus } from "@/generated/prisma/enums";
 import { useEffect, useState } from "react";
 import { Download, FileDown, Loader2, Plus, Receipt, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -17,19 +19,35 @@ type ExistingReceipt = {
   transactionRef?: string | null;
 };
 
-type Invoice = {
+type InvoiceInstallment = {
+  id: string;
+  dueDate: string | Date;
+  amount: number;
+};
+
+type InstallmentDraft = {
+  key: string;
+  dueDate: string;
+  amount: string;
+};
+
+export type CollectionInvoice = {
   id: string;
   invoiceNumber: string;
   total: number;
   amountPaid: number;
   currency: string;
+  dueDate: string | Date;
+  notes?: string | null;
+  status: string;
+  installments?: InvoiceInstallment[];
   client: { name: string; company?: string | null };
 };
 
 type Props = {
-  invoice: Invoice;
+  invoice: CollectionInvoice;
   onClose: () => void;
-  onPaymentSaved?: (newAmountPaid: number) => void;
+  onSaved?: () => void;
 };
 
 type SplitDraft = {
@@ -39,9 +57,13 @@ type SplitDraft = {
   transactionRef: string;
   paymentDate: string;
   notes: string;
-  /** True once the user has typed their own text in `notes`. Stops the
-   *  partial-payment auto-fill from overwriting their content. */
   notesTouched: boolean;
+};
+
+type ReceiptEditDraft = {
+  paymentMethod: PaymentMethod;
+  paymentDate: string;
+  notes: string;
 };
 
 const PAYMENT_METHODS: { value: PaymentMethod; labelAr: string }[] = [
@@ -51,14 +73,6 @@ const PAYMENT_METHODS: { value: PaymentMethod; labelAr: string }[] = [
   { value: "CARD", labelAr: "بطاقة" },
   { value: "OTHER", labelAr: "أخرى" },
 ];
-
-const METHOD_LABEL: Record<string, string> = {
-  BANK_TRANSFER: "تحويل بنكي",
-  CASH: "نقدًا",
-  CHECK: "شيك",
-  CARD: "بطاقة",
-  OTHER: "أخرى",
-};
 
 const MAX_SPLITS = 20;
 
@@ -90,62 +104,122 @@ function newSplit(prefill: { amount?: string; date?: string } = {}): SplitDraft 
   };
 }
 
-/** Builds the auto-fill string for the notes field when a payment is partial. */
+function newInstallmentRow(): InstallmentDraft {
+  return {
+    key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    dueDate: "",
+    amount: "",
+  };
+}
+
 function partialNote(remaining: number, currency: string): string {
   return `المتبقي: ${fmtMoney(remaining, currency)}`;
 }
 
-/** Detects whether a notes value is auto-filled by us (vs user input). */
 function isAutoNote(notes: string): boolean {
   return /^المتبقي:\s/.test(notes.trim());
 }
 
-export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props) {
+function receiptDraftFrom(r: ExistingReceipt): ReceiptEditDraft {
+  return {
+    paymentMethod: (r.paymentMethod as PaymentMethod) || "BANK_TRANSFER",
+    paymentDate: fmtDate(r.paymentDate),
+    notes: r.notes ?? "",
+  };
+}
+
+function receiptDraftChanged(r: ExistingReceipt, draft: ReceiptEditDraft): boolean {
+  return (
+    draft.paymentMethod !== r.paymentMethod ||
+    draft.paymentDate !== fmtDate(r.paymentDate) ||
+    (draft.notes.trim() || "") !== (r.notes?.trim() || "")
+  );
+}
+
+export function InvoiceCollectionDialog({ invoice, onClose, onSaved }: Props) {
   const [currentAmountPaid, setCurrentAmountPaid] = useState(invoice.amountPaid);
   const remaining = Math.max(0, invoice.total - currentAmountPaid);
 
   const [receipts, setReceipts] = useState<ExistingReceipt[]>([]);
+  const [receiptEdits, setReceiptEdits] = useState<Record<string, ReceiptEditDraft>>({});
   const [receiptsLoading, setReceiptsLoading] = useState(true);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadingCombined, setDownloadingCombined] = useState(false);
+  const [savingReceiptId, setSavingReceiptId] = useState<string | null>(null);
+
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [splits, setSplits] = useState<SplitDraft[]>([]);
+  const [savingNew, setSavingNew] = useState(false);
+
+  const [dueDate, setDueDate] = useState(() => new Date(invoice.dueDate).toISOString().slice(0, 10));
+  const [notes, setNotes] = useState(invoice.notes ?? "");
+  const [installments, setInstallments] = useState<InstallmentDraft[]>(() => {
+    const inst = invoice.installments ?? [];
+    return inst.length > 0
+      ? inst.map((row) => ({
+          key: row.id,
+          dueDate: new Date(row.dueDate).toISOString().slice(0, 10),
+          amount: String(row.amount),
+        }))
+      : [];
+  });
+  const [cancelInvoice, setCancelInvoice] = useState(false);
+  const [editPaidMode, setEditPaidMode] = useState(false);
+  const [editPaidValue, setEditPaidValue] = useState(String(invoice.amountPaid ?? 0));
+  const [savingInvoice, setSavingInvoice] = useState(false);
 
   const receiptedSum = receipts.reduce((s, r) => s + (Number(r.amount) || 0), 0);
   const undocumented = Math.max(0, currentAmountPaid - receiptedSum);
   const cap = Math.max(0, undocumented + remaining);
   const isDocumentingOnly = undocumented > 1e-4 && remaining <= 1e-4;
+  const canAddPayment = cap > 1e-4 && invoice.status !== InvoiceStatus.CANCELLED;
 
-  const [splits, setSplits] = useState<SplitDraft[]>(() => [
-    newSplit({ amount: cap > 0 ? String(Math.round(cap * 100) / 100) : "" }),
-  ]);
-  const [saving, setSaving] = useState(false);
+  async function loadReceipts() {
+    setReceiptsLoading(true);
+    try {
+      const res = await fetch(`/api/invoices/${invoice.id}/receipts`, { credentials: "include" });
+      const j = (await res.json()) as { success: boolean; data?: ExistingReceipt[] };
+      if (j.success) {
+        const rows = j.data ?? [];
+        setReceipts(rows);
+        setReceiptEdits(Object.fromEntries(rows.map((r) => [r.id, receiptDraftFrom(r)])));
+      }
+    } catch {
+      /* silent */
+    } finally {
+      setReceiptsLoading(false);
+    }
+  }
 
   useEffect(() => {
-    let cancelled = false;
-    setReceiptsLoading(true);
-    fetch(`/api/invoices/${invoice.id}/receipts`, { credentials: "include" })
-      .then(async (res) => {
-        const j = (await res.json()) as { success: boolean; data?: ExistingReceipt[] };
-        if (!cancelled && j.success) setReceipts(j.data ?? []);
-      })
-      .catch(() => { /* silent */ })
-      .finally(() => { if (!cancelled) setReceiptsLoading(false); });
-    return () => { cancelled = true; };
+    void loadReceipts();
   }, [invoice.id]);
+
+  function openAddForm() {
+    setShowAddForm(true);
+    setSplits([
+      newSplit({
+        amount: cap > 0 ? String(Math.round(cap * 100) / 100) : "",
+      }),
+    ]);
+  }
+
+  function closeAddForm() {
+    setShowAddForm(false);
+    setSplits([]);
+  }
 
   function updateSplit(key: string, patch: Partial<SplitDraft>) {
     setSplits((prev) =>
       prev.map((s) => {
         if (s.key !== key) return s;
         const next = { ...s, ...patch };
-        // Auto-fill notes with the remaining balance when the amount changes,
-        // unless the user has typed their own notes.
         if (patch.amount !== undefined && !next.notesTouched) {
           const amt = parseFloat(next.amount.replace(",", ".")) || 0;
           const remainingAfter = Math.max(0, cap - amt);
           if (amt > 0 && remainingAfter > 1e-4) {
             next.notes = partialNote(remainingAfter, invoice.currency);
           } else if (isAutoNote(next.notes)) {
-            // Amount covers the full cap (or is empty) — clear our auto-text.
             next.notes = "";
           }
         }
@@ -183,8 +257,7 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
     const a = parseFloat(s.amount.replace(",", "."));
     return !Number.isFinite(a) || a <= 0 || !s.paymentDate;
   });
-  const canCreate = cap > 1e-4;
-  const canSave = canCreate && !hasInvalidRow && !exceedsCap && splitsTotal > 0;
+  const canSaveNew = canAddPayment && showAddForm && !hasInvalidRow && !exceedsCap && splitsTotal > 0;
 
   async function downloadReceiptPdf(receiptId: string, fallbackName: string) {
     try {
@@ -208,9 +281,9 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
     }
   }
 
-  async function handleSaveAndDownload(e: React.FormEvent) {
+  async function handleSaveNewPayments(e: React.FormEvent) {
     e.preventDefault();
-    if (!canSave) {
+    if (!canSaveNew) {
       if (exceedsCap) toast.error("مجموع التجزيء يتجاوز المتبقي");
       else toast.error("أكمل بيانات كل دفعة بشكل صالح");
       return;
@@ -224,7 +297,7 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
       notes: s.notes.trim() || undefined,
     }));
 
-    setSaving(true);
+    setSavingNew(true);
     try {
       const saveRes = await fetch(`/api/invoices/${invoice.id}/receipts`, {
         method: "POST",
@@ -238,7 +311,9 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
         try {
           const j = (await saveRes.json()) as { error?: string };
           if (j.error) msg = j.error;
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
         toast.error(msg);
         return;
       }
@@ -252,17 +327,10 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
       const newPaymentPortion = Math.max(0, splitsTotal - undocumented);
       const newAmountPaid = currentAmountPaid + newPaymentPortion;
       setCurrentAmountPaid(newAmountPaid);
-      onPaymentSaved?.(newAmountPaid);
 
-      // Refresh receipts list
-      fetch(`/api/invoices/${invoice.id}/receipts`, { credentials: "include" })
-        .then(async (res) => {
-          const j = (await res.json()) as { success: boolean; data?: ExistingReceipt[] };
-          if (j.success) setReceipts(j.data ?? []);
-        })
-        .catch(() => { /* silent */ });
+      await loadReceipts();
+      onSaved?.();
 
-      // Download PDF for each created receipt
       for (const r of created) {
         await downloadReceiptPdf(r.id, r.receiptNumber);
       }
@@ -273,18 +341,37 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
           : "تم حفظ سند القبض وتنزيله",
       );
 
-      // Reset to one split prefilled with the new remaining balance, so the
-      // user can immediately create another سند قبض without re-typing the amount.
-      const newRemaining = Math.max(0, invoice.total - newAmountPaid);
-      const newUndocumented = Math.max(0, undocumented - splitsTotal);
-      const newCap = newRemaining + newUndocumented;
-      setSplits([
-        newSplit({
-          amount: newCap > 1e-4 ? String(Math.round(newCap * 100) / 100) : "",
-        }),
-      ]);
+      closeAddForm();
     } finally {
-      setSaving(false);
+      setSavingNew(false);
+    }
+  }
+
+  async function saveReceiptEdits(receipt: ExistingReceipt) {
+    const draft = receiptEdits[receipt.id];
+    if (!draft || !receiptDraftChanged(receipt, draft)) return;
+
+    setSavingReceiptId(receipt.id);
+    try {
+      const res = await fetch(`/api/payment-receipts/${receipt.id}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paymentMethod: draft.paymentMethod,
+          paymentDate: draft.paymentDate,
+          notes: draft.notes.trim() || null,
+        }),
+      });
+      const j = (await res.json()) as { success: boolean; error?: string };
+      if (!j.success) {
+        toast.error(j.error ?? "تعذّر حفظ تعديلات الدفعة");
+        return;
+      }
+      toast.success("تم حفظ تعديلات الدفعة");
+      await loadReceipts();
+    } finally {
+      setSavingReceiptId(null);
     }
   }
 
@@ -325,18 +412,96 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
     }
   }
 
+  async function handleInvoiceSave(e: React.FormEvent) {
+    e.preventDefault();
+
+    if (cancelInvoice) {
+      if (
+        !window.confirm(
+          "إرشفة وإلغاء هذه الفاتورة؟ لن تُحسب ضمن التحصيل النشط. يمكنك المتابعة؟",
+        )
+      ) {
+        return;
+      }
+    }
+
+    const installmentsPayload: { dueDate: string; amount: number }[] = [];
+    for (const row of installments) {
+      const amtStr = row.amount.trim();
+      const dateEmpty = !row.dueDate;
+      const amtEmpty = !amtStr;
+      if (dateEmpty && amtEmpty) continue;
+      if (dateEmpty || amtEmpty) {
+        toast.error("أكمل تاريخ الاستحقاق والمبلغ لكل قسط، أو احذف الصف الفارغ.");
+        return;
+      }
+      const amt = parseFloat(amtStr.replace(",", "."));
+      if (!Number.isFinite(amt) || amt <= 0) {
+        toast.error("مبلغ كل قسط يجب أن يكون أكبر من صفر.");
+        return;
+      }
+      installmentsPayload.push({ dueDate: row.dueDate, amount: amt });
+    }
+
+    const paidStr = editPaidValue.trim();
+    const wantsSetPaid = editPaidMode && paidStr !== "";
+    let setAmountPaid: number | null = null;
+    if (wantsSetPaid) {
+      const n = parseFloat(paidStr.replace(",", "."));
+      if (!Number.isFinite(n) || n < 0) {
+        toast.error("قيمة المدفوع غير صالحة.");
+        return;
+      }
+      if (n > invoice.total + 1e-4) {
+        toast.error("لا يمكن أن يتجاوز المدفوع إجمالي الفاتورة.");
+        return;
+      }
+      setAmountPaid = n;
+    }
+
+    if (cancelInvoice && setAmountPaid !== null) {
+      toast.error("لا يمكن تعديل المدفوع مع إلغاء الفاتورة.");
+      return;
+    }
+
+    setSavingInvoice(true);
+    try {
+      const r = await applyInvoiceUpdate(invoice.id, {
+        dueDate,
+        notes: notes.trim() || null,
+        installments: installmentsPayload,
+        recordPaymentAmount: 0,
+        setAmountPaid,
+        cancelInvoice,
+      });
+      if (!r.success) {
+        toast.error(r.error ?? "تعذّر حفظ التعديلات");
+        return;
+      }
+      toast.success("تم حفظ التعديلات");
+      onSaved?.();
+      onClose();
+    } finally {
+      setSavingInvoice(false);
+    }
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="relative flex w-full max-w-lg flex-col rounded-2xl bg-white shadow-2xl" style={{ maxHeight: "min(95dvh, 720px)" }}>
-        {/* Header */}
+      <div
+        className="relative flex w-full max-w-lg flex-col rounded-2xl bg-white shadow-2xl"
+        style={{ maxHeight: "min(95dvh, 780px)" }}
+      >
         <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-6 py-4">
           <div className="flex items-center gap-2">
             <Receipt className="h-5 w-5 text-brand-light" />
             <div>
-              <h2 className="text-base font-semibold text-gray-900">سند قبض</h2>
+              <h2 className="text-base font-semibold text-gray-900">التحصيل</h2>
               <p className="text-xs text-gray-500">
                 {invoice.invoiceNumber} · {invoice.client.name}
               </p>
@@ -352,152 +517,249 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
           </button>
         </div>
 
-        {/* Scrollable body */}
-        <div className="flex-1 overflow-y-auto">
-          {/* Balance summary */}
-          <div className="mx-6 mt-4 rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 text-sm tabular-nums">
-            <div className="flex justify-between gap-2">
-              <span className="text-stone-600">الإجمالي</span>
-              <span className="font-medium">{fmtMoney(invoice.total, invoice.currency)}</span>
+        <form id="collection-form" onSubmit={(e) => void handleInvoiceSave(e)} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex-1 overflow-y-auto">
+            <div className="mx-6 mt-4 rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 text-sm tabular-nums">
+              <div className="flex justify-between gap-2">
+                <span className="text-stone-600">الإجمالي</span>
+                <span className="font-medium">{fmtMoney(invoice.total, invoice.currency)}</span>
+              </div>
+              <div className="mt-1 flex justify-between gap-2">
+                <span className="text-stone-600">المدفوع</span>
+                <span className="flex items-center gap-2">
+                  <span className="font-medium">{fmtMoney(currentAmountPaid, invoice.currency)}</span>
+                  <button
+                    type="button"
+                    onClick={() => setEditPaidMode((v) => !v)}
+                    disabled={invoice.status === InvoiceStatus.PAID || cancelInvoice}
+                    className="rounded-md border border-stone-200 bg-white px-2 py-0.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {editPaidMode ? "إلغاء" : "تعديل"}
+                  </button>
+                </span>
+              </div>
+              {editPaidMode ? (
+                <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
+                  <label className="text-xs font-medium text-stone-700">تعديل المدفوع</label>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="any"
+                    value={editPaidValue}
+                    onChange={(e) => setEditPaidValue(e.target.value)}
+                    className="w-40 rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                    dir="ltr"
+                    lang="en"
+                  />
+                </div>
+              ) : null}
+              <div className="mt-1 flex justify-between gap-2 border-t border-stone-200 pt-1.5">
+                <span className="font-medium text-brand-dark">المتبقي</span>
+                <span className={`font-semibold ${remaining <= 0 ? "text-green-600" : "text-brand-dark"}`}>
+                  {remaining <= 0 ? "مدفوع بالكامل ✓" : fmtMoney(remaining, invoice.currency)}
+                </span>
+              </div>
             </div>
-            <div className="mt-1 flex justify-between gap-2">
-              <span className="text-stone-600">المدفوع</span>
-              <span className="font-medium">{fmtMoney(currentAmountPaid, invoice.currency)}</span>
-            </div>
-            <div className="mt-1 flex justify-between gap-2 border-t border-stone-200 pt-1.5">
-              <span className="font-medium text-brand-dark">المتبقي</span>
-              <span className={`font-semibold ${remaining <= 0 ? "text-green-600" : "text-brand-dark"}`}>
-                {remaining <= 0 ? "مدفوع بالكامل ✓" : fmtMoney(remaining, invoice.currency)}
-              </span>
-            </div>
-          </div>
 
-          {/* Existing receipts */}
-          {(receiptsLoading || receipts.length > 0) && (
             <div className="mx-6 mt-4">
-              <div className="mb-2 flex items-center justify-between">
-                <p className="text-xs font-semibold text-gray-500">سندات القبض السابقة</p>
-                {receipts.length >= 1 && (
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-gray-500">الدفعات</p>
+                {receipts.length >= 1 ? (
                   <button
                     type="button"
                     onClick={() => void downloadCombined()}
                     disabled={downloadingCombined}
                     className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-brand-dark hover:border-brand-light hover:text-brand-light disabled:opacity-50"
-                    title="تنزيل كل الدفعات في ملف PDF واحد متعدّد الصفحات"
                   >
                     {downloadingCombined ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
                       <FileDown className="h-3.5 w-3.5" />
                     )}
-                    تنزيل الكل (ملف واحد)
+                    تنزيل الكل
                   </button>
-                )}
+                ) : null}
               </div>
+
               {receiptsLoading ? (
                 <div className="flex items-center gap-2 text-xs text-gray-400">
                   <Loader2 className="h-3 w-3 animate-spin" />
                   جارٍ التحميل…
                 </div>
+              ) : receipts.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-gray-200 bg-gray-50 px-3 py-4 text-center text-xs text-gray-500">
+                  لا توجد دفعات مسجّلة بعد.
+                </p>
               ) : (
-                <div className="space-y-1.5">
-                  {receipts.map((r) => (
-                    <div
-                      key={r.id}
-                      className="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-xs"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium text-gray-800">{r.receiptNumber}</span>
-                          <span className="text-gray-400">·</span>
-                          <span className="text-gray-600">{fmtDate(r.paymentDate)}</span>
-                          <span className="text-gray-400">·</span>
-                          <span className="text-gray-600">{METHOD_LABEL[r.paymentMethod] ?? r.paymentMethod}</span>
-                        </div>
-                        <div className="mt-0.5 flex items-center gap-2">
-                          <span className="font-semibold text-brand-dark">{fmtMoney(r.amount, r.currency)}</span>
-                          {r.transactionRef && (
-                            <span className="text-gray-400">· {r.transactionRef}</span>
-                          )}
-                        </div>
-                        {r.notes && (
-                          <p className="mt-0.5 text-gray-500">{r.notes}</p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void downloadExistingReceipt(r.id, r.receiptNumber)}
-                        disabled={downloadingId === r.id}
-                        className="mr-2 shrink-0 rounded-lg border border-gray-200 bg-white p-1.5 text-gray-500 hover:border-brand-light hover:text-brand-light disabled:opacity-50"
-                        title="تنزيل PDF"
+                <div className="space-y-2">
+                  {receipts.map((r, idx) => {
+                    const draft = receiptEdits[r.id] ?? receiptDraftFrom(r);
+                    const dirty = receiptDraftChanged(r, draft);
+                    return (
+                      <div
+                        key={r.id}
+                        className="rounded-lg border border-gray-200 bg-gray-50/80 p-3 text-xs"
                       >
-                        {downloadingId === r.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Download className="h-3.5 w-3.5" />
-                        )}
-                      </button>
-                    </div>
-                  ))}
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <span className="font-semibold text-gray-800">دفعة {idx + 1}</span>
+                            <span className="mx-1.5 text-gray-400">·</span>
+                            <span className="font-mono text-gray-600">{r.receiptNumber}</span>
+                            <span className="mx-1.5 text-gray-400">·</span>
+                            <span className="font-semibold text-brand-dark">{fmtMoney(r.amount, r.currency)}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void downloadExistingReceipt(r.id, r.receiptNumber)}
+                            disabled={downloadingId === r.id}
+                            className="rounded-lg border border-gray-200 bg-white p-1.5 text-gray-500 hover:border-brand-light hover:text-brand-light disabled:opacity-50"
+                            title="تنزيل PDF"
+                          >
+                            {downloadingId === r.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Download className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="mb-1 block text-[11px] font-medium text-gray-600">تاريخ الدفع</label>
+                            <input
+                              type="date"
+                              value={draft.paymentDate}
+                              onChange={(e) =>
+                                setReceiptEdits((prev) => ({
+                                  ...prev,
+                                  [r.id]: { ...draft, paymentDate: e.target.value },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[11px] font-medium text-gray-600">طريقة الدفع</label>
+                            <select
+                              value={draft.paymentMethod}
+                              onChange={(e) =>
+                                setReceiptEdits((prev) => ({
+                                  ...prev,
+                                  [r.id]: { ...draft, paymentMethod: e.target.value as PaymentMethod },
+                                }))
+                              }
+                              className="w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            >
+                              {PAYMENT_METHODS.map((m) => (
+                                <option key={m.value} value={m.value}>
+                                  {m.labelAr}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="mt-2">
+                          <label className="mb-1 block text-[11px] font-medium text-gray-600">ملاحظات</label>
+                          <textarea
+                            value={draft.notes}
+                            onChange={(e) =>
+                              setReceiptEdits((prev) => ({
+                                ...prev,
+                                [r.id]: { ...draft, notes: e.target.value },
+                              }))
+                            }
+                            rows={2}
+                            placeholder="اختياري"
+                            className="w-full resize-y rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          />
+                        </div>
+
+                        {r.transactionRef ? (
+                          <p className="mt-1.5 text-gray-500">مرجع: {r.transactionRef}</p>
+                        ) : null}
+
+                        {dirty ? (
+                          <button
+                            type="button"
+                            onClick={() => void saveReceiptEdits(r)}
+                            disabled={savingReceiptId === r.id}
+                            className="mt-2 rounded-lg bg-brand-dark px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
+                          >
+                            {savingReceiptId === r.id ? "جاري الحفظ…" : "حفظ تعديلات الدفعة"}
+                          </button>
+                        ) : null}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
-            </div>
-          )}
 
-          {/* New splits form */}
-          {canCreate && (
-            <form id="receipt-form" onSubmit={(e) => void handleSaveAndDownload(e)}>
-              <div className="space-y-3 px-6 py-4">
+              {canAddPayment && !showAddForm ? (
+                <button
+                  type="button"
+                  onClick={openAddForm}
+                  className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-brand-light/50 bg-brand-light/5 px-3 py-2.5 text-sm font-semibold text-brand-dark hover:bg-brand-light/10"
+                >
+                  <Plus className="h-4 w-4" />
+                  إضافة دفعة
+                </button>
+              ) : null}
+
+              {isDocumentingOnly && !showAddForm ? (
+                <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  الفاتورة مدفوعة بالكامل، لكن يوجد {fmtMoney(undocumented, invoice.currency)} لم يُوثَّق بعد
+                  بسند قبض. اضغط «إضافة دفعة» للتوثيق.
+                </p>
+              ) : null}
+            </div>
+
+            {showAddForm && canAddPayment ? (
+              <div className="mx-6 mt-4 space-y-3 rounded-lg border border-stone-200 bg-stone-50/50 p-3">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-gray-500">
-                    {isDocumentingOnly
-                      ? "توثيق دفعة سابقة"
-                      : splits.length > 1
-                        ? `${splits.length} دفعات`
-                        : "تسجيل الدفعة"}
-                  </p>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${
-                      exceedsCap
-                        ? "bg-red-50 text-red-700"
-                        : Math.abs(splitsTotal - cap) <= 1e-4 && splitsTotal > 0
-                          ? "bg-green-50 text-green-700"
-                          : "bg-stone-100 text-stone-600"
-                    }`}
-                  >
-                    {fmtMoney(splitsTotal, invoice.currency)} / {fmtMoney(cap, invoice.currency)}
-                  </span>
+                  <p className="text-xs font-semibold text-gray-700">دفعة جديدة</p>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${
+                        exceedsCap
+                          ? "bg-red-50 text-red-700"
+                          : Math.abs(splitsTotal - cap) <= 1e-4 && splitsTotal > 0
+                            ? "bg-green-50 text-green-700"
+                            : "bg-stone-100 text-stone-600"
+                      }`}
+                    >
+                      {fmtMoney(splitsTotal, invoice.currency)} / {fmtMoney(cap, invoice.currency)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={closeAddForm}
+                      className="rounded-md p-1 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                      aria-label="إلغاء إضافة دفعة"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
 
-                {isDocumentingOnly && (
-                  <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                    الفاتورة مدفوعة بالكامل، لكن يوجد {fmtMoney(undocumented, invoice.currency)} لم يُوثَّق بعد بسند قبض.
-                  </p>
-                )}
-
                 {splits.map((s, idx) => (
-                  <div
-                    key={s.key}
-                    className="space-y-3 rounded-lg border border-stone-200 bg-stone-50/50 p-3"
-                  >
+                  <div key={s.key} className="space-y-3 rounded-lg border border-stone-200 bg-white p-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-stone-600">
                         {splits.length > 1 ? `الدفعة ${idx + 1}` : "الدفعة"}
                       </span>
-                      {splits.length > 1 && (
+                      {splits.length > 1 ? (
                         <button
                           type="button"
                           onClick={() => removeSplit(s.key)}
                           className="rounded-md p-1 text-gray-400 hover:bg-red-50 hover:text-red-600"
                           aria-label="حذف الدفعة"
-                          title="حذف"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
-                      )}
+                      ) : null}
                     </div>
 
-                    {/* Amount */}
                     <div>
                       <label className="mb-1 block text-xs font-medium text-gray-700">
                         المبلغ <span className="text-red-500">*</span>
@@ -517,7 +779,6 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
                       />
                     </div>
 
-                    {/* Method + Date */}
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <label className="mb-1 block text-xs font-medium text-gray-700">
@@ -525,11 +786,15 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
                         </label>
                         <select
                           value={s.paymentMethod}
-                          onChange={(e) => updateSplit(s.key, { paymentMethod: e.target.value as PaymentMethod })}
+                          onChange={(e) =>
+                            updateSplit(s.key, { paymentMethod: e.target.value as PaymentMethod })
+                          }
                           className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                         >
                           {PAYMENT_METHODS.map((m) => (
-                            <option key={m.value} value={m.value}>{m.labelAr}</option>
+                            <option key={m.value} value={m.value}>
+                              {m.labelAr}
+                            </option>
                           ))}
                         </select>
                       </div>
@@ -547,7 +812,6 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
                       </div>
                     </div>
 
-                    {/* Ref */}
                     <div>
                       <label className="mb-1 block text-xs font-medium text-gray-700">
                         رقم المرجع / الحوالة
@@ -562,7 +826,6 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
                       />
                     </div>
 
-                    {/* Notes */}
                     <div>
                       <label className="mb-1 block text-xs font-medium text-gray-700">ملاحظات</label>
                       <textarea
@@ -578,7 +841,7 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
                   </div>
                 ))}
 
-                {splits.length < MAX_SPLITS && (
+                {splits.length < MAX_SPLITS ? (
                   <button
                     type="button"
                     onClick={addSplit}
@@ -587,50 +850,177 @@ export function PaymentReceiptDialog({ invoice, onClose, onPaymentSaved }: Props
                     <Plus className="h-3.5 w-3.5" />
                     إضافة دفعة أخرى
                   </button>
-                )}
+                ) : null}
 
-                {exceedsCap && (
+                {exceedsCap ? (
                   <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
                     مجموع الأجزاء يتجاوز المتبقي على الفاتورة
                   </p>
-                )}
-              </div>
-            </form>
-          )}
-        </div>
+                ) : null}
 
-        {/* Footer */}
-        <div className="flex shrink-0 gap-3 border-t border-gray-100 px-6 py-4">
-          {canCreate ? (
+                <button
+                  type="button"
+                  onClick={(e) => void handleSaveNewPayments(e)}
+                  disabled={savingNew || !canSaveNew}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-brand-accent disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {savingNew ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      جارٍ الحفظ…
+                    </>
+                  ) : (
+                    <>
+                      <FileDown className="h-4 w-4" />
+                      {splits.length > 1 ? `حفظ ${splits.length} سندات وتنزيلها` : "حفظ وتنزيل سند القبض"}
+                    </>
+                  )}
+                </button>
+              </div>
+            ) : null}
+
+            <div className="mx-6 mt-5 space-y-4 border-t border-gray-100 pt-4 pb-4">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">تاريخ الاستحقاق</label>
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">ملاحظات الفاتورة</label>
+                <textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={2}
+                  className="w-full resize-y rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                />
+              </div>
+              <div className="space-y-2">
+                <div>
+                  <p className="text-sm font-medium text-gray-800">خطة الأقساط (اختياري)</p>
+                  <p className="text-xs text-gray-500">
+                    جدولة دفعات حسب الشهور أو أي تواريخ؛ المبالغ يمكن أن تختلف بين كل دفعة.
+                  </p>
+                </div>
+                {installments.map((row) => (
+                  <div
+                    key={row.key}
+                    className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-gray-50/80 p-3 sm:flex-row sm:items-end"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <label className="mb-1 block text-xs font-medium text-gray-600">تاريخ الاستحقاق</label>
+                      <input
+                        type="date"
+                        value={row.dueDate}
+                        onChange={(e) =>
+                          setInstallments((prev) =>
+                            prev.map((x) => (x.key === row.key ? { ...x, dueDate: e.target.value } : x)),
+                          )
+                        }
+                        className="w-full rounded-md border border-gray-300 px-2 py-2 text-sm text-gray-900"
+                      />
+                    </div>
+                    <div className="w-full min-w-0 flex-1 sm:max-w-[9rem]">
+                      <label className="mb-1 block text-xs font-medium text-gray-600">المبلغ</label>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step="any"
+                        value={row.amount}
+                        onChange={(e) =>
+                          setInstallments((prev) =>
+                            prev.map((x) => (x.key === row.key ? { ...x, amount: e.target.value } : x)),
+                          )
+                        }
+                        placeholder="0"
+                        className="w-full rounded-md border border-gray-300 px-2 py-2 text-sm tabular-nums text-gray-900"
+                        dir="ltr"
+                        lang="en"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="shrink-0 text-xs font-medium text-red-600 hover:underline sm:pb-2"
+                      onClick={() => setInstallments((prev) => prev.filter((x) => x.key !== row.key))}
+                    >
+                      حذف
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setInstallments((prev) => [...prev, newInstallmentRow()])}
+                  className="text-sm font-medium text-brand-light hover:underline"
+                >
+                  + إضافة قسط
+                </button>
+              </div>
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-amber-200/90 bg-amber-50/80 px-3 py-3">
+                <input
+                  type="checkbox"
+                  checked={cancelInvoice}
+                  disabled={invoice.status === InvoiceStatus.PAID}
+                  onChange={(e) => setCancelInvoice(e.target.checked)}
+                  className="mt-1 size-4 rounded border-gray-300 text-amber-700 focus:ring-amber-500"
+                />
+                <span className="text-sm text-amber-950">
+                  إلغاء وأرشفة الفاتورة (مؤرشفة — لا تُحسب قيد التحصيل النشط)
+                  {invoice.status === InvoiceStatus.PAID ? (
+                    <span className="mt-1 block text-xs text-gray-600">
+                      غير متاح للفاتورة المدفوعة بالكامل.
+                    </span>
+                  ) : null}
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 gap-3 border-t border-gray-100 px-6 py-4">
             <button
               type="submit"
-              form="receipt-form"
-              disabled={saving || !canSave}
-              className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-brand-accent disabled:cursor-not-allowed disabled:opacity-60"
+              form="collection-form"
+              disabled={savingInvoice}
+              className="flex flex-1 items-center justify-center rounded-lg bg-brand-light px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-60"
             >
-              {saving ? (
-                <><Loader2 className="h-4 w-4 animate-spin" />جارٍ الحفظ…</>
-              ) : (
-                <>
-                  <FileDown className="h-4 w-4" />
-                  {splits.length > 1 ? `حفظ ${splits.length} سندات وتنزيلها` : "حفظ وتنزيل سند القبض"}
-                </>
-              )}
+              {savingInvoice ? "جاري الحفظ…" : "حفظ"}
             </button>
-          ) : (
-            <div className="flex-1 rounded-lg bg-green-50 px-4 py-2.5 text-center text-sm font-medium text-green-700">
-              الفاتورة مدفوعة وكل المبالغ موثَّقة بسندات قبض
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
-          >
-            إغلاق
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              إغلاق
+            </button>
+          </div>
+        </form>
       </div>
     </div>
+  );
+}
+
+export function PaymentReceiptDialog({
+  invoice,
+  onClose,
+  onPaymentSaved,
+}: {
+  invoice: Omit<CollectionInvoice, "dueDate" | "status" | "installments">;
+  onClose: () => void;
+  onPaymentSaved?: (newAmountPaid: number) => void;
+}) {
+  return (
+    <InvoiceCollectionDialog
+      invoice={{
+        ...invoice,
+        dueDate: new Date(),
+        status: InvoiceStatus.SENT,
+        installments: [],
+      }}
+      onClose={onClose}
+      onSaved={() => onPaymentSaved?.(invoice.amountPaid)}
+    />
   );
 }
