@@ -28,6 +28,12 @@ import {
   extractUserTaxableExtra,
   isLinkedSalesInvoiceSyncItem,
 } from "@/backend/purchases/linked-sales-invoice-item";
+import {
+  configuredCurrencyCodes,
+  convertPurchaseAmount,
+  costCenterCurrencyForCompany,
+} from "@/backend/purchases/linked-purchase-display";
+import { resolveExchangeSettings, type ExchangeSettings } from "@/frontend/currency/exchange-rates";
 
 type PurchaseWithRelations = Purchase & {
   linkedSalesInvoiceId?: string | null;
@@ -38,6 +44,7 @@ type PurchaseWithRelations = Purchase & {
     taxAmount?: number;
     total?: number;
     taxRate?: number;
+    currency?: string;
   } | null;
   items: Array<{ id: string; description: string; total: number; vatApplicable: boolean; sortOrder: number }>;
   attachments: Array<{ id: string }>;
@@ -108,11 +115,148 @@ function paymentTotalBreakdown(row: PaymentListRow): {
   };
 }
 
-function PaymentTotalCell({ row }: { row: PaymentListRow }) {
+function fmtMoney(n: number, cur: string) {
+  return `${formatDecimal(n, 2)} ${cur}`;
+}
+
+function DualMoneyText({
+  amount,
+  currency,
+  originalAmount,
+  originalCurrency,
+}: {
+  amount: number;
+  currency: string;
+  originalAmount?: number;
+  originalCurrency?: string;
+}) {
+  const showSecondary =
+    originalCurrency &&
+    originalCurrency.trim().toUpperCase() !== currency.trim().toUpperCase() &&
+    originalAmount != null &&
+    Number.isFinite(originalAmount);
+  return (
+    <span className="inline-flex flex-col items-end gap-0.5 tabular-nums leading-snug">
+      <span>{fmtMoney(amount, currency)}</span>
+      {showSecondary ? (
+        <span className="text-[10px] font-normal text-gray-500">{fmtMoney(originalAmount, originalCurrency)}</span>
+      ) : null}
+    </span>
+  );
+}
+
+function CurrencyAmountInput({
+  value,
+  onChange,
+  currency,
+  disabled,
+  placeholder,
+  className,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  currency: string;
+  disabled?: boolean;
+  placeholder?: string;
+  className?: string;
+}) {
+  return (
+    <div className="relative">
+      <input
+        type="number"
+        inputMode="decimal"
+        min={0}
+        step="any"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        placeholder={placeholder}
+        dir="ltr"
+        className={
+          className ??
+          "w-full rounded-lg border border-gray-300 px-3 py-2.5 pe-14 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30 disabled:bg-gray-100 disabled:text-gray-500"
+        }
+      />
+      <span
+        className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-3 text-xs font-medium text-gray-500"
+        dir="ltr"
+        lang="en"
+      >
+        {currency}
+      </span>
+    </div>
+  );
+}
+
+function paymentDisplayCurrencies(
+  row: PaymentListRow,
+  saudiClientId: string,
+  bahrainClientId: string,
+): { displayCurrency: string; storageCurrency: string } {
+  const storageCurrency = String(row.currency ?? "SAR").trim().toUpperCase();
+  const company = purchaseCompanyForRow(row, saudiClientId, bahrainClientId);
+  const displayCurrency = costCenterCurrencyForCompany(company);
+  return { displayCurrency, storageCurrency };
+}
+
+function PaymentTotalCell({
+  row,
+  exchange,
+  saudiClientId,
+  bahrainClientId,
+}: {
+  row: PaymentListRow;
+  exchange: ExchangeSettings;
+  saudiClientId: string;
+  bahrainClientId: string;
+}) {
+  const linked = linkedSalesInvoiceInfo(row);
+  const { displayCurrency, storageCurrency } = paymentDisplayCurrencies(row, saudiClientId, bahrainClientId);
+  const total = Number(row.total) || 0;
+
+  if (linked && displayCurrency !== storageCurrency) {
+    const primaryTotal = convertPurchaseAmount(total, storageCurrency, displayCurrency, exchange);
+    const breakdown = paymentTotalBreakdown(row);
+    if (breakdown) {
+      const invoicePrimary = convertPurchaseAmount(breakdown.invoiceAmount, storageCurrency, displayCurrency, exchange);
+      const extrasPrimary = convertPurchaseAmount(breakdown.extrasAmount, storageCurrency, displayCurrency, exchange);
+      return (
+        <div className="flex flex-col gap-0.5 tabular-nums leading-snug">
+          <DualMoneyText
+            amount={invoicePrimary}
+            currency={displayCurrency}
+            originalAmount={breakdown.invoiceAmount}
+            originalCurrency={storageCurrency}
+          />
+          <DualMoneyText
+            amount={extrasPrimary}
+            currency={displayCurrency}
+            originalAmount={breakdown.extrasAmount}
+            originalCurrency={storageCurrency}
+          />
+          <DualMoneyText
+            amount={primaryTotal}
+            currency={displayCurrency}
+            originalAmount={total}
+            originalCurrency={storageCurrency}
+          />
+        </div>
+      );
+    }
+    return (
+      <DualMoneyText
+        amount={primaryTotal}
+        currency={displayCurrency}
+        originalAmount={total}
+        originalCurrency={storageCurrency}
+      />
+    );
+  }
+
   const breakdown = paymentTotalBreakdown(row);
   const currency = row.currency ?? "SAR";
   if (!breakdown) {
-    return <span className="tabular-nums text-gray-900">{fmtMoney(row.total, currency)}</span>;
+    return <span className="tabular-nums text-gray-900">{fmtMoney(total, currency)}</span>;
   }
   return (
     <div className="flex flex-col gap-0.5 tabular-nums leading-snug">
@@ -216,10 +360,6 @@ function computeInclusiveTax(totalAmount: number, taxRate: number) {
   return { subtotal, taxAmount, total };
 }
 
-function fmtMoney(n: number, cur: string) {
-  return `${formatDecimal(n, 2)} ${cur}`;
-}
-
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -268,6 +408,8 @@ export function PurchasesPageClient({
   defaultCurrency,
   defaultTaxRate,
   taxRatesByCurrency,
+  statsBaseCurrency,
+  currencyRates,
 }: {
   initialPurchases: PurchaseWithRelations[];
   initialInterCompanyMirrors: InterCompanyPaymentMirrorRow[];
@@ -277,7 +419,19 @@ export function PurchasesPageClient({
   defaultCurrency: string;
   defaultTaxRate: number;
   taxRatesByCurrency: Record<string, unknown>;
+  statsBaseCurrency: string;
+  currencyRates: Record<string, unknown>;
 }) {
+  const saudiClientId = internalCompanyClients[InternalCompanyEntity.SAUDI]?.id ?? "";
+  const bahrainClientId = internalCompanyClients[InternalCompanyEntity.BAHRAIN]?.id ?? "";
+  const exchangeSettings = useMemo(
+    () => resolveExchangeSettings(statsBaseCurrency, currencyRates),
+    [statsBaseCurrency, currencyRates],
+  );
+  const configuredCurrencies = useMemo(
+    () => configuredCurrencyCodes(taxRatesByCurrency),
+    [taxRatesByCurrency],
+  );
   const defaultCostCenterClientId =
     internalCompanyClients[InternalCompanyEntity.SAUDI]?.id || generalClientId || "";
   const router = useRouter();
@@ -396,8 +550,8 @@ export function PurchasesPageClient({
       return { subtotal: nonVatTotal, taxAmount: 0, total: nonVatTotal };
     }
     if (taxableInputMode === "VAT_ONLY") {
-      const taxAmount = rate > 0 ? taxableAmount : 0;
-      const subtotal = nonVatTotal; // VAT-only means no taxable base paid in this entry
+      const taxAmount = taxableAmount;
+      const subtotal = nonVatTotal;
       const total = taxAmount + nonVatTotal;
       return { subtotal, taxAmount, total };
     }
@@ -411,19 +565,31 @@ export function PurchasesPageClient({
 
   const linkedDisplayTotals = useMemo(() => {
     if (!editingLinkedInvoiceSnapshot) return null;
+    const storageCurrency = editingLinkedInvoiceSnapshot.currency;
+    const conv = (n: number) => convertPurchaseAmount(n, storageCurrency, currency, exchangeSettings);
+    const invoiceSubtotal = conv(editingLinkedInvoiceSnapshot.subtotal);
+    const invoiceTaxAmount = conv(editingLinkedInvoiceSnapshot.taxAmount);
+    const invoiceTotal = conv(editingLinkedInvoiceSnapshot.total);
     return {
-      currency: editingLinkedInvoiceSnapshot.currency,
-      invoiceSubtotal: editingLinkedInvoiceSnapshot.subtotal,
-      invoiceTaxAmount: editingLinkedInvoiceSnapshot.taxAmount,
-      invoiceTotal: editingLinkedInvoiceSnapshot.total,
+      currency,
+      storageCurrency,
+      invoiceSubtotal,
+      invoiceTaxAmount,
+      invoiceTotal,
+      invoiceSubtotalOriginal: editingLinkedInvoiceSnapshot.subtotal,
+      invoiceTaxAmountOriginal: editingLinkedInvoiceSnapshot.taxAmount,
+      invoiceTotalOriginal: editingLinkedInvoiceSnapshot.total,
       userExtraSubtotal: totals.subtotal,
       userExtraTax: totals.taxAmount,
       userExtraTotal: totals.total,
-      subtotal: editingLinkedInvoiceSnapshot.subtotal + totals.subtotal,
-      taxAmount: editingLinkedInvoiceSnapshot.taxAmount + totals.taxAmount,
-      total: editingLinkedInvoiceSnapshot.total + totals.total,
+      subtotal: invoiceSubtotal + totals.subtotal,
+      taxAmount: invoiceTaxAmount + totals.taxAmount,
+      total: invoiceTotal + totals.total,
+      totalOriginal:
+        editingLinkedInvoiceSnapshot.total +
+        convertPurchaseAmount(totals.total, currency, storageCurrency, exchangeSettings),
     };
-  }, [editingLinkedInvoiceSnapshot, totals]);
+  }, [editingLinkedInvoiceSnapshot, totals, currency, exchangeSettings]);
 
   const supplierNameSuggestions = useMemo(() => {
     const unique = new Set<string>();
@@ -466,9 +632,6 @@ export function PurchasesPageClient({
     }
     return Array.from(set).sort();
   }, [allRows]);
-
-  const saudiClientId = internalCompanyClients[InternalCompanyEntity.SAUDI]?.id ?? "";
-  const bahrainClientId = internalCompanyClients[InternalCompanyEntity.BAHRAIN]?.id ?? "";
 
   const filteredRows = useMemo(() => {
     let list: PaymentListRow[] = allRows;
@@ -622,6 +785,30 @@ export function PurchasesPageClient({
     setModalOpen(true);
   }
 
+  function handleLinkedCurrencyChange(nextCurrency: string) {
+    const prev = String(currency ?? "").trim().toUpperCase();
+    const next = nextCurrency.trim().toUpperCase();
+    if (prev === next) return;
+    setCurrency(next);
+    const conv = (n: number) => convertPurchaseAmount(n, prev, next, exchangeSettings);
+    setTaxableAmountRaw((raw) => {
+      const parsed = raw.trim().replace(",", ".");
+      if (!parsed) return raw;
+      const n = Number.parseFloat(parsed);
+      if (!Number.isFinite(n) || n <= 0) return raw;
+      return String(conv(n));
+    });
+    setNonVatLines((lines) =>
+      lines.map((line) => {
+        const parsed = String(line.amountRaw ?? "").trim().replace(",", ".");
+        if (!parsed) return line;
+        const n = Number.parseFloat(parsed);
+        if (!Number.isFinite(n) || n <= 0) return line;
+        return { ...line, amountRaw: String(conv(n)) };
+      }),
+    );
+  }
+
   function openEdit(p: PaymentListRow) {
     if (isLegacyInterCompanyMirrorRow(p)) return;
     const purchase = p as PurchaseWithRelations;
@@ -634,7 +821,21 @@ export function PurchasesPageClient({
     setSupplierTaxId(savedTax.trim() || supplierTaxByName.get(name.trim()) || "");
     supplierTaxIdManualRef.current = Boolean(savedTax.trim());
     setIssueDate(new Date(purchase.issueDate).toISOString().slice(0, 10));
-    setCurrency(purchase.currency ?? defaultCurrency);
+    const storageCurrency = String(
+      purchase.linkedSalesInvoice?.currency ?? purchase.currency ?? defaultCurrency,
+    )
+      .trim()
+      .toUpperCase();
+    if (isLinked) {
+      const company = purchaseCompanyForRow(purchase, saudiClientId, bahrainClientId);
+      const displayCurrency = costCenterCurrencyForCompany(company);
+      const allowed = configuredCurrencies.includes(displayCurrency)
+        ? displayCurrency
+        : configuredCurrencies[0] ?? displayCurrency;
+      setCurrency(allowed);
+    } else {
+      setCurrency(purchase.currency ?? defaultCurrency);
+    }
     setTaxRate(String(Number.isFinite(purchase.taxRate) ? purchase.taxRate : 0));
     setNotes(purchase.notes ?? "");
     const pt = ((purchase as unknown as { paymentType?: string | null }).paymentType ?? "PURCHASE_INVOICE") as string;
@@ -657,16 +858,22 @@ export function PurchasesPageClient({
       const linkedInv = purchase.linkedSalesInvoice;
       const userNonVat = extractUserNonVatLines(items);
       const userTaxable = extractUserTaxableExtra(items);
+      const company = purchaseCompanyForRow(purchase, saudiClientId, bahrainClientId);
+      const displayCurrency = costCenterCurrencyForCompany(company);
+      const modalCurrency = configuredCurrencies.includes(displayCurrency)
+        ? displayCurrency
+        : configuredCurrencies[0] ?? displayCurrency;
+      const toDisplay = (n: number) => convertPurchaseAmount(n, storageCurrency, modalCurrency, exchangeSettings);
       setEditingLinkedInvoiceSnapshot({
         subtotal: linkedInv?.subtotal ?? 0,
         taxAmount: linkedInv?.taxAmount ?? 0,
         total: linkedInv?.total ?? 0,
-        currency: purchase.currency ?? defaultCurrency,
+        currency: storageCurrency,
         invoiceNumber: linkedInv?.invoiceNumber ?? purchase.linkedSalesInvoiceId ?? "—",
       });
       if (userTaxable) {
         setTaxableInputMode(userTaxable.taxableInputMode);
-        setTaxableAmountRaw(String(userTaxable.taxableAmount));
+        setTaxableAmountRaw(String(toDisplay(userTaxable.taxableAmount)));
       } else {
         setTaxableInputMode("INCLUSIVE_TOTAL");
         setTaxableAmountRaw("");
@@ -675,7 +882,7 @@ export function PurchasesPageClient({
         userNonVat.length > 0
           ? userNonVat.map((x) => ({
               description: x.description,
-              amountRaw: String(x.amount),
+              amountRaw: String(toDisplay(x.amount)),
             }))
           : [],
       );
@@ -713,7 +920,7 @@ export function PurchasesPageClient({
       }
       toast.success(
         editingLinkedSalesInvoice
-          ? "تم حفظ البنود الإضافية"
+          ? "تم الحفظ"
           : editingId
             ? "تم حفظ تعديلات المدفوعات"
             : "تم حفظ المدفوعات",
@@ -736,18 +943,16 @@ export function PurchasesPageClient({
       return;
     }
     const tr = parseFloat(taxRate);
-    if (!Number.isFinite(tr) || tr < 0 || tr > 100) {
-      toast.error("نسبة الضريبة غير صالحة (0 إلى 100)");
-      return;
+    if (taxableInputMode === "INCLUSIVE_TOTAL") {
+      if (!Number.isFinite(tr) || tr < 0 || tr > 100) {
+        toast.error("نسبة الضريبة غير صالحة (0 إلى 100)");
+        return;
+      }
     }
     const hasAnyNonVat = nonVatLines.some((l) => String(l.description ?? "").trim() && (Number(l.amountRaw) || 0) > 0);
     if (taxableInputMode !== "NON_TAX_INVOICE") {
       if (!Number.isFinite(taxableAmount) || taxableAmount < 0) {
         toast.error("أدخل قيمة صحيحة للجزء الخاضع للضريبة.");
-        return;
-      }
-      if (taxableInputMode === "VAT_ONLY" && tr <= 0 && taxableAmount > 0) {
-        toast.error("لا يمكن إدخال (قيمة الضريبة فقط) مع نسبة ضريبة 0٪.");
         return;
       }
     }
@@ -762,23 +967,34 @@ export function PurchasesPageClient({
       }
     }
 
+    const storageCurrency = editingLinkedSalesInvoice
+      ? String(editingLinkedInvoiceSnapshot?.currency ?? currency).trim().toUpperCase()
+      : String(currency ?? "").trim().toUpperCase();
+    const entryCurrency = String(currency ?? "").trim().toUpperCase();
+    const toStorage = (n: number) =>
+      editingLinkedSalesInvoice
+        ? convertPurchaseAmount(n, entryCurrency, storageCurrency, exchangeSettings)
+        : n;
+    const effectiveTaxRate = taxableInputMode === "VAT_ONLY" ? 0 : tr;
+
     const payload: PurchaseSavePayload = {
         clientId: clientId || null,
         supplierName: sup,
         supplierTaxId: supplierTaxId.trim() || null,
         issueDate: new Date(issueDate).toISOString(),
-        currency: String(currency ?? "").trim().toUpperCase(),
+        currency: storageCurrency,
         paymentType,
         entryType,
-        taxRate: tr,
+        taxRate: effectiveTaxRate,
         taxableInputMode,
-        taxableAmount,
+        taxableAmount: toStorage(taxableAmount),
         nonVatLines: nonVatLines
           .map((l) => {
             const desc = String(l.description ?? "").trim();
             const raw = String(l.amountRaw ?? "").trim().replace(",", ".");
             const n = raw ? Number.parseFloat(raw) : 0;
-            return { description: desc, amount: Number.isFinite(n) ? Math.max(0, n) : 0 };
+            const amount = Number.isFinite(n) ? Math.max(0, n) : 0;
+            return { description: desc, amount: toStorage(amount) };
           })
           .filter((x) => x.description && x.amount > 0),
         notes: notes.trim() || null,
@@ -1188,7 +1404,12 @@ export function PurchasesPageClient({
                     <div>
                       <p className="text-[11px] text-gray-500">الإجمالي</p>
                       <div className="text-gray-900">
-                        <PaymentTotalCell row={p} />
+                        <PaymentTotalCell
+                          row={p}
+                          exchange={exchangeSettings}
+                          saudiClientId={saudiClientId}
+                          bahrainClientId={bahrainClientId}
+                        />
                       </div>
                     </div>
                     <div>
@@ -1250,7 +1471,12 @@ export function PurchasesPageClient({
                     {PAYMENT_TYPE_AR[parsePaymentType((p as unknown as { paymentType?: unknown }).paymentType)]}
                   </td>
                   <td className="px-4 py-3">
-                    <PaymentTotalCell row={p} />
+                    <PaymentTotalCell
+                      row={p}
+                      exchange={exchangeSettings}
+                      saudiClientId={saudiClientId}
+                      bahrainClientId={bahrainClientId}
+                    />
                   </td>
                   <td className="px-4 py-3 text-gray-600">{attachmentCountForRow(p)}</td>
                   <td className="px-4 py-3">
@@ -1293,7 +1519,7 @@ export function PurchasesPageClient({
                       <div>
                         <h2 id="purchase-modal-title" className="text-lg font-bold text-brand-dark">
                           {editingLinkedSalesInvoice
-                            ? "تعديل البنود الإضافية"
+                            ? "تعديل"
                             : editingId
                               ? "تعديل مدفوعات"
                               : "إضافة مدفوعات"}
@@ -1328,9 +1554,18 @@ export function PurchasesPageClient({
                             <div className="mt-3 rounded-lg border border-sky-100 bg-white/80 p-3 text-xs text-gray-700">
                               <div className="flex justify-between gap-3">
                                 <span>من فاتورة المبيعات</span>
-                                <span className="font-semibold tabular-nums">
-                                  {fmtMoney(editingLinkedInvoiceSnapshot.total, editingLinkedInvoiceSnapshot.currency)}
-                                </span>
+                                {linkedDisplayTotals ? (
+                                  <DualMoneyText
+                                    amount={linkedDisplayTotals.invoiceTotal}
+                                    currency={linkedDisplayTotals.currency}
+                                    originalAmount={linkedDisplayTotals.invoiceTotalOriginal}
+                                    originalCurrency={linkedDisplayTotals.storageCurrency}
+                                  />
+                                ) : (
+                                  <span className="font-semibold tabular-nums">
+                                    {fmtMoney(editingLinkedInvoiceSnapshot.total, editingLinkedInvoiceSnapshot.currency)}
+                                  </span>
+                                )}
                               </div>
                               {linkedDisplayTotals && linkedDisplayTotals.userExtraTotal > 0 ? (
                                 <div className="mt-1 flex justify-between gap-3">
@@ -1343,11 +1578,36 @@ export function PurchasesPageClient({
                               {linkedDisplayTotals ? (
                                 <div className="mt-2 flex justify-between gap-3 border-t border-sky-100 pt-2 font-semibold text-brand-dark">
                                   <span>الإجمالي بعد الحفظ</span>
-                                  <span className="tabular-nums">
-                                    {fmtMoney(linkedDisplayTotals.total, linkedDisplayTotals.currency)}
-                                  </span>
+                                  <DualMoneyText
+                                    amount={linkedDisplayTotals.total}
+                                    currency={linkedDisplayTotals.currency}
+                                    originalAmount={linkedDisplayTotals.totalOriginal}
+                                    originalCurrency={linkedDisplayTotals.storageCurrency}
+                                  />
                                 </div>
                               ) : null}
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {editingLinkedSalesInvoice ? (
+                          <div className="grid gap-4 sm:grid-cols-3">
+                            <div>
+                              <label className="mb-1 block text-sm font-medium text-gray-700">العملة</label>
+                              <select
+                                value={currency}
+                                onChange={(e) => handleLinkedCurrencyChange(e.target.value)}
+                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                              >
+                                {configuredCurrencies.map((code) => (
+                                  <option key={code} value={code}>
+                                    {code}
+                                  </option>
+                                ))}
+                              </select>
+                              <p className="mt-1 text-[11px] leading-relaxed text-gray-500">
+                                الافتراضي: عملة مركز التكلفة. يمكنك التبديل بين العملات المعرّفة في الإعدادات فقط.
+                              </p>
                             </div>
                           </div>
                         ) : null}
@@ -1546,16 +1806,11 @@ export function PurchasesPageClient({
                             <label className="mb-1 block text-sm font-medium text-gray-700">
                               {taxableInputMode === "VAT_ONLY" ? "قيمة الضريبة (VAT)" : "الجزء الخاضع للضريبة (شامل الضريبة)"}
                             </label>
-                            <input
-                              type="number"
-                              inputMode="decimal"
-                              min={0}
-                              step="any"
+                            <CurrencyAmountInput
                               value={taxableAmountRaw}
-                              onChange={(e) => setTaxableAmountRaw(e.target.value)}
+                              onChange={setTaxableAmountRaw}
+                              currency={currency}
                               disabled={taxableInputMode === "NON_TAX_INVOICE"}
-                              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30 disabled:bg-gray-100 disabled:text-gray-500"
-                              dir="ltr"
                             />
                           </div>
                           <div>
@@ -1568,7 +1823,7 @@ export function PurchasesPageClient({
                               step="any"
                               value={taxRate}
                               onChange={(e) => setTaxRate(e.target.value)}
-                              disabled={taxableInputMode === "NON_TAX_INVOICE"}
+                              disabled={taxableInputMode === "NON_TAX_INVOICE" || taxableInputMode === "VAT_ONLY"}
                               className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30 disabled:bg-gray-100 disabled:text-gray-500"
                               dir="ltr"
                             />
@@ -1578,9 +1833,12 @@ export function PurchasesPageClient({
                               <>
                                 <div className="flex justify-between text-xs text-gray-500">
                                   <span>من فاتورة المبيعات (ضريبة)</span>
-                                  <span className="tabular-nums">
-                                    {fmtMoney(linkedDisplayTotals.invoiceTaxAmount, linkedDisplayTotals.currency)}
-                                  </span>
+                                  <DualMoneyText
+                                    amount={linkedDisplayTotals.invoiceTaxAmount}
+                                    currency={linkedDisplayTotals.currency}
+                                    originalAmount={linkedDisplayTotals.invoiceTaxAmountOriginal}
+                                    originalCurrency={linkedDisplayTotals.storageCurrency}
+                                  />
                                 </div>
                                 <div className="mt-1 flex justify-between">
                                   <span>{taxableInputMode === "VAT_ONLY" ? "رسوم أخرى (إضافات)" : "صافي الإضافات قبل الضريبة"}</span>
@@ -1686,20 +1944,16 @@ export function PurchasesPageClient({
                                     placeholder="مثال: شحن / جمارك / رسوم…"
                                     className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                                   />
-                                  <input
-                                    type="number"
-                                    inputMode="decimal"
-                                    min={0}
-                                    step="any"
+                                  <CurrencyAmountInput
                                     value={l.amountRaw}
-                                    onChange={(e) =>
+                                    onChange={(next) =>
                                       setNonVatLines((prev) =>
-                                        prev.map((x, i) => (i === idx ? { ...x, amountRaw: e.target.value } : x)),
+                                        prev.map((x, i) => (i === idx ? { ...x, amountRaw: next } : x)),
                                       )
                                     }
+                                    currency={currency}
                                     placeholder="0.00"
-                                    dir="ltr"
-                                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                    className="w-full rounded-lg border border-gray-300 px-3 py-2 pe-14 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
                                   />
                                   <button
                                     type="button"
@@ -1757,7 +2011,7 @@ export function PurchasesPageClient({
                               جاري الحفظ…
                             </span>
                           ) : editingLinkedSalesInvoice ? (
-                            "حفظ البنود الإضافية"
+                            "حفظ"
                           ) : editingId ? (
                             "حفظ التعديلات"
                           ) : (

@@ -128,7 +128,7 @@ export async function getPurchases(params?: { page?: number; limit?: number }) {
       include: {
         client: true,
         linkedSalesInvoice: {
-          select: { id: true, invoiceNumber: true, subtotal: true, taxAmount: true, total: true, taxRate: true },
+          select: { id: true, invoiceNumber: true, subtotal: true, taxAmount: true, total: true, taxRate: true, currency: true },
         },
         items: { orderBy: { sortOrder: "asc" } },
         attachments: true,

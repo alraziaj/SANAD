@@ -53,6 +53,12 @@ export default async function DashboardPurchasesPage() {
   const taxRatesByCurrency =
     ((settingsRes.data as unknown as { taxRatesByCurrency?: unknown }).taxRatesByCurrency as Record<string, unknown> | undefined) ??
     {};
+  const statsBaseCurrency = normalizeQuoteCurrencyCode(
+    (settingsRes.data as unknown as { statsBaseCurrency?: string }).statsBaseCurrency ?? "BHD",
+  );
+  const currencyRates =
+    ((settingsRes.data as unknown as { currencyRates?: unknown }).currencyRates as Record<string, unknown> | undefined) ??
+    {};
 
   return (
     <PurchasesPageClient
@@ -64,6 +70,8 @@ export default async function DashboardPurchasesPage() {
       defaultCurrency={defaultCurrency}
       defaultTaxRate={defaultTaxRate}
       taxRatesByCurrency={taxRatesByCurrency}
+      statsBaseCurrency={statsBaseCurrency}
+      currencyRates={currencyRates}
     />
   );
 }

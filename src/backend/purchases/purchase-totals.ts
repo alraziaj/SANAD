@@ -59,9 +59,9 @@ export function computePurchaseTotals(input: {
       taxAmount = 0;
       taxableTotal = 0;
     } else if (mode === "VAT_ONLY") {
-      taxAmount = rate > 0 ? entered : 0;
+      taxAmount = entered;
       taxableBase = 0;
-      taxableTotal = taxAmount;
+      taxableTotal = entered;
     } else {
       taxableTotal = entered;
       const calc = computeInclusiveTax(taxableTotal, rate);
