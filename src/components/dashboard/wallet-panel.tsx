@@ -420,11 +420,11 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
     <WalletCtx.Provider value={ctxValue}>
       {children}
 
-      {/* Desktop-only floating button. Mobile uses <WalletTrigger /> in topbar. */}
+      {/* Floating wallet button — always visible for admins (mobile topbar also has WalletTrigger). */}
       <button
         type="button"
         onClick={openPanel}
-        className="crystal-yellow relative fixed bottom-4 left-20 z-[2147483641] hidden h-11 w-11 items-center justify-center text-brand-dark shadow-lg ring-2 ring-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-dark/35 lg:inline-flex"
+        className="crystal-yellow fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-[2147483648] inline-flex h-11 w-11 items-center justify-center text-brand-dark shadow-lg ring-2 ring-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-dark/35 sm:left-20"
         aria-label={showNegativeAlert ? "فتح الرصيد — تنبيه رصيد سالب" : "فتح الرصيد"}
         title={showNegativeAlert ? "رصيد سالب — اضغط للعرض" : "الرصيد"}
       >
@@ -434,7 +434,7 @@ function WalletProviderImpl({ children }: { children: React.ReactNode }) {
 
       {panelMounted ? (
         <div
-          className={`wallet-panel-backdrop fixed inset-0 z-[2147483645] flex items-stretch justify-end bg-black/40 backdrop-blur-sm ${
+          className={`wallet-panel-backdrop fixed inset-0 z-[2147483649] flex items-stretch justify-end bg-black/40 backdrop-blur-sm ${
             panelClosing ? "wallet-panel-backdrop--closing" : ""
           }`}
           role="dialog"
