@@ -17,6 +17,12 @@ import {
 import { isUniqueConstraintError } from "@/backend/prisma-errors";
 import { InvoiceStatus, ShipmentTripStatus } from "@/generated/prisma";
 import { isSarCurrency } from "@/frontend/sar-zatca-route";
+import {
+  isInvoiceFullyPaid,
+  invoiceStatusAfterPayment,
+  needsFinalInvoiceNumber,
+  withFinalInvoiceNumber,
+} from "@/backend/invoice-issue";
 
 const INVOICE_NUMBER_ALLOCATION_ATTEMPTS = 6;
 
@@ -747,10 +753,17 @@ export async function setInvoiceSettlementStatus(id: string, target: "PAID" | "C
   }
 
   if (target === "PAID") {
-    await prisma.invoice.update({
-      where: { id },
-      data: { status: InvoiceStatus.PAID, amountPaid: inv.total },
-    });
+    const issued = needsFinalInvoiceNumber(inv.status, InvoiceStatus.PAID);
+    await withFinalInvoiceNumber(issued, inv.currency, (finalInvoiceNumber) =>
+      prisma.invoice.update({
+        where: { id },
+        data: {
+          status: InvoiceStatus.PAID,
+          amountPaid: inv.total,
+          ...(finalInvoiceNumber ? { invoiceNumber: finalInvoiceNumber } : {}),
+        },
+      }),
+    );
     await syncInterCompanyPurchaseForInvoice(id);
     return { success: true as const, data: { ok: true } };
   }
@@ -878,50 +891,66 @@ export async function applyInvoiceUpdate(
     return { success: true as const, data: { ok: true } };
   }
 
-  await prisma.$transaction(async (tx) => {
-    await tx.invoiceInstallment.deleteMany({ where: { invoiceId: id } });
-    if (data.installments.length > 0) {
-      await tx.invoiceInstallment.createMany({
-        data: data.installments.map((row, i) => ({
-          invoiceId: id,
-          dueDate: new Date(row.dueDate),
-          amount: row.amount,
-          sortOrder: i,
-        })),
+  // Resolve the next paid amount / status up front so a draft that becomes fully paid can be
+  // auto-issued (final invoice number allocated) inside the transaction below.
+  let nextAmountPaid: number | null = null;
+  let nextStatus: InvoiceStatus | null = null;
+
+  if (hasSetPaid) {
+    const nextPaid = Math.max(0, Math.min(inv.total, setPaid as number));
+    nextAmountPaid = nextPaid;
+    if (isInvoiceFullyPaid(nextPaid, inv.total)) {
+      nextStatus = InvoiceStatus.PAID;
+    } else if (inv.status !== InvoiceStatus.DRAFT) {
+      if (nextPaid > 0) nextStatus = InvoiceStatus.PARTIALLY_PAID;
+      else if (inv.status === InvoiceStatus.PAID || inv.status === InvoiceStatus.PARTIALLY_PAID) nextStatus = InvoiceStatus.SENT;
+    }
+  }
+
+  if (paymentAmt > 0) {
+    const newPaid = basePaidForChecks + paymentAmt;
+    nextAmountPaid = newPaid;
+    nextStatus = invoiceStatusAfterPayment(inv.status, newPaid, inv.total);
+  }
+
+  const issued = nextStatus !== null && needsFinalInvoiceNumber(inv.status, nextStatus);
+
+  await withFinalInvoiceNumber(issued, inv.currency, (finalInvoiceNumber) =>
+    prisma.$transaction(async (tx) => {
+      await tx.invoiceInstallment.deleteMany({ where: { invoiceId: id } });
+      if (data.installments.length > 0) {
+        await tx.invoiceInstallment.createMany({
+          data: data.installments.map((row, i) => ({
+            invoiceId: id,
+            dueDate: new Date(row.dueDate),
+            amount: row.amount,
+            sortOrder: i,
+          })),
+        });
+      }
+
+      const updateData: {
+        dueDate: Date;
+        notes: string | null;
+        amountPaid?: number;
+        status?: InvoiceStatus;
+        invoiceNumber?: string;
+      } = { dueDate: due, notes: data.notes };
+
+      if (nextAmountPaid !== null) updateData.amountPaid = nextAmountPaid;
+      if (nextStatus !== null) updateData.status = nextStatus;
+      if (finalInvoiceNumber) updateData.invoiceNumber = finalInvoiceNumber;
+
+      await tx.invoice.update({
+        where: { id },
+        data: updateData,
       });
-    }
+    }),
+  );
 
-    const updateData: {
-      dueDate: Date;
-      notes: string | null;
-      amountPaid?: number;
-      status?: InvoiceStatus;
-    } = { dueDate: due, notes: data.notes };
-
-    if (hasSetPaid) {
-      const nextPaid = Math.max(0, Math.min(inv.total, setPaid as number));
-      updateData.amountPaid = nextPaid;
-      // Keep draft invoices editable; status is "issued" via sendInvoice.
-      if (inv.status !== InvoiceStatus.DRAFT) {
-        if (nextPaid >= inv.total - 1e-4) updateData.status = InvoiceStatus.PAID;
-        else if (nextPaid > 0) updateData.status = InvoiceStatus.PARTIALLY_PAID;
-        else if (inv.status === InvoiceStatus.PAID || inv.status === InvoiceStatus.PARTIALLY_PAID) updateData.status = InvoiceStatus.SENT;
-      }
-    }
-
-    if (paymentAmt > 0) {
-      const newPaid = basePaidForChecks + paymentAmt;
-      updateData.amountPaid = newPaid;
-      if (inv.status !== InvoiceStatus.DRAFT) {
-        updateData.status = newPaid >= inv.total - 1e-4 ? InvoiceStatus.PAID : InvoiceStatus.PARTIALLY_PAID;
-      }
-    }
-
-    await tx.invoice.update({
-      where: { id },
-      data: updateData,
-    });
-  });
+  if (issued) {
+    await syncInterCompanyPurchaseForInvoice(id);
+  }
 
   return { success: true as const, data: { ok: true } };
 }
@@ -1017,21 +1046,25 @@ export async function recordPayment(id: string, amount: number) {
     return { success: false as const, error: "Payment exceeds invoice total" };
   }
 
-  // Draft invoices can record payments, but remain draft until explicitly confirmed (sendInvoice).
-  const newStatus =
-    invoice.status === InvoiceStatus.DRAFT
-      ? InvoiceStatus.DRAFT
-      : newAmountPaid >= invoice.total - 1e-4
-        ? InvoiceStatus.PAID
-        : InvoiceStatus.PARTIALLY_PAID;
+  // A fully paid invoice is auto-issued (draft → PAID with a final number). Partially paid
+  // drafts stay draft.
+  const newStatus = invoiceStatusAfterPayment(invoice.status, newAmountPaid, invoice.total);
+  const issued = needsFinalInvoiceNumber(invoice.status, newStatus);
 
-  const updated = await prisma.invoice.update({
-    where: { id },
-    data: {
-      amountPaid: newAmountPaid,
-      status: newStatus,
-    },
-  });
+  const updated = await withFinalInvoiceNumber(issued, invoice.currency, (finalInvoiceNumber) =>
+    prisma.invoice.update({
+      where: { id },
+      data: {
+        amountPaid: newAmountPaid,
+        status: newStatus,
+        ...(finalInvoiceNumber ? { invoiceNumber: finalInvoiceNumber } : {}),
+      },
+    }),
+  );
+
+  if (issued) {
+    await syncInterCompanyPurchaseForInvoice(id);
+  }
 
   return { success: true as const, data: updated };
 }
