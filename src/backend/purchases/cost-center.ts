@@ -3,6 +3,36 @@ import { prisma } from "@/backend/prisma";
 
 export type PurchaseCostCenterTag = "SA" | "BH";
 
+/** Map tax-report currency to expected PUR-SA / PUR-BH cost center. */
+export function reportCurrencyToPurchaseTag(currency: string): PurchaseCostCenterTag {
+  return String(currency ?? "").trim().toUpperCase() === "BHD" ? "BH" : "SA";
+}
+
+/** Read PUR-SA / PUR-BH from purchase number when present. */
+export function purchaseNumberCostCenterTag(
+  purchaseNumber: string | null | undefined,
+): PurchaseCostCenterTag | null {
+  const m = String(purchaseNumber ?? "").match(/^PUR-(SA|BH)-/i);
+  return m ? (m[1].toUpperCase() as PurchaseCostCenterTag) : null;
+}
+
+/** Whether a purchase row belongs in a currency-scoped tax report (BH vs SA cost center). */
+export function purchaseBelongsToReportCurrency(
+  purchase: {
+    purchaseNumber?: string | null;
+    clientId?: string | null;
+    currency?: string | null;
+    client?: { id?: string; linkedInternalCompany?: InternalCompanyEntity | null } | null;
+  },
+  reportCurrency: string,
+  ids: InternalCompanyClientIds,
+): boolean {
+  const expected = reportCurrencyToPurchaseTag(reportCurrency);
+  const fromNumber = purchaseNumberCostCenterTag(purchase.purchaseNumber);
+  if (fromNumber) return fromNumber === expected;
+  return resolvePurchaseCostCenterTag({ ...purchase, ...ids }) === expected;
+}
+
 export function internalEntityToPurchaseTag(entity: InternalCompanyEntity): PurchaseCostCenterTag {
   return entity === InternalCompanyEntity.BAHRAIN ? "BH" : "SA";
 }

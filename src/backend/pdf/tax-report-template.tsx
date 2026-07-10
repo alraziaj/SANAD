@@ -4,15 +4,9 @@ import { colors, sharedStyles, formatCurrencyNumber } from "./shared-styles";
 import { publicImageDataUri } from "./pdf-assets";
 import { sanitizeForPdfTextSafe as sanitizeForPdfText } from "./pdf-text-sanitize";
 import { RiyalIcon } from "./riyal-icon";
+import type { TaxReportRow } from "@/backend/reports/build-tax-report";
 
-export type TaxReportRow = {
-  dateIso: string;
-  ref: string;
-  details: string;
-  debit: number;
-  credit: number;
-  balance: number;
-};
+export type { TaxReportRow };
 
 type Props = {
   currency: string;
@@ -26,7 +20,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 15, fontWeight: "bold", color: colors.primary, textAlign: "right" },
   titleEn: { fontSize: 10, fontWeight: "bold", color: colors.primary, textAlign: "right", marginTop: 3 },
   periodLine: { fontSize: 9, color: colors.textLight, textAlign: "right", marginTop: 4 },
-  table: { marginTop: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 6, overflow: "hidden" },
+  table: { marginTop: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 6 },
   th: { backgroundColor: colors.primary, borderBottomWidth: 1, borderBottomColor: colors.border, padding: 6 },
   thText: { fontSize: 9, fontWeight: "bold", color: colors.accent },
   /** Avoid `gap` here — Yoga + Next/Turbopack bundles have triggered layout/reconciler bugs. */
@@ -104,9 +98,8 @@ export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals }:
   const companyCr = isBahrain ? "رقم السجل التجاري: 82568-1" : "رقم السجل التجاري: 2050180876";
   const companyVat = isBahrain ? "الرقم الضريبي: 220015783200002" : "الرقم الضريبي: 312001104400003";
 
-  // `sharedStyles.page.paddingTop` is tuned for invoices; tax report header can be taller
-  // (company name + period line), so we reserve extra space to prevent overlap.
-  const pageStyle = { ...sharedStyles.page, paddingTop: 220 };
+  // Reserve space for fixed header/footer so rows are not clipped at page breaks.
+  const pageStyle = { ...sharedStyles.page, paddingTop: 220, paddingBottom: 56 };
 
   return (
     <Document>
@@ -137,7 +130,7 @@ export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals }:
         </View>
 
         <View style={styles.table}>
-          <View style={[styles.tr, styles.th]}>
+          <View style={[styles.tr, styles.th]} fixed>
             <Text style={[styles.colDate, styles.thText]}>التاريخ</Text>
             <Text style={[styles.colRef, styles.thText]}>الرقم المرجعي</Text>
             <Text style={[styles.colDetails, styles.thText]}>التفاصيل</Text>
@@ -155,14 +148,19 @@ export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals }:
             </View>
           </View>
           {rows.length === 0 ? (
-            <View style={styles.tr}>
+            <View style={styles.tr} wrap={false}>
               <Text style={[styles.td, { width: "100%", textAlign: "center", color: colors.textLight }]}>
                 لا توجد عمليات ضمن الفترة المحددة.
               </Text>
             </View>
           ) : (
             rows.map((r, idx) => (
-              <View key={`${r.ref}-${idx}`} style={idx % 2 === 1 ? [styles.tr, styles.tdAlt] : [styles.tr]}>
+              <View
+                key={`${r.ref}-${idx}`}
+                style={idx % 2 === 1 ? [styles.tr, styles.tdAlt] : [styles.tr]}
+                wrap={false}
+                minPresenceAhead={24}
+              >
                 <Text style={[styles.colDate, styles.td]}>{formatIsoDate(r.dateIso)}</Text>
                 <Text style={[styles.colRef, styles.td]}>{sanitizeForPdfText(r.ref)}</Text>
                 <Text style={[styles.colDetails, styles.td]}>{sanitizeForPdfText(r.details)}</Text>

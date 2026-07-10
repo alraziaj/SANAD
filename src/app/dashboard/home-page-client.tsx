@@ -33,6 +33,7 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
   const [taxFrom, setTaxFrom] = useState(() => initialStats.range.startIso.slice(0, 10));
   const [taxTo, setTaxTo] = useState(() => initialStats.range.endIso.slice(0, 10));
   const [taxInvoicesScope, setTaxInvoicesScope] = useState<"ALL" | "PAID_ONLY">("ALL");
+  const [taxFormat, setTaxFormat] = useState<"PDF" | "XLSX">("PDF");
   const taxCurrency = taxOpen || "SAR";
   const [taxBusy, setTaxBusy] = useState(false);
 
@@ -118,7 +119,8 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
         currency: cur,
         invoices: taxInvoicesScope,
       });
-      const res = await fetch(`/api/reports/tax/pdf?${qs.toString()}`, { credentials: "include" });
+      const endpoint = taxFormat === "XLSX" ? "/api/reports/tax/xlsx" : "/api/reports/tax/pdf";
+      const res = await fetch(`${endpoint}?${qs.toString()}`, { credentials: "include" });
       if (!res.ok) {
         const rawText = await res.text().catch(() => "");
         let msg: string | undefined;
@@ -132,7 +134,9 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
         return;
       }
       const blob = await res.blob();
-      downloadBlob(blob, "تقرير الضريبة.pdf");
+      const filename =
+        taxFormat === "XLSX" ? `تقرير الضريبة-${cur}.xlsx` : `تقرير الضريبة-${cur}.pdf`;
+      downloadBlob(blob, filename);
       toast.success("تم تنزيل تقرير الضريبة");
       setTaxOpen(false);
     } catch (e) {
@@ -275,7 +279,7 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
                   {taxOpen === "SAR" ? "مؤسسة التميز لاين · السعودية" : "التميز للتجارة · البحرين"}
                 </h2>
                 <p className="mt-1 text-sm text-gray-600">
-                  اختر الفترة لتوليد ملف PDF لضريبة المخرجات/المدخلات والرصيد النهائي.
+                  اختر الفترة وصيغة التصدير لضريبة المخرجات/المدخلات والرصيد النهائي.
                 </p>
               </div>
               <button
@@ -331,6 +335,35 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
                   </span>
                 </div>
               </div>
+              <div className="sm:col-span-2">
+                <span className="mb-2 block text-sm font-medium text-gray-800">صيغة التصدير</span>
+                <div className="flex flex-wrap gap-4">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-gray-800">
+                    <input
+                      type="radio"
+                      name="tax-format"
+                      value="PDF"
+                      checked={taxFormat === "PDF"}
+                      onChange={() => setTaxFormat("PDF")}
+                      disabled={taxBusy}
+                      className="size-4 border-gray-300 text-brand-light focus:ring-brand-light/30"
+                    />
+                    PDF
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-gray-800">
+                    <input
+                      type="radio"
+                      name="tax-format"
+                      value="XLSX"
+                      checked={taxFormat === "XLSX"}
+                      onChange={() => setTaxFormat("XLSX")}
+                      disabled={taxBusy}
+                      className="size-4 border-gray-300 text-brand-light focus:ring-brand-light/30"
+                    />
+                    Excel
+                  </label>
+                </div>
+              </div>
             </div>
 
             <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-gray-200 pt-4">
@@ -349,7 +382,7 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
                 className="inline-flex items-center gap-2 rounded-lg bg-brand-light px-4 py-2 text-sm font-semibold text-white hover:bg-brand-accent disabled:opacity-50"
               >
                 {taxBusy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-                {taxBusy ? "جاري الإصدار…" : "تنزيل PDF"}
+                {taxBusy ? "جاري الإصدار…" : taxFormat === "XLSX" ? "تنزيل Excel" : "تنزيل PDF"}
               </button>
             </div>
           </div>
