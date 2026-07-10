@@ -786,31 +786,18 @@ export function InvoicesPageClient({
 
   useEffect(() => {
     setTopbarRight(
-      <div className="flex items-center gap-2">
-        {paidDraftHintVisible ? (
-          <button
-            type="button"
-            className="inline-flex size-11 items-center justify-center rounded-xl bg-red-500/20 text-red-200 shadow-sm ring-1 ring-red-300/40 hover:bg-red-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-200/50"
-            onClick={() => setPaidDraftUpgradeOpen(true)}
-            aria-label="فواتير مدفوعة بأرقام مسودة — اضغط للتحويل"
-            title="فواتير مدفوعة ما زالت DINV"
-          >
-            <CircleHelp className="h-5 w-5" aria-hidden />
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="inline-flex size-11 items-center justify-center rounded-xl bg-white/10 text-white shadow-sm ring-1 ring-white/15 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
-          onClick={toggleFilters}
-          aria-label={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
-          title={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
-        >
-          <Search className="h-5 w-5" aria-hidden />
-        </button>
-      </div>,
+      <button
+        type="button"
+        className="inline-flex size-11 items-center justify-center rounded-xl bg-white/10 text-white shadow-sm ring-1 ring-white/15 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
+        onClick={toggleFilters}
+        aria-label={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
+        title={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
+      >
+        <Search className="h-5 w-5" aria-hidden />
+      </button>,
     );
     return () => setTopbarRight(null);
-  }, [filtersVisible, paidDraftHintVisible, setTopbarRight, toggleFilters]);
+  }, [filtersVisible, setTopbarRight, toggleFilters]);
 
   async function openAttachmentsModal(inv: InvoiceListRow) {
     setAttachmentsInvoice(inv);
@@ -1948,8 +1935,19 @@ export function InvoicesPageClient({
     <div dir="rtl" lang="ar">
       <div className="sticky top-16 z-20 -mx-3 bg-gray-50/95 px-3 pb-3 pt-1 backdrop-blur lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0 lg:backdrop-blur-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+          <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold text-brand-dark">الفواتير</h1>
+            {paidDraftUpgradeCount > 0 && paidDraftHintVisible ? (
+              <button
+                type="button"
+                onClick={() => setPaidDraftUpgradeOpen(true)}
+                className="inline-flex size-9 items-center justify-center rounded-full bg-red-100 text-red-600 shadow-sm ring-1 ring-red-300 transition-colors hover:bg-red-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400/50"
+                aria-label="فواتير مدفوعة بأرقام مسودة — اضغط للتحويل"
+                title={`${paidDraftUpgradeCount} فاتورة مدفوعة ما زالت DINV`}
+              >
+                <CircleHelp className="h-5 w-5" strokeWidth={2.25} aria-hidden />
+              </button>
+            ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
           <button
