@@ -291,6 +291,8 @@ model Purchase {
   updatedAt      DateTime @updatedAt
   /** Soft-delete: visible in «المحذوفات» tab when set. */
   deletedAt      DateTime?
+  /** User acknowledged a suspected duplicate — exclude from duplicate resolution UI. */
+  duplicateKeptAt DateTime?
 
   user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   client             Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)

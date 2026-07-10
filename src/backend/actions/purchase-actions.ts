@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/backend/prisma";
-import { getOwnerUserId } from "@/backend/auth-utils";
+import { getOwnerUserId, requireSession } from "@/backend/auth-utils";
 import {
   buildSupplierTaxIdMap,
   normalizeSupplierName,
@@ -19,6 +19,15 @@ import {
   linkedSalesInvoiceItemDescription,
 } from "@/backend/purchases/linked-sales-invoice-item";
 import { computePurchaseTotals, safePurchaseNumber } from "@/backend/purchases/purchase-totals";
+import {
+  deleteDuplicatePurchase,
+  deleteDuplicatePurchaseAndTransferAttachments,
+  keepDuplicatePurchase,
+  listDuplicatePurchaseGroups,
+  type DuplicatePurchaseGroup,
+} from "@/backend/purchases/purchase-duplicate-resolution";
+
+export type { DuplicatePurchaseGroup };
 
 export type InterCompanyPaymentMirrorRow = {
   id: string;
@@ -458,5 +467,39 @@ export async function restorePurchaseFromTrash(id: string) {
   if (!row.deletedAt) return { success: true as const };
   await prisma.purchase.update({ where: { id }, data: { deletedAt: null } });
   return { success: true as const };
+}
+
+export async function getDuplicatePurchaseResolutionSummary() {
+  await requireSession();
+  const ownerId = await getOwnerUserId();
+  const groups = await listDuplicatePurchaseGroups(ownerId);
+  return {
+    success: true as const,
+    data: {
+      count: groups.length,
+      groups,
+    },
+  };
+}
+
+export async function keepDuplicatePurchaseAction(duplicatePurchaseId: string) {
+  await requireSession();
+  const ownerId = await getOwnerUserId();
+  return keepDuplicatePurchase(ownerId, duplicatePurchaseId);
+}
+
+export async function deleteDuplicatePurchaseAction(duplicatePurchaseId: string) {
+  await requireSession();
+  const ownerId = await getOwnerUserId();
+  return deleteDuplicatePurchase(ownerId, duplicatePurchaseId);
+}
+
+export async function deleteDuplicatePurchaseAndTransferAttachmentsAction(
+  duplicatePurchaseId: string,
+  linkedPurchaseId: string,
+) {
+  await requireSession();
+  const ownerId = await getOwnerUserId();
+  return deleteDuplicatePurchaseAndTransferAttachments(ownerId, duplicatePurchaseId, linkedPurchaseId);
 }
 

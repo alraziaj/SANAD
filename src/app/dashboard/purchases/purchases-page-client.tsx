@@ -3,7 +3,7 @@
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { Plus, Receipt, X, Paperclip, Loader2, Trash2, Pencil, TrendingDown, TrendingUp, FolderDown } from "lucide-react";
 import { toast } from "sonner";
 import type { Purchase } from "@/generated/prisma/browser";
@@ -11,9 +11,9 @@ import { InternalCompanyEntity } from "@/generated/prisma/enums";
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES } from "@/frontend/constants/quote-currencies";
 import { formatDate, formatDecimal } from "@/frontend/format";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
-import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
+import { DashboardActionsMenu, type DashboardActionMenuItem } from "@/components/dashboard/dashboard-actions-menu";
 import { ClientSearchCombobox } from "@/components/dashboard/client-search-combobox";
-import { createPurchase, updatePurchase, getPurchases, getInterCompanyPaymentMirrors, deletePurchase, peekNextPurchaseNumber } from "@/backend/actions/purchase-actions";
+import { createPurchase, updatePurchase, getPurchases, getInterCompanyPaymentMirrors, deletePurchase, peekNextPurchaseNumber, getDuplicatePurchaseResolutionSummary, keepDuplicatePurchaseAction, deleteDuplicatePurchaseAction, deleteDuplicatePurchaseAndTransferAttachmentsAction, type DuplicatePurchaseGroup } from "@/backend/actions/purchase-actions";
 import type { InterCompanyPaymentMirrorRow } from "@/backend/actions/purchase-actions";
 import { buildSupplierTaxIdMap } from "@/backend/purchases/supplier-tax-id";
 import { deletePurchaseAttachment, getPurchaseAttachments } from "@/backend/actions/purchase-attachment-actions";
@@ -34,6 +34,10 @@ import {
   costCenterCurrencyForCompany,
 } from "@/backend/purchases/linked-purchase-display";
 import { resolveExchangeSettings, type ExchangeSettings } from "@/frontend/currency/exchange-rates";
+import {
+  DuplicatePurchasesResolutionDialog,
+  type DuplicatePurchaseAction,
+} from "@/components/dashboard/duplicate-purchases-resolution-dialog";
 
 type PurchaseWithRelations = Purchase & {
   linkedSalesInvoiceId?: string | null;
@@ -399,6 +403,18 @@ function purchaseCostCenterLabelForRow(
   );
 }
 
+function paymentRowSurfaceClass(p: PaymentListRow, isDuplicate: boolean): string {
+  if (isDuplicate) return "bg-amber-50/80 hover:bg-amber-100/70";
+  if (isInterCompanyMirror(p)) return "bg-sky-50/40 hover:bg-sky-50/70";
+  return "hover:bg-gray-50/80";
+}
+
+function paymentCardSurfaceClass(p: PaymentListRow, isDuplicate: boolean): string {
+  if (isDuplicate) return "border-amber-300 bg-amber-50/70";
+  if (isInterCompanyMirror(p)) return "border-sky-200";
+  return "border-gray-200";
+}
+
 export function PurchasesPageClient({
   initialPurchases,
   initialInterCompanyMirrors,
@@ -513,11 +529,40 @@ export function PurchasesPageClient({
   const [filterPaymentType, setFilterPaymentType] = useState<"" | PaymentType>("");
   const [sortBy, setSortBy] = useState<PurchaseSortKey>("date-newest");
 
+  const [duplicateResolutionOpen, setDuplicateResolutionOpen] = useState(false);
+  const [duplicateGroups, setDuplicateGroups] = useState<DuplicatePurchaseGroup[]>([]);
+  const [duplicateActionBusyId, setDuplicateActionBusyId] = useState<string | null>(null);
+
+  const duplicatePurchaseIds = useMemo(
+    () => new Set(duplicateGroups.map((g) => g.duplicate.purchaseId)),
+    [duplicateGroups],
+  );
+  const duplicateGroupByPurchaseId = useMemo(() => {
+    const map = new Map<string, DuplicatePurchaseGroup>();
+    for (const group of duplicateGroups) map.set(group.duplicate.purchaseId, group);
+    return map;
+  }, [duplicateGroups]);
+
+  const refreshDuplicateSummary = useCallback(async () => {
+    const r = await getDuplicatePurchaseResolutionSummary();
+    if (r.success) setDuplicateGroups(r.data.groups);
+    else setDuplicateGroups([]);
+  }, []);
+
+  useEffect(() => {
+    void refreshDuplicateSummary();
+  }, [refreshDuplicateSummary]);
+
   useEffect(() => {
     setPortalTarget(document.getElementById("dashboard-modal-root") ?? document.body);
   }, []);
 
-  const anyModalOpen = modalOpen || attachmentsPurchase !== null || exportOpen || costCenterRenumberModal !== null;
+  const anyModalOpen =
+    modalOpen ||
+    attachmentsPurchase !== null ||
+    exportOpen ||
+    costCenterRenumberModal !== null ||
+    duplicateResolutionOpen;
   useEffect(() => {
     setFullscreenModalOpen(anyModalOpen);
     if (anyModalOpen) document.documentElement.style.overflow = "hidden";
@@ -732,6 +777,57 @@ export function PurchasesPageClient({
     ]);
     if (r.success) setRows(r.data.data as PurchaseWithRelations[]);
     if (ic.success) setInterCompanyRows(ic.data);
+  }
+
+  async function handleDuplicateResolutionAction(
+    group: DuplicatePurchaseGroup,
+    action: DuplicatePurchaseAction,
+  ) {
+    if (action === "delete") {
+      const ok = window.confirm(
+        `حذف المدفوعات المكررة ${group.duplicate.purchaseNumber}؟ سيتم نقلها إلى المحذوفات.`,
+      );
+      if (!ok) return;
+    }
+    if (action === "delete_transfer") {
+      const ok = window.confirm(
+        `حذف ${group.duplicate.purchaseNumber} ونقل ${group.duplicate.attachmentCount} مرفق(ات) إلى ${group.linked.purchaseNumber}؟`,
+      );
+      if (!ok) return;
+    }
+
+    setDuplicateActionBusyId(group.duplicate.purchaseId);
+    try {
+      const result =
+        action === "keep"
+          ? await keepDuplicatePurchaseAction(group.duplicate.purchaseId)
+          : action === "delete_transfer"
+            ? await deleteDuplicatePurchaseAndTransferAttachmentsAction(
+                group.duplicate.purchaseId,
+                group.linked.purchaseId,
+              )
+            : await deleteDuplicatePurchaseAction(group.duplicate.purchaseId);
+
+      if (!result.success) {
+        toast.error(result.error);
+        return;
+      }
+
+      if (action === "keep") toast.success("تم الإبقاء على المدفوعات");
+      else if (action === "delete_transfer") toast.success("تم الحذف ونقل المرفقات");
+      else toast.success("تم حذف المدفوعات المكررة");
+
+      await refreshList();
+      await refreshDuplicateSummary();
+    } finally {
+      setDuplicateActionBusyId(null);
+    }
+  }
+
+  async function keepDuplicateFromRow(purchaseId: string) {
+    const group = duplicateGroupByPurchaseId.get(purchaseId);
+    if (!group) return;
+    await handleDuplicateResolutionAction(group, "keep");
   }
 
   async function requestDeletePurchase(p: PaymentListRow) {
@@ -1155,6 +1251,7 @@ export function PurchasesPageClient({
   }
 
   function paymentMenuItems(p: PaymentListRow) {
+    const isDuplicate = duplicatePurchaseIds.has(p.id);
     const linked = linkedSalesInvoiceInfo(p);
     if (linked) {
       const purchase = p as PurchaseWithRelations;
@@ -1181,7 +1278,7 @@ export function PurchasesPageClient({
       ];
     }
     const purchase = p as PurchaseWithRelations;
-    return [
+    const items: DashboardActionMenuItem[] = [
       {
         id: "edit",
         label: "تعديل",
@@ -1194,15 +1291,25 @@ export function PurchasesPageClient({
         icon: <Paperclip className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
         onClick: () => void openAttachmentsModal(purchase),
       },
-      {
-        id: "delete",
-        label: deletingId === purchase.id ? "جاري الحذف…" : "حذف",
-        icon: <Trash2 className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
-        danger: true,
-        disabled: deletingId !== null,
-        onClick: () => void requestDeletePurchase(purchase),
-      },
     ];
+    if (isDuplicate) {
+      items.push({
+        id: "keep-duplicate",
+        label: duplicateActionBusyId === purchase.id ? "جاري الإبقاء…" : "إبقاء",
+        icon: <Receipt className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
+        disabled: duplicateActionBusyId !== null,
+        onClick: () => void keepDuplicateFromRow(purchase.id),
+      });
+    }
+    items.push({
+      id: "delete",
+      label: deletingId === purchase.id ? "جاري الحذف…" : "حذف",
+      icon: <Trash2 className="h-5 w-5" strokeWidth={2.25} aria-hidden />,
+      danger: true,
+      disabled: deletingId !== null,
+      onClick: () => void requestDeletePurchase(purchase),
+    });
+    return items;
   }
 
   function linkedSalesInvoiceCell(p: PaymentListRow) {
@@ -1234,7 +1341,22 @@ export function PurchasesPageClient({
       <div className="sticky top-16 z-20 -mx-3 bg-gray-50/95 px-3 pb-3 pt-1 backdrop-blur lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0 lg:backdrop-blur-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold text-brand-dark">المدفوعات</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold text-brand-dark">المدفوعات</h1>
+              {duplicateGroups.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setDuplicateResolutionOpen(true)}
+                  className="inline-flex size-9 items-center justify-center rounded-full bg-amber-100 text-amber-700 shadow-sm ring-1 ring-amber-300 transition hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/40"
+                  title={`${duplicateGroups.length} فاتورة متكررة تحتاج مراجعة`}
+                  aria-label={`${duplicateGroups.length} فاتورة متكررة تحتاج مراجعة`}
+                >
+                  <span className="text-lg font-bold leading-none" aria-hidden>
+                    !
+                  </span>
+                </button>
+              ) : null}
+            </div>
             <p className="mt-1 text-sm text-gray-600">المشتريات، الجمارك، الرواتب، وغيرها.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1365,11 +1487,11 @@ export function PurchasesPageClient({
             {filteredRows.map((p) => {
               const ptype = parsePaymentType((p as unknown as { paymentType?: unknown }).paymentType);
               const attachmentCount = attachmentCountForRow(p);
-              const mirror = isInterCompanyMirror(p);
+              const isDuplicate = duplicatePurchaseIds.has(p.id);
               return (
                 <article
                   key={p.id}
-                  className={`rounded-2xl border bg-white p-4 shadow-sm ${mirror ? "border-sky-200" : "border-gray-200"}`}
+                  className={`rounded-2xl border bg-white p-4 shadow-sm ${paymentCardSurfaceClass(p, isDuplicate)}`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -1453,10 +1575,12 @@ export function PurchasesPageClient({
                 </td>
               </tr>
             ) : (
-              filteredRows.map((p) => (
+              filteredRows.map((p) => {
+                const isDuplicate = duplicatePurchaseIds.has(p.id);
+                return (
                 <tr
                   key={p.id}
-                  className={isInterCompanyMirror(p) ? "bg-sky-50/40 hover:bg-sky-50/70" : "hover:bg-gray-50/80"}
+                  className={paymentRowSurfaceClass(p, isDuplicate)}
                 >
                   <td className="px-4 py-3 font-medium text-brand-dark" dir="ltr" lang="en">
                     {p.purchaseNumber}
@@ -1483,7 +1607,8 @@ export function PurchasesPageClient({
                     <DashboardActionsMenu items={paymentMenuItems(p)} />
                   </td>
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>
@@ -2400,6 +2525,14 @@ export function PurchasesPageClient({
             portalTarget,
           )
         : null}
+
+      <DuplicatePurchasesResolutionDialog
+        open={duplicateResolutionOpen}
+        groups={duplicateGroups}
+        busyId={duplicateActionBusyId}
+        onAction={(group, action) => void handleDuplicateResolutionAction(group, action)}
+        onClose={() => setDuplicateResolutionOpen(false)}
+      />
     </div>
   );
 }

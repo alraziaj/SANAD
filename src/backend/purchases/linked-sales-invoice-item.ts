@@ -10,6 +10,23 @@ export function isLinkedSalesInvoiceSyncItem(description: string | null | undefi
   return String(description ?? "").trim().startsWith(LINKED_SALES_INVOICE_ITEM_PREFIX);
 }
 
+/** Parse sales invoice number from a synced purchase line or notes. */
+export function extractReferencedSalesInvoiceNumber(input: {
+  notes?: string | null;
+  items?: Array<{ description?: string | null }>;
+}): string | null {
+  for (const item of input.items ?? []) {
+    const desc = String(item.description ?? "").trim();
+    if (!isLinkedSalesInvoiceSyncItem(desc)) continue;
+    const num = desc.slice(LINKED_SALES_INVOICE_ITEM_PREFIX.length).trim();
+    if (num) return num;
+  }
+  const notes = String(input.notes ?? "").trim();
+  const notesMatch = notes.match(/مرتبطة بفاتورة مبيعات\s+(\S+)/);
+  if (notesMatch?.[1]) return notesMatch[1];
+  return null;
+}
+
 export type PurchaseLineLike = { description: string; total: number; vatApplicable?: boolean };
 
 export function extractUserNonVatLines(
