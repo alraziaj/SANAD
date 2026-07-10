@@ -24,10 +24,7 @@ import {
   deleteDuplicatePurchaseAndTransferAttachments,
   keepDuplicatePurchase,
   listDuplicatePurchaseGroups,
-  type DuplicatePurchaseGroup,
 } from "@/backend/purchases/purchase-duplicate-resolution";
-
-export type { DuplicatePurchaseGroup };
 
 export type InterCompanyPaymentMirrorRow = {
   id: string;
