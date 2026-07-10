@@ -6,10 +6,12 @@ import {
   getInvoice,
   getInvoices,
   getPaidDraftInvoiceUpgradeSummary,
+  getInvoiceTagMismatchUpgradeSummary,
   sendInvoice,
   setInvoiceSettlementStatus,
   updateInvoice,
   upgradePaidDraftInvoicesAction,
+  upgradeInvoiceTagMismatchesAction,
 } from "@/backend/actions/invoice-actions";
 import { createCreditNoteFromInvoice } from "@/backend/actions/credit-note-actions";
 import { createDebitNoteFromInvoice } from "@/backend/actions/debit-note-actions";
@@ -26,6 +28,7 @@ import { ReceiptWhatsAppPreviewDialog } from "@/components/dashboard/receipt-wha
 import { InvoicePartialClaimDialog } from "@/components/dashboard/invoice-partial-claim-dialog";
 import { InvoiceCollectionDialog, type InvoiceIssueNotice } from "@/components/dashboard/payment-receipt-dialog";
 import { PaidDraftInvoicesUpgradeDialog } from "@/components/dashboard/paid-draft-invoices-upgrade-dialog";
+import { InvoiceTagMismatchUpgradeDialog } from "@/components/dashboard/invoice-tag-mismatch-upgrade-dialog";
 import { InvoiceBulkDialog } from "@/components/dashboard/invoice-bulk-dialog";
 import { InvoiceUnpaidPdfDialog } from "@/components/dashboard/invoice-unpaid-pdf-dialog";
 import { AccountStatementDialog } from "@/components/dashboard/account-statement-dialog";
@@ -46,6 +49,7 @@ import {
 } from "@/backend/invoice-attachments/config";
 import {
   Archive,
+  AlertTriangle,
   CircleHelp,
   Eye,
   FileDown,
@@ -104,6 +108,7 @@ const INVOICE_SORT_KEYS: InvoiceSortKey[] = [
 ];
 
 const PAID_DRAFT_UPGRADE_DISMISS_KEY = "invoices:paid-draft-upgrade:dismissed";
+const TAG_MISMATCH_UPGRADE_DISMISS_KEY = "invoices:tag-mismatch-upgrade:dismissed";
 
 function invoiceNumberSortKey(invoiceNumber: string): { primary: number; secondary: string } | null {
   const s = String(invoiceNumber ?? "").trim();
@@ -612,6 +617,13 @@ export function InvoicesPageClient({
   const [highlightedInvoiceId, setHighlightedInvoiceId] = useState<string | null>(null);
   const [issuedNotice, setIssuedNotice] = useState<InvoiceIssueNotice | null>(null);
   const paidDraftUpgradeChecked = useRef(false);
+  const [tagMismatchUpgradeOpen, setTagMismatchUpgradeOpen] = useState(false);
+  const [tagMismatchUpgradeBusy, setTagMismatchUpgradeBusy] = useState(false);
+  const [tagMismatchCount, setTagMismatchCount] = useState(0);
+  const [tagMismatchToBh, setTagMismatchToBh] = useState(0);
+  const [tagMismatchToSa, setTagMismatchToSa] = useState(0);
+  const [tagMismatchHintVisible, setTagMismatchHintVisible] = useState(false);
+  const tagMismatchUpgradeChecked = useRef(false);
   const [confirmedEditWarning, setConfirmedEditWarning] = useState<InvoiceListRow | null>(null);
   const [confirmedDeleteWarning, setConfirmedDeleteWarning] = useState<InvoiceListRow | null>(null);
 
@@ -660,6 +672,7 @@ export function InvoicesPageClient({
     addOpen ||
     collectionTarget !== null ||
     paidDraftUpgradeOpen ||
+    tagMismatchUpgradeOpen ||
     attachmentsInvoice !== null ||
     adjustmentModal !== null ||
     confirmedEditWarning !== null ||
@@ -690,7 +703,7 @@ export function InvoicesPageClient({
 
   const refreshPaidDraftUpgradeSummary = useCallback(async () => {
     const r = await getPaidDraftInvoiceUpgradeSummary();
-    if (!r.success) return;
+    if (!r.success) return 0;
     const count = r.data.count;
     setPaidDraftUpgradeCount(count);
     if (count <= 0) {
@@ -700,7 +713,7 @@ export function InvoicesPageClient({
       } catch {
         /* ignore */
       }
-      return;
+      return 0;
     }
     let dismissed = false;
     try {
@@ -712,8 +725,44 @@ export function InvoicesPageClient({
     if (!dismissed && !paidDraftUpgradeChecked.current) {
       paidDraftUpgradeChecked.current = true;
       setPaidDraftUpgradeOpen(true);
+      return count;
+    }
+    return count;
+  }, []);
+
+  const refreshTagMismatchUpgradeSummary = useCallback(async (deferAutoOpen = false) => {
+    const r = await getInvoiceTagMismatchUpgradeSummary();
+    if (!r.success) return;
+    const { count, toBhCount, toSaCount } = r.data;
+    setTagMismatchCount(count);
+    setTagMismatchToBh(toBhCount);
+    setTagMismatchToSa(toSaCount);
+    if (count <= 0) {
+      setTagMismatchHintVisible(false);
+      try {
+        window.localStorage.removeItem(TAG_MISMATCH_UPGRADE_DISMISS_KEY);
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+    let dismissed = false;
+    try {
+      dismissed = window.localStorage.getItem(TAG_MISMATCH_UPGRADE_DISMISS_KEY) === "1";
+    } catch {
+      dismissed = false;
+    }
+    setTagMismatchHintVisible(dismissed);
+    if (!deferAutoOpen && !dismissed && !tagMismatchUpgradeChecked.current) {
+      tagMismatchUpgradeChecked.current = true;
+      setTagMismatchUpgradeOpen(true);
     }
   }, []);
+
+  const refreshUpgradeSummaries = useCallback(async () => {
+    const draftCount = await refreshPaidDraftUpgradeSummary();
+    await refreshTagMismatchUpgradeSummary(draftCount > 0);
+  }, [refreshPaidDraftUpgradeSummary, refreshTagMismatchUpgradeSummary]);
 
   const highlightInvoiceRow = useCallback((invoiceId: string) => {
     setHighlightedInvoiceId(invoiceId);
@@ -736,10 +785,10 @@ export function InvoicesPageClient({
     async (info: InvoiceIssueNotice) => {
       showIssuedNotice(info);
       await refreshList(listScope);
-      await refreshPaidDraftUpgradeSummary();
+      await refreshUpgradeSummaries();
       window.requestAnimationFrame(() => highlightInvoiceRow(info.invoiceId));
     },
-    [highlightInvoiceRow, listScope, refreshList, refreshPaidDraftUpgradeSummary, showIssuedNotice],
+    [highlightInvoiceRow, listScope, refreshList, refreshUpgradeSummaries, showIssuedNotice],
   );
 
   const handlePaidDraftUpgradeConfirm = useCallback(async () => {
@@ -765,10 +814,11 @@ export function InvoicesPageClient({
         const last = upgraded[upgraded.length - 1];
         if (last) showIssuedNotice(last);
       }
+      await refreshUpgradeSummaries();
     } finally {
       setPaidDraftUpgradeBusy(false);
     }
-  }, [listScope, refreshList, showIssuedNotice]);
+  }, [listScope, refreshList, refreshUpgradeSummaries, showIssuedNotice]);
 
   const handlePaidDraftUpgradeDismiss = useCallback(() => {
     try {
@@ -778,11 +828,53 @@ export function InvoicesPageClient({
     }
     setPaidDraftUpgradeOpen(false);
     if (paidDraftUpgradeCount > 0) setPaidDraftHintVisible(true);
-  }, [paidDraftUpgradeCount]);
+    void refreshTagMismatchUpgradeSummary(false);
+  }, [paidDraftUpgradeCount, refreshTagMismatchUpgradeSummary]);
+
+  const handleTagMismatchUpgradeConfirm = useCallback(async () => {
+    setTagMismatchUpgradeBusy(true);
+    try {
+      const r = await upgradeInvoiceTagMismatchesAction();
+      if (!r.success) {
+        toast.error("تعذّر تصحيح رموز الترقيم");
+        return;
+      }
+      const { count, upgraded } = r.data;
+      try {
+        window.localStorage.removeItem(TAG_MISMATCH_UPGRADE_DISMISS_KEY);
+      } catch {
+        /* ignore */
+      }
+      setTagMismatchUpgradeOpen(false);
+      setTagMismatchHintVisible(false);
+      setTagMismatchCount(0);
+      setTagMismatchToBh(0);
+      setTagMismatchToSa(0);
+      await refreshList(listScope);
+      if (count > 0) {
+        toast.success(`تم تصحيح ترقيم ${count} ${count === 1 ? "فاتورة" : "فواتير"} (SA/BH)`);
+        const last = upgraded[upgraded.length - 1];
+        if (last) showIssuedNotice(last);
+      }
+      await refreshUpgradeSummaries();
+    } finally {
+      setTagMismatchUpgradeBusy(false);
+    }
+  }, [listScope, refreshList, refreshUpgradeSummaries, showIssuedNotice]);
+
+  const handleTagMismatchUpgradeDismiss = useCallback(() => {
+    try {
+      window.localStorage.setItem(TAG_MISMATCH_UPGRADE_DISMISS_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+    setTagMismatchUpgradeOpen(false);
+    if (tagMismatchCount > 0) setTagMismatchHintVisible(true);
+  }, [tagMismatchCount]);
 
   useEffect(() => {
-    void refreshPaidDraftUpgradeSummary();
-  }, [refreshPaidDraftUpgradeSummary]);
+    void refreshUpgradeSummaries();
+  }, [refreshUpgradeSummaries]);
 
   useEffect(() => {
     setTopbarRight(
@@ -1946,6 +2038,17 @@ export function InvoicesPageClient({
                 title={`${paidDraftUpgradeCount} فاتورة مدفوعة ما زالت DINV`}
               >
                 <CircleHelp className="h-5 w-5" strokeWidth={2.25} aria-hidden />
+              </button>
+            ) : null}
+            {tagMismatchCount > 0 && tagMismatchHintVisible ? (
+              <button
+                type="button"
+                onClick={() => setTagMismatchUpgradeOpen(true)}
+                className="inline-flex size-9 items-center justify-center rounded-full bg-orange-100 text-orange-600 shadow-sm ring-1 ring-orange-300 transition-colors hover:bg-orange-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/50"
+                aria-label="فواتير بترقيم SA/BH غير متطابق — اضغط للتصحيح"
+                title={`${tagMismatchCount} فاتورة بترقيم SA/BH يحتاج تصحيح`}
+              >
+                <AlertTriangle className="h-5 w-5" strokeWidth={2.25} aria-hidden />
               </button>
             ) : null}
           </div>
@@ -4463,6 +4566,16 @@ export function InvoicesPageClient({
         busy={paidDraftUpgradeBusy}
         onConfirm={() => void handlePaidDraftUpgradeConfirm()}
         onDismiss={handlePaidDraftUpgradeDismiss}
+      />
+
+      <InvoiceTagMismatchUpgradeDialog
+        open={tagMismatchUpgradeOpen}
+        count={tagMismatchCount}
+        toBhCount={tagMismatchToBh}
+        toSaCount={tagMismatchToSa}
+        busy={tagMismatchUpgradeBusy}
+        onConfirm={() => void handleTagMismatchUpgradeConfirm()}
+        onDismiss={handleTagMismatchUpgradeDismiss}
       />
 
       {issuedNotice ? (

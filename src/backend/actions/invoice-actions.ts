@@ -29,6 +29,11 @@ import {
   upgradePaidDraftInvoices,
   type InvoiceIssueMeta,
 } from "@/backend/invoice-draft-upgrade";
+import {
+  listInvoiceTagMismatchesForUpgrade,
+  summarizeInvoiceTagMismatches,
+  upgradeInvoiceTagMismatches,
+} from "@/backend/invoice-tag-mismatch-upgrade";
 
 const INVOICE_NUMBER_ALLOCATION_ATTEMPTS = 6;
 
@@ -1137,5 +1142,31 @@ export async function upgradePaidDraftInvoicesAction() {
   await requireSession();
   const ownerId = await getOwnerUserId();
   const result = await upgradePaidDraftInvoices(ownerId);
+  return { success: true as const, data: result };
+}
+
+export async function getInvoiceTagMismatchUpgradeSummary() {
+  await requireSession();
+  const ownerId = await getOwnerUserId();
+  const rows = await listInvoiceTagMismatchesForUpgrade(ownerId);
+  const summary = summarizeInvoiceTagMismatches(rows);
+  return {
+    success: true as const,
+    data: {
+      ...summary,
+      invoices: rows.map((r) => ({
+        id: r.id,
+        invoiceNumber: r.invoiceNumber,
+        issueDate: r.issueDate,
+        currency: r.currency,
+      })),
+    },
+  };
+}
+
+export async function upgradeInvoiceTagMismatchesAction() {
+  await requireSession();
+  const ownerId = await getOwnerUserId();
+  const result = await upgradeInvoiceTagMismatches(ownerId);
   return { success: true as const, data: result };
 }
