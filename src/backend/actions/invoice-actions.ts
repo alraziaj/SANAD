@@ -21,8 +21,14 @@ import {
   isInvoiceFullyPaid,
   invoiceStatusAfterPayment,
   needsFinalInvoiceNumber,
+  shouldIssueFinalInvoiceNumber,
   withFinalInvoiceNumber,
 } from "@/backend/invoice-issue";
+import {
+  listPaidDraftInvoicesForUpgrade,
+  upgradePaidDraftInvoices,
+  type InvoiceIssueMeta,
+} from "@/backend/invoice-draft-upgrade";
 
 const INVOICE_NUMBER_ALLOCATION_ATTEMPTS = 6;
 
@@ -753,7 +759,12 @@ export async function setInvoiceSettlementStatus(id: string, target: "PAID" | "C
   }
 
   if (target === "PAID") {
-    const issued = needsFinalInvoiceNumber(inv.status, InvoiceStatus.PAID);
+    const issued = shouldIssueFinalInvoiceNumber({
+      invoiceNumber: inv.invoiceNumber,
+      nextAmountPaid: inv.total,
+      total: inv.total,
+    });
+    let invoiceIssue: InvoiceIssueMeta | null = null;
     await withFinalInvoiceNumber(issued, inv.currency, (finalInvoiceNumber) =>
       prisma.invoice.update({
         where: { id },
@@ -762,10 +773,19 @@ export async function setInvoiceSettlementStatus(id: string, target: "PAID" | "C
           amountPaid: inv.total,
           ...(finalInvoiceNumber ? { invoiceNumber: finalInvoiceNumber } : {}),
         },
+      }).then((row) => {
+        if (finalInvoiceNumber) {
+          invoiceIssue = {
+            invoiceId: row.id,
+            oldInvoiceNumber: inv.invoiceNumber,
+            newInvoiceNumber: row.invoiceNumber,
+          };
+        }
+        return row;
       }),
     );
     await syncInterCompanyPurchaseForInvoice(id);
-    return { success: true as const, data: { ok: true } };
+    return { success: true as const, data: { ok: true, invoiceIssue } };
   }
 
   await prisma.invoice.update({
@@ -913,7 +933,14 @@ export async function applyInvoiceUpdate(
     nextStatus = invoiceStatusAfterPayment(inv.status, newPaid, inv.total);
   }
 
-  const issued = nextStatus !== null && needsFinalInvoiceNumber(inv.status, nextStatus);
+  const issued =
+    nextStatus !== null &&
+    shouldIssueFinalInvoiceNumber({
+      invoiceNumber: inv.invoiceNumber,
+      nextAmountPaid: nextAmountPaid ?? inv.amountPaid,
+      total: inv.total,
+    });
+  let invoiceIssue: InvoiceIssueMeta | null = null;
 
   await withFinalInvoiceNumber(issued, inv.currency, (finalInvoiceNumber) =>
     prisma.$transaction(async (tx) => {
@@ -941,10 +968,17 @@ export async function applyInvoiceUpdate(
       if (nextStatus !== null) updateData.status = nextStatus;
       if (finalInvoiceNumber) updateData.invoiceNumber = finalInvoiceNumber;
 
-      await tx.invoice.update({
+      const updated = await tx.invoice.update({
         where: { id },
         data: updateData,
       });
+      if (finalInvoiceNumber) {
+        invoiceIssue = {
+          invoiceId: updated.id,
+          oldInvoiceNumber: inv.invoiceNumber,
+          newInvoiceNumber: updated.invoiceNumber,
+        };
+      }
     }),
   );
 
@@ -952,7 +986,7 @@ export async function applyInvoiceUpdate(
     await syncInterCompanyPurchaseForInvoice(id);
   }
 
-  return { success: true as const, data: { ok: true } };
+  return { success: true as const, data: { ok: true, invoiceIssue } };
 }
 
 export async function sendInvoice(
@@ -1046,10 +1080,13 @@ export async function recordPayment(id: string, amount: number) {
     return { success: false as const, error: "Payment exceeds invoice total" };
   }
 
-  // A fully paid invoice is auto-issued (draft → PAID with a final number). Partially paid
-  // drafts stay draft.
   const newStatus = invoiceStatusAfterPayment(invoice.status, newAmountPaid, invoice.total);
-  const issued = needsFinalInvoiceNumber(invoice.status, newStatus);
+  const issued = shouldIssueFinalInvoiceNumber({
+    invoiceNumber: invoice.invoiceNumber,
+    nextAmountPaid: newAmountPaid,
+    total: invoice.total,
+  });
+  let invoiceIssue: InvoiceIssueMeta | null = null;
 
   const updated = await withFinalInvoiceNumber(issued, invoice.currency, (finalInvoiceNumber) =>
     prisma.invoice.update({
@@ -1059,6 +1096,15 @@ export async function recordPayment(id: string, amount: number) {
         status: newStatus,
         ...(finalInvoiceNumber ? { invoiceNumber: finalInvoiceNumber } : {}),
       },
+    }).then((row) => {
+      if (finalInvoiceNumber) {
+        invoiceIssue = {
+          invoiceId: row.id,
+          oldInvoiceNumber: invoice.invoiceNumber,
+          newInvoiceNumber: row.invoiceNumber,
+        };
+      }
+      return row;
     }),
   );
 
@@ -1066,5 +1112,30 @@ export async function recordPayment(id: string, amount: number) {
     await syncInterCompanyPurchaseForInvoice(id);
   }
 
-  return { success: true as const, data: updated };
+  return { success: true as const, data: updated, invoiceIssue };
+}
+
+export async function getPaidDraftInvoiceUpgradeSummary() {
+  await requireSession();
+  const ownerId = await getOwnerUserId();
+  const rows = await listPaidDraftInvoicesForUpgrade(ownerId);
+  return {
+    success: true as const,
+    data: {
+      count: rows.length,
+      invoices: rows.map((r) => ({
+        id: r.id,
+        invoiceNumber: r.invoiceNumber,
+        issueDate: r.issueDate,
+        currency: r.currency,
+      })),
+    },
+  };
+}
+
+export async function upgradePaidDraftInvoicesAction() {
+  await requireSession();
+  const ownerId = await getOwnerUserId();
+  const result = await upgradePaidDraftInvoices(ownerId);
+  return { success: true as const, data: result };
 }

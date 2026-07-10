@@ -44,10 +44,17 @@ export type CollectionInvoice = {
   client: { name: string; company?: string | null };
 };
 
+export type InvoiceIssueNotice = {
+  invoiceId: string;
+  oldInvoiceNumber: string;
+  newInvoiceNumber: string;
+};
+
 type Props = {
   invoice: CollectionInvoice;
   onClose: () => void;
   onSaved?: () => void;
+  onInvoiceIssued?: (info: InvoiceIssueNotice) => void;
 };
 
 type SplitDraft = {
@@ -136,7 +143,7 @@ function receiptDraftChanged(r: ExistingReceipt, draft: ReceiptEditDraft): boole
   );
 }
 
-export function InvoiceCollectionDialog({ invoice, onClose, onSaved }: Props) {
+export function InvoiceCollectionDialog({ invoice, onClose, onSaved, onInvoiceIssued }: Props) {
   const [currentAmountPaid, setCurrentAmountPaid] = useState(invoice.amountPaid);
   const remaining = Math.max(0, invoice.total - currentAmountPaid);
 
@@ -321,6 +328,7 @@ export function InvoiceCollectionDialog({ invoice, onClose, onSaved }: Props) {
       const saveData = (await saveRes.json()) as {
         success: boolean;
         data?: Array<{ id: string; receiptNumber: string }>;
+        invoiceIssue?: InvoiceIssueNotice | null;
       };
       const created = saveData.data ?? [];
 
@@ -330,6 +338,9 @@ export function InvoiceCollectionDialog({ invoice, onClose, onSaved }: Props) {
 
       await loadReceipts();
       onSaved?.();
+      if (saveData.invoiceIssue) {
+        onInvoiceIssued?.(saveData.invoiceIssue);
+      }
 
       for (const r of created) {
         await downloadReceiptPdf(r.id, r.receiptNumber);
@@ -477,6 +488,10 @@ export function InvoiceCollectionDialog({ invoice, onClose, onSaved }: Props) {
       if (!r.success) {
         toast.error(r.error ?? "تعذّر حفظ التعديلات");
         return;
+      }
+      const issue = (r.data as { invoiceIssue?: InvoiceIssueNotice | null }).invoiceIssue;
+      if (issue) {
+        onInvoiceIssued?.(issue);
       }
       toast.success("تم حفظ التعديلات");
       onSaved?.();

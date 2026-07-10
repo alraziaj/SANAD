@@ -7,8 +7,25 @@ export const PAID_EPSILON = 1e-4;
 
 const INVOICE_NUMBER_ALLOCATION_ATTEMPTS = 6;
 
+export function isDraftInvoiceNumber(invoiceNumber: string | null | undefined): boolean {
+  const s = String(invoiceNumber ?? "").trim().toUpperCase();
+  return s.startsWith("DINV-");
+}
+
 export function isInvoiceFullyPaid(amountPaid: number, total: number): boolean {
   return amountPaid >= total - PAID_EPSILON;
+}
+
+/**
+ * A fully paid invoice still on DINV should receive a final INV number — including legacy
+ * rows that were marked paid before auto-issue existed.
+ */
+export function shouldIssueFinalInvoiceNumber(args: {
+  invoiceNumber: string;
+  nextAmountPaid: number;
+  total: number;
+}): boolean {
+  return isDraftInvoiceNumber(args.invoiceNumber) && isInvoiceFullyPaid(args.nextAmountPaid, args.total);
 }
 
 /**

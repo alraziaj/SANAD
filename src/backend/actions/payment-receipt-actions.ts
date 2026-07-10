@@ -7,9 +7,10 @@ import { InvoiceStatus } from "@/generated/prisma";
 import { syncInterCompanyPurchaseForInvoice } from "@/backend/purchases/inter-company-purchase-sync";
 import {
   invoiceStatusAfterPayment,
-  needsFinalInvoiceNumber,
+  shouldIssueFinalInvoiceNumber,
   withFinalInvoiceNumber,
 } from "@/backend/invoice-issue";
+import type { InvoiceIssueMeta } from "@/backend/invoice-draft-upgrade";
 
 export type PaymentMethod = "CASH" | "BANK_TRANSFER" | "CHECK" | "CARD" | "OTHER";
 
@@ -65,13 +66,21 @@ export async function createPaymentReceipt(
   const receiptNumber = await generateNumber("receipt");
   const newPaymentPortion = Math.max(0, data.amount - undocumented);
   const newAmountPaid = invoice.amountPaid + newPaymentPortion;
-  // A fully paid invoice is auto-issued (draft → PAID with a final number).
   const newStatus = invoiceStatusAfterPayment(invoice.status, newAmountPaid, invoice.total);
-  const issued = needsFinalInvoiceNumber(invoice.status, newStatus);
+  const issued = shouldIssueFinalInvoiceNumber({
+    invoiceNumber: invoice.invoiceNumber,
+    nextAmountPaid: newAmountPaid,
+    total: invoice.total,
+  });
+  let invoiceIssue: InvoiceIssueMeta | null = null;
 
   const receipt = await withFinalInvoiceNumber(issued, invoice.currency, (finalInvoiceNumber) =>
     prisma.$transaction(async (tx) => {
-      if (newAmountPaid !== invoice.amountPaid || newStatus !== invoice.status) {
+      const needsInvoiceUpdate =
+        newAmountPaid !== invoice.amountPaid ||
+        newStatus !== invoice.status ||
+        Boolean(finalInvoiceNumber);
+      if (needsInvoiceUpdate) {
         await tx.invoice.update({
           where: { id: invoiceId },
           data: {
@@ -80,6 +89,13 @@ export async function createPaymentReceipt(
             ...(finalInvoiceNumber ? { invoiceNumber: finalInvoiceNumber } : {}),
           },
         });
+        if (finalInvoiceNumber) {
+          invoiceIssue = {
+            invoiceId,
+            oldInvoiceNumber: invoice.invoiceNumber,
+            newInvoiceNumber: finalInvoiceNumber,
+          };
+        }
       }
 
       return tx.paymentReceipt.create({
@@ -103,7 +119,7 @@ export async function createPaymentReceipt(
     await syncInterCompanyPurchaseForInvoice(invoiceId);
   }
 
-  return { success: true as const, data: receipt };
+  return { success: true as const, data: receipt, invoiceIssue };
 }
 
 export async function createPaymentReceiptsBatch(
@@ -188,13 +204,21 @@ export async function createPaymentReceiptsBatch(
 
   const newPaymentPortion = Math.max(0, totalAmount - undocumented);
   const newAmountPaid = invoice.amountPaid + newPaymentPortion;
-  // A fully paid invoice is auto-issued (draft → PAID with a final number).
   const newStatus = invoiceStatusAfterPayment(invoice.status, newAmountPaid, invoice.total);
-  const issued = needsFinalInvoiceNumber(invoice.status, newStatus);
+  const issued = shouldIssueFinalInvoiceNumber({
+    invoiceNumber: invoice.invoiceNumber,
+    nextAmountPaid: newAmountPaid,
+    total: invoice.total,
+  });
+  let invoiceIssue: InvoiceIssueMeta | null = null;
 
   const receipts = await withFinalInvoiceNumber(issued, invoice.currency, (finalInvoiceNumber) =>
     prisma.$transaction(async (tx) => {
-      if (newAmountPaid !== invoice.amountPaid || newStatus !== invoice.status) {
+      const needsInvoiceUpdate =
+        newAmountPaid !== invoice.amountPaid ||
+        newStatus !== invoice.status ||
+        Boolean(finalInvoiceNumber);
+      if (needsInvoiceUpdate) {
         await tx.invoice.update({
           where: { id: invoiceId },
           data: {
@@ -203,6 +227,13 @@ export async function createPaymentReceiptsBatch(
             ...(finalInvoiceNumber ? { invoiceNumber: finalInvoiceNumber } : {}),
           },
         });
+        if (finalInvoiceNumber) {
+          invoiceIssue = {
+            invoiceId,
+            oldInvoiceNumber: invoice.invoiceNumber,
+            newInvoiceNumber: finalInvoiceNumber,
+          };
+        }
       }
 
       const created = [];
@@ -232,7 +263,7 @@ export async function createPaymentReceiptsBatch(
     await syncInterCompanyPurchaseForInvoice(invoiceId);
   }
 
-  return { success: true as const, data: receipts };
+  return { success: true as const, data: receipts, invoiceIssue };
 }
 
 export async function getPaymentReceipts(invoiceId: string) {

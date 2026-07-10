@@ -3,6 +3,13 @@ import { interCompanySourceCurrency, internalCompanyCurrency } from "@/frontend/
 
 type CurrencyFilter = string;
 
+export type InternalCompanyKey = "SAUDI" | "BAHRAIN";
+
+/** Issuing entity on sales invoices (matches PDF header: BHD → Bahrain, otherwise Saudi). */
+export function invoiceIssuingCompany(inv: { currency?: string | null }): InternalCompanyKey {
+  return String(inv.currency ?? "").trim().toUpperCase() === "BHD" ? "BAHRAIN" : "SAUDI";
+}
+
 /**
  * Invoice filter for entity-scoped views (stats, reports):
  * - native currency invoices for that entity

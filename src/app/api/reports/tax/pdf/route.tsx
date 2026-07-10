@@ -150,6 +150,7 @@ export async function GET(request: NextRequest) {
           currency: true,
           supplierName: true,
           entryType: true,
+          linkedSalesInvoiceId: true,
           items: { select: { description: true, total: true, vatApplicable: true } },
           linkedSalesInvoice: {
             select: { taxAmount: true, subtotal: true, total: true, taxRate: true },
@@ -191,6 +192,7 @@ export async function GET(request: NextRequest) {
         ? prisma.invoice.findMany({
             where: interCompanyWhere,
             select: {
+              id: true,
               issueDate: true,
               invoiceNumber: true,
               taxAmount: true,
@@ -204,6 +206,15 @@ export async function GET(request: NextRequest) {
           })
         : Promise.resolve([]),
     ]);
+
+    const interCompanyInvoiceIds = new Set(
+      interCompanyPurchases.map((inv) => inv.id),
+    );
+    const interCompanyInvoiceIdsWithPurchase = new Set(
+      linkedPurchases
+        .map((p) => p.linkedSalesInvoiceId)
+        .filter((id): id is string => Boolean(id && interCompanyInvoiceIds.has(id))),
+    );
 
     const entries: Array<{ date: Date; ref: string; details: string; debit: number; credit: number }> = [];
     for (const inv of sales) {
@@ -237,6 +248,7 @@ export async function GET(request: NextRequest) {
       });
     }
     for (const inv of interCompanyPurchases) {
+      if (interCompanyInvoiceIdsWithPurchase.has(inv.id)) continue;
       const taxSource = invoiceTaxAmount(inv);
       const invCur = String(inv.currency ?? "").trim().toUpperCase();
       const taxConverted =
@@ -252,12 +264,27 @@ export async function GET(request: NextRequest) {
     for (const p of linkedPurchases) {
       const inv = p.linkedSalesInvoice;
       if (!inv) continue;
+      const entryType = String((p as unknown as { entryType?: string | null }).entryType ?? "DEBIT").toUpperCase();
+      const purchaseCur = String((p as { currency?: string }).currency ?? currency).trim().toUpperCase();
+
+      if (p.linkedSalesInvoiceId && interCompanyInvoiceIds.has(p.linkedSalesInvoiceId)) {
+        const tax = safeMoney(p.taxAmount);
+        if (tax <= 0) continue;
+        const taxConverted = convertCurrencyAmount(tax, purchaseCur, currency, exchange) ?? tax;
+        entries.push({
+          date: p.issueDate,
+          ref: String(p.purchaseNumber ?? ""),
+          details: `فاتورة شراء — ${p.supplierName ?? "—"}`,
+          debit: entryType === "CREDIT" ? 0 : Math.max(0, safeMoney(taxConverted)),
+          credit: entryType === "CREDIT" ? Math.max(0, safeMoney(taxConverted)) : 0,
+        });
+        continue;
+      }
+
       const invTax = invoiceTaxAmount(inv);
       const extraTax = linkedPurchaseExtraTaxAmount(safeMoney(p.taxAmount), invTax);
       if (extraTax <= 0) continue;
-      const purchaseCur = String((p as { currency?: string }).currency ?? currency).trim().toUpperCase();
       const extraTaxConverted = convertCurrencyAmount(extraTax, purchaseCur, currency, exchange) ?? extraTax;
-      const entryType = String((p as unknown as { entryType?: string | null }).entryType ?? "DEBIT").toUpperCase();
       entries.push({
         date: p.issueDate,
         ref: String(p.purchaseNumber ?? ""),

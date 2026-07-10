@@ -5,9 +5,11 @@ import {
   deleteInvoice,
   getInvoice,
   getInvoices,
+  getPaidDraftInvoiceUpgradeSummary,
   sendInvoice,
   setInvoiceSettlementStatus,
   updateInvoice,
+  upgradePaidDraftInvoicesAction,
 } from "@/backend/actions/invoice-actions";
 import { createCreditNoteFromInvoice } from "@/backend/actions/credit-note-actions";
 import { createDebitNoteFromInvoice } from "@/backend/actions/debit-note-actions";
@@ -22,7 +24,8 @@ import { InvoiceEmailPreviewDialog } from "@/components/dashboard/invoice-email-
 import { InvoiceWhatsAppPreviewDialog } from "@/components/dashboard/invoice-whatsapp-preview-dialog";
 import { ReceiptWhatsAppPreviewDialog } from "@/components/dashboard/receipt-whatsapp-preview-dialog";
 import { InvoicePartialClaimDialog } from "@/components/dashboard/invoice-partial-claim-dialog";
-import { InvoiceCollectionDialog } from "@/components/dashboard/payment-receipt-dialog";
+import { InvoiceCollectionDialog, type InvoiceIssueNotice } from "@/components/dashboard/payment-receipt-dialog";
+import { PaidDraftInvoicesUpgradeDialog } from "@/components/dashboard/paid-draft-invoices-upgrade-dialog";
 import { InvoiceBulkDialog } from "@/components/dashboard/invoice-bulk-dialog";
 import { InvoiceUnpaidPdfDialog } from "@/components/dashboard/invoice-unpaid-pdf-dialog";
 import { AccountStatementDialog } from "@/components/dashboard/account-statement-dialog";
@@ -31,6 +34,8 @@ import { ClientSearchCombobox } from "@/components/dashboard/client-search-combo
 import { DashboardActionsMenu } from "@/components/dashboard/dashboard-actions-menu";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import { useDashboardTopbarActions } from "@/components/dashboard/dashboard-topbar-actions";
+import { invoiceIssuingCompany, type InternalCompanyKey } from "@/backend/internal-company";
+import { INTERNAL_COMPANY_OPTIONS } from "@/frontend/constants/internal-companies";
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES } from "@/frontend/constants/quote-currencies";
 import { formatDate, formatDecimal, formatNumber } from "@/frontend/format";
 import { normalizeArabic } from "@/frontend/arabic-search";
@@ -41,6 +46,7 @@ import {
 } from "@/backend/invoice-attachments/config";
 import {
   Archive,
+  CircleHelp,
   Eye,
   FileDown,
   FileText,
@@ -96,6 +102,8 @@ const INVOICE_SORT_KEYS: InvoiceSortKey[] = [
   "paid-desc",
   "paid-asc",
 ];
+
+const PAID_DRAFT_UPGRADE_DISMISS_KEY = "invoices:paid-draft-upgrade:dismissed";
 
 function invoiceNumberSortKey(invoiceNumber: string): { primary: number; secondary: string } | null {
   const s = String(invoiceNumber ?? "").trim();
@@ -500,6 +508,7 @@ export function InvoicesPageClient({
   const [invoices, setInvoices] = useState(initialInvoices);
   const [listScope, setListScope] = useState<ListScope>(initialListScope);
   const [filterCurrency, setFilterCurrency] = useState("");
+  const [filterCompany, setFilterCompany] = useState<"" | InternalCompanyKey>("");
   const [filterClientId, setFilterClientId] = useState("");
   const [filterDocType, setFilterDocType] = useState<"" | "STANDARD" | "STORAGE" | "SHIPPING">("");
   const [filterStatusGroup, setFilterStatusGroup] = useState<"" | "PAID" | "OVERDUE" | "CANCELLED" | "COLLECTING">(
@@ -522,21 +531,6 @@ export function InvoicesPageClient({
     });
   }, []);
 
-  useEffect(() => {
-    // Mobile topbar right action (same size as menu button).
-    setTopbarRight(
-      <button
-        type="button"
-        className="inline-flex size-11 items-center justify-center rounded-xl bg-white/10 text-white shadow-sm ring-1 ring-white/15 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
-        onClick={toggleFilters}
-        aria-label={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
-        title={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
-      >
-        <Search className="h-5 w-5" aria-hidden />
-      </button>,
-    );
-    return () => setTopbarRight(null);
-  }, [filtersVisible, setTopbarRight, toggleFilters]);
   const [clients, setClients] = useState(() => [...initialClients]);
   const scopeEffectSkip = useRef(true);
   const scopeFetchGen = useRef(0);
@@ -611,6 +605,13 @@ export function InvoicesPageClient({
   } | null>(null);
 
   const [collectionTarget, setCollectionTarget] = useState<InvoiceListRow | null>(null);
+  const [paidDraftUpgradeOpen, setPaidDraftUpgradeOpen] = useState(false);
+  const [paidDraftUpgradeBusy, setPaidDraftUpgradeBusy] = useState(false);
+  const [paidDraftUpgradeCount, setPaidDraftUpgradeCount] = useState(0);
+  const [paidDraftHintVisible, setPaidDraftHintVisible] = useState(false);
+  const [highlightedInvoiceId, setHighlightedInvoiceId] = useState<string | null>(null);
+  const [issuedNotice, setIssuedNotice] = useState<InvoiceIssueNotice | null>(null);
+  const paidDraftUpgradeChecked = useRef(false);
   const [confirmedEditWarning, setConfirmedEditWarning] = useState<InvoiceListRow | null>(null);
   const [confirmedDeleteWarning, setConfirmedDeleteWarning] = useState<InvoiceListRow | null>(null);
 
@@ -658,6 +659,7 @@ export function InvoicesPageClient({
   const anyModalOpen =
     addOpen ||
     collectionTarget !== null ||
+    paidDraftUpgradeOpen ||
     attachmentsInvoice !== null ||
     adjustmentModal !== null ||
     confirmedEditWarning !== null ||
@@ -685,6 +687,130 @@ export function InvoicesPageClient({
     const r = await getInvoices(params);
     if (r.success) setInvoices(r.data.data as InvoiceListRow[]);
   }, []);
+
+  const refreshPaidDraftUpgradeSummary = useCallback(async () => {
+    const r = await getPaidDraftInvoiceUpgradeSummary();
+    if (!r.success) return;
+    const count = r.data.count;
+    setPaidDraftUpgradeCount(count);
+    if (count <= 0) {
+      setPaidDraftHintVisible(false);
+      try {
+        window.localStorage.removeItem(PAID_DRAFT_UPGRADE_DISMISS_KEY);
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+    let dismissed = false;
+    try {
+      dismissed = window.localStorage.getItem(PAID_DRAFT_UPGRADE_DISMISS_KEY) === "1";
+    } catch {
+      dismissed = false;
+    }
+    setPaidDraftHintVisible(dismissed);
+    if (!dismissed && !paidDraftUpgradeChecked.current) {
+      paidDraftUpgradeChecked.current = true;
+      setPaidDraftUpgradeOpen(true);
+    }
+  }, []);
+
+  const highlightInvoiceRow = useCallback((invoiceId: string) => {
+    setHighlightedInvoiceId(invoiceId);
+    window.setTimeout(() => setHighlightedInvoiceId((cur) => (cur === invoiceId ? null : cur)), 10_000);
+    window.requestAnimationFrame(() => {
+      document.getElementById(`invoice-row-${invoiceId}`)?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    });
+  }, []);
+
+  const showIssuedNotice = useCallback((info: InvoiceIssueNotice) => {
+    setIssuedNotice(info);
+    window.setTimeout(() => setIssuedNotice(null), 2000);
+    highlightInvoiceRow(info.invoiceId);
+  }, [highlightInvoiceRow]);
+
+  const handleInvoiceIssued = useCallback(
+    async (info: InvoiceIssueNotice) => {
+      showIssuedNotice(info);
+      await refreshList(listScope);
+      await refreshPaidDraftUpgradeSummary();
+      window.requestAnimationFrame(() => highlightInvoiceRow(info.invoiceId));
+    },
+    [highlightInvoiceRow, listScope, refreshList, refreshPaidDraftUpgradeSummary, showIssuedNotice],
+  );
+
+  const handlePaidDraftUpgradeConfirm = useCallback(async () => {
+    setPaidDraftUpgradeBusy(true);
+    try {
+      const r = await upgradePaidDraftInvoicesAction();
+      if (!r.success) {
+        toast.error("تعذّر تحويل الفواتير");
+        return;
+      }
+      const { count, upgraded } = r.data;
+      try {
+        window.localStorage.removeItem(PAID_DRAFT_UPGRADE_DISMISS_KEY);
+      } catch {
+        /* ignore */
+      }
+      setPaidDraftUpgradeOpen(false);
+      setPaidDraftHintVisible(false);
+      setPaidDraftUpgradeCount(0);
+      await refreshList(listScope);
+      if (count > 0) {
+        toast.success(`تم تحويل ${count} ${count === 1 ? "فاتورة" : "فواتير"} من DINV إلى INV`);
+        const last = upgraded[upgraded.length - 1];
+        if (last) showIssuedNotice(last);
+      }
+    } finally {
+      setPaidDraftUpgradeBusy(false);
+    }
+  }, [listScope, refreshList, showIssuedNotice]);
+
+  const handlePaidDraftUpgradeDismiss = useCallback(() => {
+    try {
+      window.localStorage.setItem(PAID_DRAFT_UPGRADE_DISMISS_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+    setPaidDraftUpgradeOpen(false);
+    if (paidDraftUpgradeCount > 0) setPaidDraftHintVisible(true);
+  }, [paidDraftUpgradeCount]);
+
+  useEffect(() => {
+    void refreshPaidDraftUpgradeSummary();
+  }, [refreshPaidDraftUpgradeSummary]);
+
+  useEffect(() => {
+    setTopbarRight(
+      <div className="flex items-center gap-2">
+        {paidDraftHintVisible ? (
+          <button
+            type="button"
+            className="inline-flex size-11 items-center justify-center rounded-xl bg-red-500/20 text-red-200 shadow-sm ring-1 ring-red-300/40 hover:bg-red-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-200/50"
+            onClick={() => setPaidDraftUpgradeOpen(true)}
+            aria-label="فواتير مدفوعة بأرقام مسودة — اضغط للتحويل"
+            title="فواتير مدفوعة ما زالت DINV"
+          >
+            <CircleHelp className="h-5 w-5" aria-hidden />
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="inline-flex size-11 items-center justify-center rounded-xl bg-white/10 text-white shadow-sm ring-1 ring-white/15 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/35"
+          onClick={toggleFilters}
+          aria-label={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
+          title={filtersVisible ? "إخفاء التصفية" : "إظهار التصفية"}
+        >
+          <Search className="h-5 w-5" aria-hidden />
+        </button>
+      </div>,
+    );
+    return () => setTopbarRight(null);
+  }, [filtersVisible, paidDraftHintVisible, setTopbarRight, toggleFilters]);
 
   async function openAttachmentsModal(inv: InvoiceListRow) {
     setAttachmentsInvoice(inv);
@@ -824,6 +950,9 @@ export function InvoicesPageClient({
         (inv) => String(inv.currency ?? "").trim().toUpperCase() === cur,
       );
     }
+    if (filterCompany) {
+      result = result.filter((inv) => invoiceIssuingCompany(inv) === filterCompany);
+    }
     if (filterClientId) {
       result = result.filter((inv) => inv.client.id === filterClientId);
     }
@@ -856,7 +985,7 @@ export function InvoicesPageClient({
       );
     }
     return [...result].sort((a, b) => compareInvoiceRows(a, b, sortBy));
-  }, [filterCurrency, filterClientId, filterDocType, filterStatusGroup, filterSearch, employeeInvoices, sortBy]);
+  }, [filterCurrency, filterCompany, filterClientId, filterDocType, filterStatusGroup, filterSearch, employeeInvoices, sortBy]);
 
   const bulkFilteredInvoices = useMemo(() => {
     if (!bulkClientId) return [];
@@ -1891,6 +2020,23 @@ export function InvoicesPageClient({
             ))}
           </select>
 
+          {/* الشركة */}
+          <select
+            value={filterCompany}
+            onChange={(e) => {
+              const v = e.target.value;
+              setFilterCompany(v === "SAUDI" || v === "BAHRAIN" ? v : "");
+            }}
+            className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto sm:min-w-[12rem]"
+          >
+            <option value="">الشركة: الكل</option>
+            {INTERNAL_COMPANY_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.labelAr}
+              </option>
+            ))}
+          </select>
+
           {/* العملاء */}
           <ClientFilterCombobox
             clients={allUniqueClients}
@@ -2092,7 +2238,10 @@ export function InvoicesPageClient({
                 return (
                   <article
                     key={inv.id}
-                    className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
+                    id={`invoice-row-${inv.id}`}
+                    className={`rounded-2xl border border-gray-200 bg-white p-4 shadow-sm${
+                      highlightedInvoiceId === inv.id ? " invoice-row-issue-highlight" : ""
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -2385,7 +2534,13 @@ export function InvoicesPageClient({
                 const archived = inv.status === InvoiceStatus.CANCELLED;
                 const paid = inv.status === InvoiceStatus.PAID;
                 return (
-                  <tr key={inv.id} className="hover:bg-gray-50/80">
+                  <tr
+                    key={inv.id}
+                    id={`invoice-row-${inv.id}`}
+                    className={`hover:bg-gray-50/80${
+                      highlightedInvoiceId === inv.id ? " invoice-row-issue-highlight" : ""
+                    }`}
+                  >
                     <td className="px-4 py-3 font-medium text-brand-dark">
                       <div>{inv.invoiceNumber}</div>
                       {docTypeLabelAr((inv as unknown as { docType?: string }).docType) ? (
@@ -4300,7 +4455,30 @@ export function InvoicesPageClient({
           }}
           onClose={() => setCollectionTarget(null)}
           onSaved={() => void refreshList(listScope)}
+          onInvoiceIssued={(info) => void handleInvoiceIssued(info)}
         />
+      ) : null}
+
+      <PaidDraftInvoicesUpgradeDialog
+        open={paidDraftUpgradeOpen}
+        count={paidDraftUpgradeCount}
+        busy={paidDraftUpgradeBusy}
+        onConfirm={() => void handlePaidDraftUpgradeConfirm()}
+        onDismiss={handlePaidDraftUpgradeDismiss}
+      />
+
+      {issuedNotice ? (
+        <div className="pointer-events-none fixed inset-x-0 top-6 z-[80] flex justify-center px-4">
+          <div className="invoice-issued-toast max-w-md rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-center shadow-xl">
+            <p className="text-sm font-semibold text-emerald-900">تم تأكيد الفاتورة</p>
+            <p className="mt-1 text-xs text-emerald-800">
+              أصبحت تحمل الرقم{" "}
+              <span className="font-mono font-bold" dir="ltr">
+                {issuedNotice.newInvoiceNumber}
+              </span>
+            </p>
+          </div>
+        </div>
       ) : null}
     </div>
   );
