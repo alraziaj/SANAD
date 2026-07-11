@@ -2,58 +2,18 @@ import React from "react";
 import { Text, View } from "@react-pdf/renderer";
 
 const ORDERED_LIST_RE = /^(\s*)(\d+)([.)])(\s*)(.+)$/;
-const ARABIC_LETTER_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
 const PARENS_SPLIT_RE = /(\([^)]*\))/g;
-const NBSP = "\u00A0";
 
-/** Keep ASCII full stops attached to Arabic words — no bidi control characters. */
-export function gluePeriodsAfterArabic(text: string): string {
-  return text
-    .replace(new RegExp(`(${ARABIC_LETTER_RE.source})\\.`, "gu"), `$1${NBSP}.`)
-    .replace(/\)\./g, `)${NBSP}.`);
-}
-
-function fixLeadingPeriodLines(lines: string[]): string[] {
-  const out: string[] = [];
-  for (const raw of lines) {
-    const trimmed = raw.trimStart();
-    if (trimmed.startsWith(".") && out.length > 0) {
-      out[out.length - 1] = gluePeriodsAfterArabic(`${out[out.length - 1]}.`);
-      const rest = trimmed.slice(1).trimStart();
-      if (rest) out.push(rest);
-    } else {
-      out.push(raw);
-    }
-  }
-  return out;
-}
-
-function splitSentences(line: string): string[] {
-  const trimmed = line.trim();
-  if (!trimmed || ORDERED_LIST_RE.test(trimmed)) return [line];
-
-  if (!line.includes(". ")) return [line];
-
-  const parts: string[] = [];
-  let start = 0;
-  for (let i = 0; i < line.length - 1; i++) {
-    if (line[i] === "." && line[i + 1] === " ") {
-      parts.push(line.slice(start, i + 1));
-      start = i + 2;
-      i++;
-    }
-  }
-  const tail = line.slice(start);
-  if (tail) parts.push(tail);
-  return parts.length ? parts : [line];
-}
+/** react-pdf bidi needs explicit direction — textAlign:right alone is not RTL. */
+const RTL_TEXT = { textAlign: "right" as const, direction: "rtl" as const };
+const LTR_TEXT = { textAlign: "left" as const, direction: "ltr" as const };
+const RTL_CENTER_TEXT = { textAlign: "center" as const, direction: "rtl" as const };
 
 function ArabicBodyText({ text, style }: { text: string; style: object }) {
-  const prepared = gluePeriodsAfterArabic(text);
-  const parts = prepared.split(PARENS_SPLIT_RE).filter((p) => p.length > 0);
+  const parts = text.split(PARENS_SPLIT_RE).filter((p) => p.length > 0);
 
   if (parts.length <= 1) {
-    return <Text style={[style as never, { textAlign: "right" }]}>{prepared || " "}</Text>;
+    return <Text style={[style as never, RTL_TEXT]}>{text || " "}</Text>;
   }
 
   return (
@@ -62,13 +22,14 @@ function ArabicBodyText({ text, style }: { text: string; style: object }) {
         flexDirection: "row-reverse",
         flexWrap: "wrap",
         width: "100%",
+        direction: "rtl",
         alignItems: "baseline",
       }}
     >
       {parts.map((part, i) => (
         <Text
           key={i}
-          style={[style as never, { textAlign: part.startsWith("(") ? "left" : "right" }]}
+          style={[style as never, part.startsWith("(") ? LTR_TEXT : RTL_TEXT]}
         >
           {part}
         </Text>
@@ -77,7 +38,7 @@ function ArabicBodyText({ text, style }: { text: string; style: object }) {
   );
 }
 
-/** One visual line — ordered-list marker pinned to the right (RTL). */
+/** Ordered-list marker on the right; body flows RTL. */
 export function ArabicLetterLine({ line, style }: { line: string; style: object }) {
   const trimmed = line.trim();
   if (!trimmed) return <Text style={style as never}> </Text>;
@@ -92,13 +53,14 @@ export function ArabicLetterLine({ line, style }: { line: string; style: object 
           flexDirection: "row-reverse",
           alignItems: "flex-start",
           width: "100%",
+          direction: "rtl",
           marginBottom: 2,
         }}
       >
-        <Text style={[style as never, { flexShrink: 0, textAlign: "right", paddingLeft: 6 }]}>
+        <Text style={[style as never, LTR_TEXT, { flexShrink: 0, paddingLeft: 6 }]}>
           {marker}
         </Text>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, direction: "rtl" }}>
           <ArabicBodyText text={body} style={style} />
         </View>
       </View>
@@ -108,7 +70,7 @@ export function ArabicLetterLine({ line, style }: { line: string; style: object 
   return <ArabicBodyText text={trimmed} style={style} />;
 }
 
-/** Paragraph block — fixes orphan periods and keeps list numbers on the right. */
+/** Keep each stored paragraph intact — do not split on ". " (that created false paragraph breaks). */
 export function ArabicLetterParagraph({
   text,
   style,
@@ -118,17 +80,31 @@ export function ArabicLetterParagraph({
   style: object;
   blockStyle?: object;
 }) {
-  const lines = fixLeadingPeriodLines(text.split(/\r?\n/));
-  const blocks: string[] = [];
-  for (const line of lines) {
-    blocks.push(...splitSentences(line));
-  }
+  const lines = text.split(/\r?\n/);
 
   return (
-    <View style={blockStyle as never}>
-      {blocks.map((block, i) => (
-        <ArabicLetterLine key={i} line={block} style={style} />
+    <View style={[blockStyle as never, { direction: "rtl" }]}>
+      {lines.map((line, i) => (
+        <ArabicLetterLine key={i} line={line} style={style} />
       ))}
     </View>
   );
+}
+
+export function ArabicLetterSingleText({
+  text,
+  style,
+  center,
+}: {
+  text: string;
+  style: object;
+  center?: boolean;
+}) {
+  if (center) {
+    return <Text style={[style as never, RTL_CENTER_TEXT]}>{text}</Text>;
+  }
+  if (text.includes("\n")) {
+    return <ArabicLetterParagraph text={text} style={style} />;
+  }
+  return <ArabicLetterLine line={text} style={style} />;
 }

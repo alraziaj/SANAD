@@ -4,9 +4,8 @@ import { colors, formatDate, PDF_FONT_FAMILY } from "./shared-styles";
 import { publicImageDataUri } from "./pdf-assets";
 import { sanitizeForPdfTextSafe as sanitizeForPdfText } from "./pdf-text-sanitize";
 import {
-  ArabicLetterLine,
+  ArabicLetterSingleText,
   ArabicLetterParagraph,
-  gluePeriodsAfterArabic,
 } from "./pdf-letter-arabic";
 import type { InternalCompanyEntity, LetterLanguage } from "@/generated/prisma/client";
 
@@ -253,17 +252,13 @@ function renderPdfText(
   if (!text) return null;
   const align = alignOverride ?? textAlignForLanguage(language);
   if (language === "AR") {
-    if (align === "center") {
-      return (
-        <Text style={[style as never, { textAlign: "center" }]}>
-          {gluePeriodsAfterArabic(text)}
-        </Text>
-      );
-    }
-    if (text.includes("\n")) {
-      return <ArabicLetterParagraph text={text} style={style} />;
-    }
-    return <ArabicLetterLine line={text} style={style} />;
+    return (
+      <ArabicLetterSingleText
+        text={text}
+        style={style}
+        center={align === "center"}
+      />
+    );
   }
   return <Text style={[style as never, { textAlign: align }]}>{text}</Text>;
 }
@@ -377,7 +372,13 @@ export function LetterPdfTemplate({ letter, qrDataUri = null }: Props) {
           letterNumber={letter.letterNumber}
         />
 
-        <View style={letterStyles.body}>
+        <View
+          style={
+            isArabic
+              ? ([letterStyles.body, { direction: "rtl" }] as never)
+              : letterStyles.body
+          }
+        >
           {renderPdfText(letter.title, letter.language, letterStyles.title, "center")}
 
           {renderPdfText(letter.addressee, letter.language, letterStyles.addressee, align)}
