@@ -2,13 +2,19 @@
 
 import { createPortal } from "react-dom";
 import { useEffect, useState, useTransition } from "react";
-import { FileDown, Loader2, Plus, Trash2, X } from "lucide-react";
+import { FileDown, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import {
+  DashboardActionsMenu,
+  type DashboardActionMenuItem,
+} from "@/components/dashboard/dashboard-actions-menu";
+import {
   createLetter,
+  deleteLetter,
   getLetterAddresseeOptions,
   getLetters,
+  updateLetter,
   type LetterRow,
 } from "@/backend/actions/letter-actions";
 import { DEFAULT_LETTER_ADDRESSEE } from "@/frontend/constants/letter";
@@ -48,6 +54,22 @@ function languageLabel(lang: LetterLanguage): string {
   return lang === LetterLanguage.EN ? "English" : "العربية";
 }
 
+const ACTION_ICON = "h-4 w-4 shrink-0";
+
+function letterToForm(letter: LetterRow): FormState {
+  return {
+    language: letter.language,
+    companyEntity: letter.companyEntity,
+    addressee: letter.addressee,
+    title: letter.title,
+    paragraphs: letter.paragraphs.length > 0 ? [...letter.paragraphs] : [""],
+    closing: letter.closing ?? "",
+    includeSignature: letter.includeSignature,
+    signerName: letter.signerName ?? "",
+    signerPosition: letter.signerPosition ?? "",
+  };
+}
+
 export function LettersPageClient({
   initialLetters,
   initialAddresseeOptions,
@@ -62,8 +84,11 @@ export function LettersPageClient({
   const [letters, setLetters] = useState<LetterRow[]>(initialLetters);
   const [addresseeOptions, setAddresseeOptions] = useState<string[]>(initialAddresseeOptions);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingLetterNumber, setEditingLetterNumber] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [busyPdf, setBusyPdf] = useState<string | null>(null);
+  const [busyRow, setBusyRow] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
 
   useEffect(() => {
@@ -76,12 +101,23 @@ export function LettersPageClient({
   }, [modalOpen, setFullscreenModalOpen]);
 
   function openNewModal() {
+    setEditingId(null);
+    setEditingLetterNumber(null);
     setForm(EMPTY_FORM);
+    setModalOpen(true);
+  }
+
+  function openEditModal(letter: LetterRow) {
+    setEditingId(letter.id);
+    setEditingLetterNumber(letter.letterNumber);
+    setForm(letterToForm(letter));
     setModalOpen(true);
   }
 
   function closeModal() {
     setModalOpen(false);
+    setEditingId(null);
+    setEditingLetterNumber(null);
     setForm(EMPTY_FORM);
   }
 
@@ -149,7 +185,7 @@ export function LettersPageClient({
     }
 
     startSaving(async () => {
-      const res = await createLetter({
+      const payload = {
         language: form.language,
         companyEntity: form.companyEntity,
         addressee: form.addressee.trim() || DEFAULT_LETTER_ADDRESSEE,
@@ -159,18 +195,79 @@ export function LettersPageClient({
         includeSignature: form.includeSignature,
         signerName: form.includeSignature ? form.signerName || null : null,
         signerPosition: form.includeSignature ? form.signerPosition || null : null,
-      });
+      };
+
+      const res = editingId
+        ? await updateLetter(editingId, payload)
+        : await createLetter(payload);
 
       if (!res.success) {
         toast.error(res.error);
         return;
       }
 
-      toast.success("تم إنشاء الخطاب");
+      toast.success(editingId ? "تم تحديث الخطاب" : "تم إنشاء الخطاب");
       closeModal();
       await refreshList();
-      void downloadPdf(res.data.id, res.data.letterNumber);
+      if (!editingId) {
+        void downloadPdf(res.data.id, res.data.letterNumber);
+      }
     });
+  }
+
+  async function handleDelete(letter: LetterRow) {
+    if (
+      !window.confirm(
+        `حذف الخطاب «${letter.letterNumber}» (${letter.title})؟\nسيُنقل إلى المحذوفات ويبقى رقمه محجوزاً.`,
+      )
+    ) {
+      return;
+    }
+    setBusyRow(letter.id);
+    try {
+      const res = await deleteLetter(letter.id);
+      if (!res.success) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success("تم نقل الخطاب إلى المحذوفات");
+      await refreshList();
+    } finally {
+      setBusyRow(null);
+    }
+  }
+
+  function letterMenuItems(letter: LetterRow): DashboardActionMenuItem[] {
+    const pdfBusy = busyPdf === letter.id;
+    const rowBusy = busyRow === letter.id;
+    return [
+      {
+        id: "edit",
+        label: "تعديل",
+        icon: <Pencil className={ACTION_ICON} strokeWidth={2.25} aria-hidden />,
+        onClick: () => openEditModal(letter),
+        disabled: rowBusy || saving,
+      },
+      {
+        id: "pdf",
+        label: "تحميل كـ PDF",
+        icon: pdfBusy ? (
+          <Loader2 className={`${ACTION_ICON} animate-spin`} strokeWidth={2.25} aria-hidden />
+        ) : (
+          <FileDown className={ACTION_ICON} strokeWidth={2.25} aria-hidden />
+        ),
+        onClick: () => void downloadPdf(letter.id, letter.letterNumber),
+        disabled: pdfBusy || busyPdf !== null || rowBusy,
+      },
+      {
+        id: "delete",
+        label: "حذف",
+        icon: <Trash2 className={ACTION_ICON} strokeWidth={2.25} aria-hidden />,
+        onClick: () => void handleDelete(letter),
+        disabled: rowBusy || saving,
+        danger: true,
+      },
+    ];
   }
 
   return (
@@ -201,7 +298,6 @@ export function LettersPageClient({
           </p>
         ) : (
           letters.map((letter) => {
-            const loading = busyPdf === letter.id;
             return (
               <div key={letter.id} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
                 <p className="font-mono text-xs text-gray-500" dir="ltr">
@@ -216,15 +312,9 @@ export function LettersPageClient({
                     {languageLabel(letter.language)}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void downloadPdf(letter.id, letter.letterNumber)}
-                  disabled={loading || busyPdf !== null}
-                  className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-brand-light/40 bg-brand-light/10 px-3 py-2 text-sm font-semibold text-brand-dark hover:bg-brand-light/20 disabled:opacity-50"
-                >
-                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-                  تنزيل PDF
-                </button>
+                <div className="mt-4 flex justify-end">
+                  <DashboardActionsMenu items={letterMenuItems(letter)} />
+                </div>
               </div>
             );
           })
@@ -242,7 +332,7 @@ export function LettersPageClient({
               <th className="px-4 py-3 font-semibold text-gray-700">المخاطب</th>
               <th className="px-4 py-3 font-semibold text-gray-700">اللغة</th>
               <th className="px-4 py-3 font-semibold text-gray-700">التاريخ</th>
-              <th className="px-4 py-3 font-semibold text-gray-700">PDF</th>
+              <th className="px-4 py-3 text-start font-semibold text-gray-700">الإجراءات</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -253,9 +343,7 @@ export function LettersPageClient({
                 </td>
               </tr>
             ) : (
-              letters.map((letter) => {
-                const loading = busyPdf === letter.id;
-                return (
+              letters.map((letter) => (
                   <tr key={letter.id} className="hover:bg-gray-50/80">
                     <td className="px-4 py-3 font-mono text-xs text-gray-600" dir="ltr">
                       {letter.letterNumber}
@@ -268,23 +356,10 @@ export function LettersPageClient({
                       {formatDate(letter.createdAt)}
                     </td>
                     <td className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => void downloadPdf(letter.id, letter.letterNumber)}
-                        disabled={loading || busyPdf !== null}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-brand-light/40 bg-brand-light/10 px-2.5 py-1.5 text-xs font-semibold text-brand-dark hover:bg-brand-light/20 disabled:opacity-50"
-                      >
-                        {loading ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <FileDown className="h-3.5 w-3.5" />
-                        )}
-                        تنزيل
-                      </button>
+                      <DashboardActionsMenu items={letterMenuItems(letter)} />
                     </td>
                   </tr>
-                );
-              })
+                ))
             )}
           </tbody>
         </table>
@@ -317,9 +392,16 @@ export function LettersPageClient({
                     onMouseDown={(e) => e.stopPropagation()}
                   >
                     <div className="flex items-center justify-between border-b border-gray-200 px-6 py-5">
-                      <h2 id="letter-modal-title" className="text-lg font-bold text-brand-dark">
-                        خطاب جديد
-                      </h2>
+                      <div>
+                        <h2 id="letter-modal-title" className="text-lg font-bold text-brand-dark">
+                          {editingId ? "تعديل خطاب" : "خطاب جديد"}
+                        </h2>
+                        {editingLetterNumber ? (
+                          <p className="mt-0.5 font-mono text-sm text-gray-600" dir="ltr">
+                            {editingLetterNumber}
+                          </p>
+                        ) : null}
+                      </div>
                       <button
                         type="button"
                         onClick={closeModal}
@@ -359,7 +441,8 @@ export function LettersPageClient({
                                 companyEntity: e.target.value as InternalCompanyEntity,
                               }))
                             }
-                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            disabled={Boolean(editingId)}
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30 disabled:bg-gray-100 disabled:text-gray-600"
                           >
                             {INTERNAL_COMPANY_OPTIONS.map((o) => (
                               <option key={o.value} value={o.value}>
@@ -513,7 +596,7 @@ export function LettersPageClient({
                           className="inline-flex items-center gap-2 rounded-xl bg-brand-dark px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark/90 disabled:opacity-50"
                         >
                           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                          حفظ وإنشاء PDF
+                          {editingId ? "حفظ التعديلات" : "حفظ وإنشاء PDF"}
                         </button>
                       </div>
                     </form>

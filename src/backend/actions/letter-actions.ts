@@ -36,6 +36,8 @@ const createLetterSchema = z
     }
   });
 
+const updateLetterSchema = createLetterSchema;
+
 export type LetterRow = {
   id: string;
   letterNumber: string;
@@ -92,7 +94,7 @@ export async function getLetters({ limit = 200 }: { limit?: number } = {}) {
   try {
     const ownerId = await getOwnerUserId();
     const rows = await prisma.letter.findMany({
-      where: { userId: ownerId },
+      where: { userId: ownerId, deletedAt: null },
       orderBy: { createdAt: "desc" },
       take: Math.min(Math.max(limit, 1), 500),
       select: letterSelect,
@@ -165,6 +167,136 @@ export async function createLetter(input: z.infer<typeof createLetterSchema>) {
   }
 }
 
+export async function updateLetter(id: string, input: z.infer<typeof updateLetterSchema>) {
+  try {
+    const ownerId = await getOwnerUserId();
+    const trimmedId = id.trim();
+    if (!trimmedId) {
+      return { success: false as const, error: "معرّف غير صالح" };
+    }
+
+    const existing = await prisma.letter.findFirst({
+      where: { id: trimmedId, userId: ownerId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!existing) {
+      return { success: false as const, error: "الخطاب غير موجود" };
+    }
+
+    const parsed = updateLetterSchema.safeParse(input);
+    if (!parsed.success) {
+      const msg = parsed.error.issues[0]?.message ?? "بيانات غير صالحة";
+      return { success: false as const, error: msg };
+    }
+
+    const data = parsed.data;
+    const paragraphs = normalizeParagraphs(data.paragraphs);
+    if (paragraphs.length === 0) {
+      return { success: false as const, error: "يجب إدخال فقرة واحدة على الأقل" };
+    }
+
+    const letter = await prisma.letter.update({
+      where: { id: trimmedId },
+      data: {
+        language: data.language,
+        companyEntity: data.companyEntity,
+        addressee: data.addressee.trim(),
+        title: data.title.trim(),
+        paragraphs,
+        closing: normalizeOptionalText(data.closing),
+        includeSignature: data.includeSignature,
+        signerName: data.includeSignature ? normalizeOptionalText(data.signerName) : null,
+        signerPosition: data.includeSignature ? normalizeOptionalText(data.signerPosition) : null,
+      },
+      select: letterSelect,
+    });
+
+    await saveAddresseeOptionIfNeeded(ownerId, letter.addressee);
+
+    return { success: true as const, data: letter };
+  } catch {
+    return { success: false as const, error: "تعذر تحديث الخطاب" };
+  }
+}
+
+export async function deleteLetter(id: string) {
+  try {
+    const ownerId = await getOwnerUserId();
+    const trimmedId = id.trim();
+    if (!trimmedId) {
+      return { success: false as const, error: "معرّف غير صالح" };
+    }
+
+    const existing = await prisma.letter.findFirst({
+      where: { id: trimmedId, userId: ownerId, deletedAt: null },
+      select: { id: true, letterNumber: true },
+    });
+    if (!existing) {
+      return { success: false as const, error: "الخطاب غير موجود" };
+    }
+
+    await prisma.letter.update({
+      where: { id: trimmedId },
+      data: { deletedAt: new Date() },
+    });
+
+    return { success: true as const, data: { deleted: true, letterNumber: existing.letterNumber } };
+  } catch {
+    return { success: false as const, error: "تعذر حذف الخطاب" };
+  }
+}
+
+export async function getDeletedLetters({ limit = 200 }: { limit?: number } = {}) {
+  try {
+    const ownerId = await getOwnerUserId();
+    const rows = await prisma.letter.findMany({
+      where: { userId: ownerId, deletedAt: { not: null } },
+      orderBy: { deletedAt: "desc" },
+      take: Math.min(Math.max(limit, 1), 500),
+      select: {
+        id: true,
+        letterNumber: true,
+        title: true,
+        deletedAt: true,
+        companyEntity: true,
+      },
+    });
+    return { success: true as const, data: rows };
+  } catch {
+    return { success: false as const, error: "تعذر تحميل الخطابات المحذوفة" };
+  }
+}
+
+export async function restoreLetterFromTrash(id: string) {
+  try {
+    const ownerId = await getOwnerUserId();
+    const trimmedId = id.trim();
+    if (!trimmedId) {
+      return { success: false as const, error: "معرّف غير صالح" };
+    }
+
+    const row = await prisma.letter.findFirst({
+      where: { id: trimmedId, userId: ownerId },
+      select: { id: true, deletedAt: true, letterNumber: true },
+    });
+    if (!row) {
+      return { success: false as const, error: "الخطاب غير موجود" };
+    }
+    if (!row.deletedAt) {
+      return { success: true as const, data: { letterNumber: row.letterNumber } };
+    }
+
+    await prisma.letter.update({
+      where: { id: trimmedId },
+      data: { deletedAt: null },
+    });
+
+    return { success: true as const, data: { letterNumber: row.letterNumber } };
+  } catch {
+    return { success: false as const, error: "تعذر استعادة الخطاب" };
+  }
+}
+
 /** Public lookup — no auth; used by verify page and public PDF. */
 export async function getLetterById(id: string) {
   try {
@@ -194,7 +326,7 @@ export async function getLetterByIdForOwner(id: string) {
       return { success: false as const, error: "معرّف غير صالح" };
     }
     const letter = await prisma.letter.findFirst({
-      where: { id: trimmed, userId: ownerId },
+      where: { id: trimmed, userId: ownerId, deletedAt: null },
       select: letterSelect,
     });
     if (!letter) {

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Trash2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { restoreInvoiceFromTrash } from "@/backend/actions/invoice-actions";
+import { restoreLetterFromTrash } from "@/backend/actions/letter-actions";
 import { restoreQuoteFromTrash } from "@/backend/actions/quote-actions";
 import { restorePurchaseFromTrash } from "@/backend/actions/purchase-actions";
 
@@ -36,7 +37,14 @@ type PurchaseRow = {
   supplierName: string;
 };
 
-type TabKey = "invoices" | "quotes" | "purchases";
+type LetterRow = {
+  id: string;
+  letterNumber: string;
+  title: string;
+  deletedAt: Date | string | null;
+};
+
+type TabKey = "invoices" | "quotes" | "purchases" | "letters";
 
 function fmtDeletedAt(d: Date | string | null | undefined) {
   if (!d) return "";
@@ -48,10 +56,12 @@ export function TrashPageClient({
   initialInvoices,
   initialQuotes,
   initialPurchases,
+  initialLetters,
 }: {
   initialInvoices: InvoiceRow[];
   initialQuotes: QuoteRow[];
   initialPurchases: PurchaseRow[];
+  initialLetters: LetterRow[];
 }) {
   const [tab, setTab] = useState<TabKey>("invoices");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -59,6 +69,7 @@ export function TrashPageClient({
   const invoices = useMemo(() => [...initialInvoices], [initialInvoices]);
   const quotes = useMemo(() => [...initialQuotes], [initialQuotes]);
   const purchases = useMemo(() => [...initialPurchases], [initialPurchases]);
+  const letters = useMemo(() => [...initialLetters], [initialLetters]);
 
   async function restore(kind: TabKey, id: string) {
     setBusyId(id);
@@ -68,7 +79,9 @@ export function TrashPageClient({
           ? await restoreInvoiceFromTrash(id)
           : kind === "quotes"
             ? await restoreQuoteFromTrash(id)
-            : await restorePurchaseFromTrash(id);
+            : kind === "letters"
+              ? await restoreLetterFromTrash(id)
+              : await restorePurchaseFromTrash(id);
       if (!r.success) {
         toast.error(r.error);
         return;
@@ -76,8 +89,10 @@ export function TrashPageClient({
       const newNum =
         kind === "invoices" && r.success && "data" in r && r.data && typeof r.data === "object" && "invoiceNumber" in r.data
           ? String((r.data as { invoiceNumber: string }).invoiceNumber)
-          : null;
-      toast.success(newNum ? `تمت الاستعادة. الرقم الجديد: ${newNum}` : "تمت الاستعادة.");
+          : kind === "letters" && r.success && "data" in r && r.data && typeof r.data === "object" && "letterNumber" in r.data
+            ? String((r.data as { letterNumber: string }).letterNumber)
+            : null;
+      toast.success(newNum ? `تمت الاستعادة (${newNum})` : "تمت الاستعادة.");
       // Simple UX: refresh the page to refetch lists server-side.
       window.location.reload();
     } finally {
@@ -89,6 +104,7 @@ export function TrashPageClient({
     { key: "invoices", label: "الفواتير", count: invoices.length },
     { key: "quotes", label: "عروض السعر", count: quotes.length },
     { key: "purchases", label: "المدفوعات", count: purchases.length },
+    { key: "letters", label: "الخطابات", count: letters.length },
   ];
 
   return (
@@ -118,7 +134,13 @@ export function TrashPageClient({
       <div className="mt-4 rounded-xl border border-gray-200 bg-white shadow-sm">
         <div className="flex items-center gap-2 border-b border-gray-200 px-4 py-3 text-sm font-semibold text-gray-800">
           <Trash2 className="h-4 w-4 text-gray-500" aria-hidden />
-          {tab === "invoices" ? "فواتير محذوفة" : tab === "quotes" ? "عروض سعر محذوفة" : "مدفوعات محذوفة"}
+          {tab === "invoices"
+            ? "فواتير محذوفة"
+            : tab === "quotes"
+              ? "عروض سعر محذوفة"
+              : tab === "letters"
+                ? "خطابات محذوفة"
+                : "مدفوعات محذوفة"}
         </div>
 
         {tab === "invoices" ? (
@@ -167,6 +189,35 @@ export function TrashPageClient({
                   <button
                     type="button"
                     onClick={() => void restore("quotes", x.id)}
+                    disabled={busyId !== null}
+                    className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-4 w-4" aria-hidden />
+                    {busyId === x.id ? "جاري…" : "استعادة"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : tab === "letters" ? (
+          letters.length === 0 ? (
+            <p className="px-4 py-10 text-center text-sm text-gray-600">لا توجد خطابات محذوفة.</p>
+          ) : (
+            <ul className="divide-y divide-gray-100">
+              {letters.map((x) => (
+                <li key={x.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-brand-dark">
+                      <span dir="ltr" className="font-mono">
+                        {x.letterNumber}
+                      </span>{" "}
+                      <span className="text-sm font-normal text-gray-600">— {x.title}</span>
+                    </p>
+                    <p className="mt-0.5 text-xs text-gray-500">{fmtDeletedAt(x.deletedAt)}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void restore("letters", x.id)}
                     disabled={busyId !== null}
                     className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                   >

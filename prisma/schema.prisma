@@ -1054,12 +1054,14 @@ model Letter {
   includeSignature Boolean               @default(false)
   signerName       String?
   signerPosition   String?
+  deletedAt        DateTime?
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+  @@index([deletedAt])
 }
 
 model LetterAddresseeOption {
