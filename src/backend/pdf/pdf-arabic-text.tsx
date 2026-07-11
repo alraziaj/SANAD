@@ -3,17 +3,33 @@ import { Text, View } from "@react-pdf/renderer";
 import { sanitizeForPdfTextSafe } from "./pdf-text-sanitize";
 
 const ARABIC_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"] as const;
+const ARABIC_LETTER_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
+const ORPHAN_PUNCT_ONLY_RE = /^[.!?،؛:]+$/;
 
 const LIST_LINE_RE = /^(\s*)(\d+)([.)])(\s*)(.+)$/;
-const LTR_RUN_RE = /\([^)]*\)|[A-Za-z0-9@.+\-_/|:]+/g;
+/** LTR islands only — must start with a letter/digit (never a lone period). */
+const LTR_RUN_RE = /\([^)]*\)|\+?[A-Za-z0-9][A-Za-z0-9@+\-_/|:]*/g;
+
+/** Invisible tie so @react-pdf/textkit keeps punctuation on the same wrapped line. */
+const WJ = "\u2060";
 
 function toArabicIndicDigits(num: string): string {
   return num.replace(/\d/g, (d) => ARABIC_DIGITS[parseInt(d, 10)] ?? d);
 }
 
+/**
+ * Keep sentence-ending punctuation glued to the preceding Arabic word during line wrap.
+ * Word joiner (U+2060) is invisible in Tajawal — unlike RLI/RLM which rendered as garbage.
+ */
+export function glueArabicTrailingPunctuation(text: string): string {
+  return text.replace(
+    new RegExp(`(${ARABIC_LETTER_RE.source})([.!?،؛:])(\\s*)$`, "u"),
+    `$1${WJ}$2$3`,
+  );
+}
+
 type Segment = { text: string; ltr: boolean };
 
-/** Split a line into Arabic and LTR islands — each island is its own <Text> (no bidi control chars). */
 function parseLineSegments(line: string): Segment[] {
   const segments: Segment[] = [];
   let last = 0;
@@ -35,35 +51,53 @@ function parseLineSegments(line: string): Segment[] {
   return segments;
 }
 
+/** Merge punctuation-only LTR shards back into the preceding Arabic segment. */
+function normalizeSegments(segments: Segment[]): Segment[] {
+  const out: Segment[] = [];
+  for (const seg of segments) {
+    if (seg.ltr && ORPHAN_PUNCT_ONLY_RE.test(seg.text) && out.length > 0 && !out[out.length - 1].ltr) {
+      out[out.length - 1].text += seg.text;
+      continue;
+    }
+    out.push({ ...seg });
+  }
+  return out;
+}
+
+function hasMeaningfulLtr(segments: Segment[]): boolean {
+  return segments.some((s) => s.ltr && !ORPHAN_PUNCT_ONLY_RE.test(s.text));
+}
+
 function ArabicMixedLine({ line, style }: { line: string; style: object }) {
-  const segments = parseLineSegments(line);
-  if (segments.length === 1 && !segments[0].ltr) {
+  const segments = normalizeSegments(parseLineSegments(line));
+
+  if (!hasMeaningfulLtr(segments)) {
+    const plain = glueArabicTrailingPunctuation(segments.map((s) => s.text).join(""));
     return (
-      <Text style={[style as never, { textAlign: "right" }]}>{segments[0].text || " "}</Text>
+      <Text style={[style as never, { textAlign: "right" }]}>{plain || " "}</Text>
     );
   }
+
   return (
-    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", width: "100%", alignItems: "baseline" }}>
+    <View style={{ flexDirection: "row-reverse", flexWrap: "nowrap", width: "100%", alignItems: "baseline" }}>
       {segments.map((seg, i) => (
         <Text
           key={i}
           style={[style as never, { textAlign: seg.ltr ? "left" : "right" }]}
         >
-          {seg.text}
+          {seg.ltr ? seg.text : glueArabicTrailingPunctuation(seg.text)}
         </Text>
       ))}
     </View>
   );
 }
 
-/** Sanitize only — never inject Unicode bidi controls (they render as garbage glyphs in Tajawal). */
 export function prepareArabicPdfLine(raw: string): string {
-  return sanitizeForPdfTextSafe(raw) || " ";
+  return glueArabicTrailingPunctuation(sanitizeForPdfTextSafe(raw)) || " ";
 }
 
 type LineStyle = object;
 
-/** Render one Arabic line; list markers use a separate column so digits stay ordered. */
 export function ArabicPdfTextLine({ line, style }: { line: string; style: LineStyle }) {
   const sanitized = sanitizeForPdfTextSafe(line);
   if (!sanitized.trim()) {
