@@ -43,7 +43,7 @@ const letterStyles = StyleSheet.create({
   page: {
     padding: 40,
     paddingTop: 108,
-    paddingBottom: 72,
+    paddingBottom: 56,
     fontSize: FONT_SIZE,
     fontFamily: PDF_FONT_FAMILY,
     color: "#111827",
@@ -95,7 +95,11 @@ const letterStyles = StyleSheet.create({
   },
   headerQrCol: {
     width: 80,
-    alignItems: "flex-end",
+    alignItems: "center",
+  },
+  qrStack: {
+    width: 64,
+    alignItems: "center",
   },
   qrImage: {
     width: 64,
@@ -106,7 +110,6 @@ const letterStyles = StyleSheet.create({
     color: colors.textLight,
     marginTop: 3,
     textAlign: "center",
-    width: "100%",
   },
   body: {
     marginTop: 4,
@@ -146,13 +149,6 @@ const letterStyles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#9ca3af",
     width: "100%",
-  },
-  dateLine: {
-    position: "absolute",
-    bottom: 56,
-    left: 40,
-    fontSize: FONT_SIZE,
-    color: "#4b5563",
   },
   contactFooter: {
     position: "absolute",
@@ -260,6 +256,7 @@ function LetterHeader({
   companyNameEn,
   cr,
   vat,
+  dateLabel,
   logoSrc,
   qrDataUri,
   letterNumber,
@@ -268,6 +265,7 @@ function LetterHeader({
   companyNameEn: string;
   cr: string;
   vat: string;
+  dateLabel: string;
   logoSrc: string;
   qrDataUri?: string | null;
   letterNumber: string;
@@ -280,6 +278,7 @@ function LetterHeader({
           <Text style={letterStyles.headerCompanyNameEn}>{companyNameEn}</Text>
           <Text style={letterStyles.headerMetaLine}>{cr}</Text>
           <Text style={letterStyles.headerMetaLine}>{vat}</Text>
+          <Text style={letterStyles.headerMetaLine}>{dateLabel}</Text>
         </View>
         <View style={letterStyles.headerLogoCol}>
           {logoSrc ? (
@@ -288,19 +287,13 @@ function LetterHeader({
           ) : null}
         </View>
         <View style={letterStyles.headerQrCol}>
-          {qrDataUri ? (
-            <>
-              {/* eslint-disable-next-line jsx-a11y/alt-text */}
+          <View style={letterStyles.qrStack}>
+            {qrDataUri ? (
+              // eslint-disable-next-line jsx-a11y/alt-text
               <Image src={qrDataUri} style={letterStyles.qrImage} />
-              <View style={{ flexDirection: "row", justifyContent: "center", width: "100%" }}>
-                <Text style={letterStyles.qrLetterNumber}>{letterNumber}</Text>
-              </View>
-            </>
-          ) : (
-            <View style={{ flexDirection: "row", justifyContent: "flex-end", width: "100%" }}>
-              <Text style={letterStyles.qrLetterNumber}>{letterNumber}</Text>
-            </View>
-          )}
+            ) : null}
+            <Text style={letterStyles.qrLetterNumber}>{letterNumber}</Text>
+          </View>
         </View>
       </View>
     </View>
@@ -361,6 +354,7 @@ export function LetterPdfTemplate({ letter, qrDataUri = null }: Props) {
           companyNameEn={companyNameEn}
           cr={cr}
           vat={vat}
+          dateLabel={dateLabel}
           logoSrc={logoSrc}
           qrDataUri={qrDataUri}
           letterNumber={letter.letterNumber}
@@ -403,10 +397,6 @@ export function LetterPdfTemplate({ letter, qrDataUri = null }: Props) {
             </View>
           ) : null}
         </View>
-
-        <Text style={[letterStyles.dateLine, { textAlign: align }]} fixed>
-          {dateLabel}
-        </Text>
 
         <LetterContactFooter address={address} phone={phone} email={SHARED_EMAIL} />
       </Page>
