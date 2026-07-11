@@ -15,6 +15,7 @@ import {
   Mail,
   Menu,
   QrCode,
+  ScrollText,
   Settings,
   Trash2,
   Truck,
@@ -47,6 +48,7 @@ type NavItem = {
     | "shipments"
     | "stores"
     | "emails"
+    | "letters"
     | "qr-code"
     | "trash"
     | "settings";
@@ -65,6 +67,7 @@ const NAV: readonly NavItem[] = [
   { href: "/dashboard/shipments", label: "الشحنات", icon: Truck, gate: "shipments" },
   { href: "/dashboard/stores", label: "المستودعات", icon: Warehouse, gate: "stores" },
   { href: "/dashboard/emails", label: "البريد الإلكتروني", icon: Mail, gate: "emails" },
+  { href: "/dashboard/letters", label: "الخطابات", icon: ScrollText, gate: "letters" },
   { href: "/dashboard/qr-code", label: "رمز QR", icon: QrCode, gate: "qr-code" },
   { href: "/dashboard/trash", label: "المحذوفات", icon: Trash2, gate: "trash" },
   { href: "/dashboard/settings", label: "الإعدادات", icon: Settings, gate: "settings" },

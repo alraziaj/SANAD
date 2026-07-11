@@ -39,6 +39,7 @@ type PermissionKey =
   | "shipments"
   | "stores"
   | "emails"
+  | "letters"
   | "qr-code"
   | "trash"
   | "settings";
@@ -56,6 +57,7 @@ const PERMISSIONS: { key: PermissionKey; label: string }[] = [
   { key: "shipments", label: "الشحنات" },
   { key: "stores", label: "المستودعات" },
   { key: "emails", label: "البريد الإلكتروني" },
+  { key: "letters", label: "الخطابات" },
   { key: "qr-code", label: "رمز QR" },
   { key: "trash", label: "المحذوفات" },
   { key: "settings", label: "الإعدادات" },

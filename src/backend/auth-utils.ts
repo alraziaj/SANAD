@@ -102,6 +102,7 @@ const EMPLOYEE_LANDING_ROUTES: readonly { permission: string; href: string }[] =
   { permission: "shipments", href: "/dashboard/shipments" },
   { permission: "stores", href: "/dashboard/stores" },
   { permission: "emails", href: "/dashboard/emails" },
+  { permission: "letters", href: "/dashboard/letters" },
   { permission: "qr-code", href: "/dashboard/qr-code" },
   { permission: "trash", href: "/dashboard/trash" },
   { permission: "settings", href: "/dashboard/settings" },

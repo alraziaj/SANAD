@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { DevClient } from "./dev-client";
 
 export const metadata: Metadata = {
-  title: "Dev Balance",
+  title: "Developer Portal",
   robots: { index: false, follow: false },
 };
 

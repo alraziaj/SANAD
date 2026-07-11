@@ -24,8 +24,7 @@ import {
   Wallet,
 } from "lucide-react";
 
-const DEV_USERNAME = "MuhannadxAhmed";
-const DEV_PASSWORD = "Adminadmin1234";
+const DEV_PASSKEY = "7130";
 const SESSION_KEY = "dev_balance_session";
 const MONTHCARDS_KEY = "dev_balance_monthcards_v2";
 const META_KEY = "dev_balance_meta_v2";
@@ -298,8 +297,7 @@ export function DevClient() {
 /* ============================ Login ==================================== */
 
 function LoginScreen({ onSuccess }: { onSuccess: () => void }) {
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  const [passkey, setPasskey] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -308,11 +306,11 @@ function LoginScreen({ onSuccess }: { onSuccess: () => void }) {
     setError("");
     setLoading(true);
     setTimeout(() => {
-      if (username === DEV_USERNAME && password === DEV_PASSWORD) {
+      if (passkey === DEV_PASSKEY) {
         window.sessionStorage.setItem(SESSION_KEY, "1");
         onSuccess();
       } else {
-        setError("Invalid username or password");
+        setError("Invalid passkey");
         setLoading(false);
       }
     }, 150);
@@ -325,37 +323,21 @@ function LoginScreen({ onSuccess }: { onSuccess: () => void }) {
     >
       <div className="w-full max-w-md rounded-2xl border border-gray-200/80 bg-white p-8 shadow-xl">
         <h1 className="mb-6 text-center text-2xl font-bold text-brand-dark">
-          Dev Balance
+          Developer Portal
         </h1>
         <form onSubmit={onSubmit} className="space-y-4">
           <div>
-            <label htmlFor="dev-username" className="mb-1 block text-sm font-medium text-gray-700">
-              Username
+            <label htmlFor="dev-passkey" className="mb-1 block text-sm font-medium text-gray-700">
+              Passkey
             </label>
             <input
-              id="dev-username"
-              name="username"
-              type="text"
-              autoComplete="username"
-              required
-              dir="ltr"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 px-4 py-3 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-            />
-          </div>
-          <div>
-            <label htmlFor="dev-password" className="mb-1 block text-sm font-medium text-gray-700">
-              Password
-            </label>
-            <input
-              id="dev-password"
-              name="password"
+              id="dev-passkey"
+              name="passkey"
               type="password"
-              autoComplete="current-password"
+              autoComplete="off"
               required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              value={passkey}
+              onChange={(e) => setPasskey(e.target.value)}
               className="w-full rounded-lg border border-gray-300 px-4 py-3 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
             />
           </div>
@@ -368,9 +350,6 @@ function LoginScreen({ onSuccess }: { onSuccess: () => void }) {
             {loading ? "Signing in…" : "Sign in"}
           </button>
         </form>
-        <p className="mt-6 text-center text-xs text-gray-500">
-          Private developer access — credentials are required.
-        </p>
       </div>
     </div>
   );

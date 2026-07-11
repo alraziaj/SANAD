@@ -1,0 +1,501 @@
+"use client";
+
+import { createPortal } from "react-dom";
+import { useEffect, useState, useTransition } from "react";
+import { FileDown, Loader2, Plus, X } from "lucide-react";
+import { toast } from "sonner";
+import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
+import {
+  createLetter,
+  DEFAULT_LETTER_ADDRESSEE,
+  getLetterAddresseeOptions,
+  getLetters,
+  type LetterRow,
+} from "@/backend/actions/letter-actions";
+import { formatDate } from "@/frontend/format";
+import { INTERNAL_COMPANY_OPTIONS } from "@/frontend/constants/internal-companies";
+import { InternalCompanyEntity, LetterLanguage } from "@/generated/prisma/browser";
+
+type FormState = {
+  language: LetterLanguage;
+  companyEntity: InternalCompanyEntity;
+  addressee: string;
+  title: string;
+  paragraph1: string;
+  paragraph2: string;
+  paragraph3: string;
+  closing: string;
+  includeSignature: boolean;
+  signerName: string;
+  signerPosition: string;
+};
+
+const EMPTY_FORM: FormState = {
+  language: LetterLanguage.AR,
+  companyEntity: InternalCompanyEntity.SAUDI,
+  addressee: DEFAULT_LETTER_ADDRESSEE,
+  title: "",
+  paragraph1: "",
+  paragraph2: "",
+  paragraph3: "",
+  closing: "",
+  includeSignature: false,
+  signerName: "",
+  signerPosition: "",
+};
+
+function companyLabel(entity: InternalCompanyEntity): string {
+  return INTERNAL_COMPANY_OPTIONS.find((o) => o.value === entity)?.labelAr ?? entity;
+}
+
+function languageLabel(lang: LetterLanguage): string {
+  return lang === LetterLanguage.EN ? "English" : "العربية";
+}
+
+export function LettersPageClient({
+  initialLetters,
+  initialAddresseeOptions,
+  loadError,
+}: {
+  initialLetters: LetterRow[];
+  initialAddresseeOptions: string[];
+  loadError?: string;
+}) {
+  const { setFullscreenModalOpen } = useDashboardModalOverlay();
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+  const [letters, setLetters] = useState<LetterRow[]>(initialLetters);
+  const [addresseeOptions, setAddresseeOptions] = useState<string[]>(initialAddresseeOptions);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [busyPdf, setBusyPdf] = useState<string | null>(null);
+  const [saving, startSaving] = useTransition();
+
+  useEffect(() => {
+    setPortalTarget(document.body);
+  }, []);
+
+  useEffect(() => {
+    setFullscreenModalOpen(modalOpen);
+    return () => setFullscreenModalOpen(false);
+  }, [modalOpen, setFullscreenModalOpen]);
+
+  function openNewModal() {
+    setForm(EMPTY_FORM);
+    setModalOpen(true);
+  }
+
+  function closeModal() {
+    setModalOpen(false);
+    setForm(EMPTY_FORM);
+  }
+
+  async function refreshList() {
+    const [lettersRes, addresseeRes] = await Promise.all([
+      getLetters({ limit: 200 }),
+      getLetterAddresseeOptions(),
+    ]);
+    if (lettersRes.success) setLetters(lettersRes.data);
+    if (addresseeRes.success) setAddresseeOptions(addresseeRes.data);
+  }
+
+  async function downloadPdf(id: string, title: string) {
+    setBusyPdf(id);
+    try {
+      const res = await fetch(`/api/letters/${id}/pdf`, { credentials: "include" });
+      if (!res.ok) {
+        const j = (await res.json().catch(() => ({}))) as { error?: string };
+        toast.error(j.error ?? "تعذر تنزيل PDF.");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${title.slice(0, 80) || "letter"}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success("تم تنزيل PDF");
+    } finally {
+      setBusyPdf(null);
+    }
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.title.trim()) {
+      toast.error("العنوان مطلوب.");
+      return;
+    }
+    if (!form.paragraph1.trim()) {
+      toast.error("الفقرة الأولى مطلوبة.");
+      return;
+    }
+
+    startSaving(async () => {
+      const res = await createLetter({
+        language: form.language,
+        companyEntity: form.companyEntity,
+        addressee: form.addressee.trim() || DEFAULT_LETTER_ADDRESSEE,
+        title: form.title,
+        paragraph1: form.paragraph1,
+        paragraph2: form.paragraph2 || null,
+        paragraph3: form.paragraph3 || null,
+        closing: form.closing || null,
+        includeSignature: form.includeSignature,
+        signerName: form.includeSignature ? form.signerName || null : null,
+        signerPosition: form.includeSignature ? form.signerPosition || null : null,
+      });
+
+      if (!res.success) {
+        toast.error(res.error);
+        return;
+      }
+
+      toast.success("تم إنشاء الخطاب");
+      closeModal();
+      await refreshList();
+      void downloadPdf(res.data.id, res.data.title);
+    });
+  }
+
+  return (
+    <div dir="rtl" lang="ar" className="space-y-6 pb-8">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-brand-dark">الخطابات</h1>
+          <p className="mt-2 leading-relaxed text-gray-600">
+            إنشاء خطابات رسمية بقالب الشركة مع رمز QR للتحقق وتنزيل PDF.
+          </p>
+          {loadError ? <p className="mt-2 text-sm text-amber-700">{loadError}</p> : null}
+        </div>
+        <button
+          type="button"
+          onClick={openNewModal}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-dark px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark/90"
+        >
+          <Plus className="h-4 w-4" />
+          خطاب جديد
+        </button>
+      </div>
+
+      {/* Mobile cards */}
+      <div className="flex flex-col gap-3 lg:hidden">
+        {letters.length === 0 ? (
+          <p className="rounded-xl border border-gray-200 bg-white px-4 py-12 text-center text-sm text-gray-500 shadow-sm">
+            لا توجد خطابات بعد. أنشئ خطاباً جديداً من الزر أعلاه.
+          </p>
+        ) : (
+          letters.map((letter) => {
+            const loading = busyPdf === letter.id;
+            return (
+              <div key={letter.id} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                <h3 className="font-semibold text-brand-dark">{letter.title}</h3>
+                <p className="mt-1 text-sm text-gray-600">{companyLabel(letter.companyEntity)}</p>
+                <p className="mt-1 text-sm text-gray-600">{letter.addressee}</p>
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  <span className="text-xs text-gray-500">{formatDate(letter.createdAt)}</span>
+                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
+                    {languageLabel(letter.language)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void downloadPdf(letter.id, letter.title)}
+                  disabled={loading || busyPdf !== null}
+                  className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-brand-light/40 bg-brand-light/10 px-3 py-2 text-sm font-semibold text-brand-dark hover:bg-brand-light/20 disabled:opacity-50"
+                >
+                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                  تنزيل PDF
+                </button>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop table */}
+      <div className="hidden overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm lg:block">
+        <table className="w-full text-sm">
+          <thead className="border-b border-gray-200 bg-gray-50 text-right">
+            <tr>
+              <th className="px-4 py-3 font-semibold text-gray-700">العنوان</th>
+              <th className="px-4 py-3 font-semibold text-gray-700">الشركة</th>
+              <th className="px-4 py-3 font-semibold text-gray-700">المخاطب</th>
+              <th className="px-4 py-3 font-semibold text-gray-700">اللغة</th>
+              <th className="px-4 py-3 font-semibold text-gray-700">التاريخ</th>
+              <th className="px-4 py-3 font-semibold text-gray-700">PDF</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {letters.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-12 text-center text-gray-500">
+                  لا توجد خطابات بعد.
+                </td>
+              </tr>
+            ) : (
+              letters.map((letter) => {
+                const loading = busyPdf === letter.id;
+                return (
+                  <tr key={letter.id} className="hover:bg-gray-50/80">
+                    <td className="px-4 py-3 font-medium text-brand-dark">{letter.title}</td>
+                    <td className="px-4 py-3 text-gray-700">{companyLabel(letter.companyEntity)}</td>
+                    <td className="px-4 py-3 text-gray-700">{letter.addressee}</td>
+                    <td className="px-4 py-3 text-gray-600">{languageLabel(letter.language)}</td>
+                    <td className="px-4 py-3 whitespace-nowrap text-gray-600">
+                      {formatDate(letter.createdAt)}
+                    </td>
+                    <td className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => void downloadPdf(letter.id, letter.title)}
+                        disabled={loading || busyPdf !== null}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-brand-light/40 bg-brand-light/10 px-2.5 py-1.5 text-xs font-semibold text-brand-dark hover:bg-brand-light/20 disabled:opacity-50"
+                      >
+                        {loading ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <FileDown className="h-3.5 w-3.5" />
+                        )}
+                        تنزيل
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {modalOpen && portalTarget
+        ? createPortal(
+            <div
+              className="fixed inset-0"
+              style={{ zIndex: 2147483647 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="letter-modal-title"
+              dir="rtl"
+              lang="ar"
+            >
+              <div
+                className="fixed inset-0 z-0"
+                style={{
+                  backgroundColor: "rgba(15, 23, 42, 0.58)",
+                  backdropFilter: "blur(12px) saturate(1.15)",
+                  WebkitBackdropFilter: "blur(12px) saturate(1.15)",
+                }}
+                aria-hidden
+              />
+              <div className="fixed inset-0 z-10 overflow-y-auto overflow-x-hidden">
+                <div className="flex min-h-[100dvh] items-center justify-center px-4 py-6 sm:px-8 sm:py-10">
+                  <div
+                    className="relative my-auto w-full max-w-2xl shrink-0 overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-2xl ring-1 ring-white/60"
+                    onMouseDown={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between border-b border-gray-200 px-6 py-5">
+                      <h2 id="letter-modal-title" className="text-lg font-bold text-brand-dark">
+                        خطاب جديد
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={closeModal}
+                        className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                        aria-label="إغلاق"
+                      >
+                        <X className="h-5 w-5" />
+                      </button>
+                    </div>
+
+                    <form onSubmit={handleSubmit} className="flex flex-col">
+                      <div className="max-h-[min(70dvh,640px)] space-y-4 overflow-y-auto px-6 py-5">
+                        <div>
+                          <label className="mb-1.5 block text-sm font-medium text-gray-800">لغة الخطاب</label>
+                          <select
+                            value={form.language}
+                            onChange={(e) =>
+                              setForm((f) => ({
+                                ...f,
+                                language: e.target.value as LetterLanguage,
+                              }))
+                            }
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          >
+                            <option value={LetterLanguage.AR}>العربية</option>
+                            <option value={LetterLanguage.EN}>English</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="mb-1.5 block text-sm font-medium text-gray-800">الشركة</label>
+                          <select
+                            value={form.companyEntity}
+                            onChange={(e) =>
+                              setForm((f) => ({
+                                ...f,
+                                companyEntity: e.target.value as InternalCompanyEntity,
+                              }))
+                            }
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          >
+                            {INTERNAL_COMPANY_OPTIONS.map((o) => (
+                              <option key={o.value} value={o.value}>
+                                {o.labelAr}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="mb-1.5 block text-sm font-medium text-gray-800">المخاطب</label>
+                          <input
+                            type="text"
+                            value={form.addressee}
+                            onChange={(e) => setForm((f) => ({ ...f, addressee: e.target.value }))}
+                            list="letter-addressee-suggestions"
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                            placeholder={DEFAULT_LETTER_ADDRESSEE}
+                          />
+                          <datalist id="letter-addressee-suggestions">
+                            {addresseeOptions.map((v) => (
+                              <option key={v} value={v} />
+                            ))}
+                          </datalist>
+                        </div>
+
+                        <div>
+                          <label className="mb-1.5 block text-sm font-medium text-gray-800">
+                            العنوان <span className="text-red-600">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={form.title}
+                            onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1.5 block text-sm font-medium text-gray-800">
+                            الفقرة الأولى <span className="text-red-600">*</span>
+                          </label>
+                          <textarea
+                            required
+                            rows={4}
+                            value={form.paragraph1}
+                            onChange={(e) => setForm((f) => ({ ...f, paragraph1: e.target.value }))}
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1.5 block text-sm font-medium text-gray-800">
+                            الفقرة الثانية (اختياري)
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={form.paragraph2}
+                            onChange={(e) => setForm((f) => ({ ...f, paragraph2: e.target.value }))}
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1.5 block text-sm font-medium text-gray-800">
+                            الفقرة الثالثة (اختياري)
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={form.paragraph3}
+                            onChange={(e) => setForm((f) => ({ ...f, paragraph3: e.target.value }))}
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1.5 block text-sm font-medium text-gray-800">
+                            الخاتمة (اختياري)
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={form.closing}
+                            onChange={(e) => setForm((f) => ({ ...f, closing: e.target.value }))}
+                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                          />
+                        </div>
+
+                        <div className="rounded-xl border border-gray-200 bg-gray-50/80 p-4">
+                          <label className="flex cursor-pointer items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={form.includeSignature}
+                              onChange={(e) =>
+                                setForm((f) => ({
+                                  ...f,
+                                  includeSignature: e.target.checked,
+                                }))
+                              }
+                              className="h-4 w-4 rounded border-gray-300 text-brand-dark focus:ring-brand-light"
+                            />
+                            <span className="text-sm font-medium text-gray-800">إضافة الاسم والتوقيع</span>
+                          </label>
+
+                          {form.includeSignature ? (
+                            <div className="mt-4 space-y-3">
+                              <div>
+                                <label className="mb-1.5 block text-sm text-gray-700">الاسم (اختياري)</label>
+                                <input
+                                  type="text"
+                                  value={form.signerName}
+                                  onChange={(e) => setForm((f) => ({ ...f, signerName: e.target.value }))}
+                                  className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1.5 block text-sm text-gray-700">المنصب (اختياري)</label>
+                                <input
+                                  type="text"
+                                  value={form.signerPosition}
+                                  onChange={(e) =>
+                                    setForm((f) => ({ ...f, signerPosition: e.target.value }))
+                                  }
+                                  className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                                />
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-3 border-t border-gray-200 px-6 py-4">
+                        <button
+                          type="button"
+                          onClick={closeModal}
+                          className="rounded-lg px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-100"
+                        >
+                          إلغاء
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={saving}
+                          className="inline-flex items-center gap-2 rounded-xl bg-brand-dark px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark/90 disabled:opacity-50"
+                        >
+                          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                          حفظ وإنشاء PDF
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            </div>,
+            portalTarget,
+          )
+        : null}
+    </div>
+  );
+}

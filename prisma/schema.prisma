@@ -70,6 +70,12 @@ enum ClientLanguage {
   EN
 }
 
+/** Official letter body language (dashboard letters tab). */
+enum LetterLanguage {
+  AR
+  EN
+}
+
 enum StoreMovementType {
   INVOICE_LINK
   GOODS_RECEIPT
@@ -123,6 +129,8 @@ model User {
   paymentReceipts PaymentReceipt[]
   invoicePartialClaims InvoicePartialClaim[]
   qrLinks         QrLink[]
+  letters         Letter[]
+  letterAddresseeOptions LetterAddresseeOption[]
   storeMovementsOwned     StoreMovement[] @relation("StoreMovementOwner")
   storeMovementsLinked    StoreMovement[] @relation("StoreMovementLinkedBy")
   storeMovementsKept      StoreMovement[] @relation("StoreMovementKeeper")
@@ -1025,5 +1033,39 @@ model QrLink {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId])
+}
+
+model Letter {
+  id               String                @id @default(cuid())
+  userId           String
+  language         LetterLanguage        @default(AR)
+  companyEntity    InternalCompanyEntity
+  addressee        String
+  title            String
+  paragraph1       String
+  paragraph2       String?
+  paragraph3       String?
+  closing          String?
+  includeSignature Boolean               @default(false)
+  signerName       String?
+  signerPosition   String?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model LetterAddresseeOption {
+  id        String   @id @default(cuid())
+  userId    String
+  value     String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, value])
   @@index([userId])
 }

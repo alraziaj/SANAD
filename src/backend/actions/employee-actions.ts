@@ -20,6 +20,7 @@ const PERMISSION_KEYS = [
   "shipments",
   "stores",
   "emails",
+  "letters",
   "qr-code",
   "trash",
   "settings",
