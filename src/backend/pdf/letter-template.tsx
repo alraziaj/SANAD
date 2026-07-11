@@ -8,13 +8,12 @@ import type { InternalCompanyEntity, LetterLanguage } from "@/generated/prisma/c
 
 export type LetterPdfData = {
   id: string;
+  letterNumber: string;
   language: LetterLanguage;
   companyEntity: InternalCompanyEntity;
   addressee: string;
   title: string;
-  paragraph1: string;
-  paragraph2: string | null;
-  paragraph3: string | null;
+  paragraphs: string[];
   closing: string | null;
   includeSignature: boolean;
   signerName: string | null;
@@ -52,6 +51,12 @@ const letterStyles = StyleSheet.create({
   },
   body: {
     marginTop: 8,
+  },
+  letterNumber: {
+    fontSize: 10,
+    color: "#6b7280",
+    textAlign: "center",
+    marginBottom: 8,
   },
   title: {
     fontSize: FONT_SIZE,
@@ -123,13 +128,14 @@ function renderMultilineText(
   raw: string | null | undefined,
   language: LetterLanguage,
   style: object,
+  keyPrefix = "block",
 ) {
   const text = sanitizeForPdfText(raw ?? "");
   if (!text) return null;
   const align = textAlignForLanguage(language);
   const lines = text.split(/\r?\n/);
   return (
-    <View style={letterStyles.paragraphBlock}>
+    <View key={keyPrefix} style={letterStyles.paragraphBlock}>
       {lines.map((line, i) => (
         <Text key={i} style={[style as never, { textAlign: align }]}>
           {line || " "}
@@ -216,15 +222,16 @@ export function LetterPdfTemplate({ letter, qrDataUri = null }: Props) {
         ) : null}
 
         <View style={letterStyles.body}>
+          <Text style={letterStyles.letterNumber}>{letter.letterNumber}</Text>
           <Text style={letterStyles.title}>{sanitizeForPdfText(letter.title)}</Text>
 
           <Text style={[letterStyles.addressee, { textAlign: align }]}>
             {sanitizeForPdfText(letter.addressee)}
           </Text>
 
-          {renderMultilineText(letter.paragraph1, letter.language, letterStyles.paragraphLine)}
-          {renderMultilineText(letter.paragraph2, letter.language, letterStyles.paragraphLine)}
-          {renderMultilineText(letter.paragraph3, letter.language, letterStyles.paragraphLine)}
+          {letter.paragraphs.map((paragraph, idx) =>
+            renderMultilineText(paragraph, letter.language, letterStyles.paragraphLine, `p-${idx}`),
+          )}
 
           {letter.closing ? (
             <View style={letterStyles.closingBlock}>

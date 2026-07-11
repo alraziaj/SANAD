@@ -3,9 +3,9 @@
 import { z } from "zod";
 import { prisma } from "@/backend/prisma";
 import { getOwnerUserId } from "@/backend/auth-utils";
+import { generateNumber } from "@/backend/actions/numbering";
+import { DEFAULT_LETTER_ADDRESSEE, letterNumberTag } from "@/frontend/constants/letter";
 import { InternalCompanyEntity, LetterLanguage } from "@/generated/prisma/client";
-
-export const DEFAULT_LETTER_ADDRESSEE = "إلى من يهمه الأمر";
 
 const createLetterSchema = z
   .object({
@@ -13,15 +13,20 @@ const createLetterSchema = z
     companyEntity: z.nativeEnum(InternalCompanyEntity),
     addressee: z.string().trim().min(1).max(500).default(DEFAULT_LETTER_ADDRESSEE),
     title: z.string().trim().min(1).max(500),
-    paragraph1: z.string().trim().min(1).max(10000),
-    paragraph2: z.string().max(10000).optional().nullable(),
-    paragraph3: z.string().max(10000).optional().nullable(),
+    paragraphs: z
+      .array(z.string().max(10000))
+      .min(1, "يجب إدخال فقرة واحدة على الأقل")
+      .max(50, "الحد الأقصى 50 فقرة"),
     closing: z.string().max(5000).optional().nullable(),
     includeSignature: z.boolean().default(false),
     signerName: z.string().max(200).optional().nullable(),
     signerPosition: z.string().max(200).optional().nullable(),
   })
   .superRefine((data, ctx) => {
+    const nonEmpty = data.paragraphs.map((p) => p.trim()).filter(Boolean);
+    if (nonEmpty.length === 0) {
+      ctx.addIssue({ code: "custom", message: "يجب إدخال فقرة واحدة على الأقل", path: ["paragraphs"] });
+    }
     if (!data.includeSignature) return;
     if (data.signerName && data.signerName.trim().length > 200) {
       ctx.addIssue({ code: "custom", message: "الاسم طويل جداً", path: ["signerName"] });
@@ -33,13 +38,12 @@ const createLetterSchema = z
 
 export type LetterRow = {
   id: string;
+  letterNumber: string;
   language: LetterLanguage;
   companyEntity: InternalCompanyEntity;
   addressee: string;
   title: string;
-  paragraph1: string;
-  paragraph2: string | null;
-  paragraph3: string | null;
+  paragraphs: string[];
   closing: string | null;
   includeSignature: boolean;
   signerName: string | null;
@@ -48,10 +52,30 @@ export type LetterRow = {
   updatedAt: Date;
 };
 
+const letterSelect = {
+  id: true,
+  letterNumber: true,
+  language: true,
+  companyEntity: true,
+  addressee: true,
+  title: true,
+  paragraphs: true,
+  closing: true,
+  includeSignature: true,
+  signerName: true,
+  signerPosition: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
 function normalizeOptionalText(value: string | null | undefined): string | null {
   if (value == null) return null;
   const t = value.trim();
   return t.length > 0 ? t : null;
+}
+
+function normalizeParagraphs(paragraphs: string[]): string[] {
+  return paragraphs.map((p) => p.trim()).filter(Boolean);
 }
 
 async function saveAddresseeOptionIfNeeded(ownerId: string, addressee: string) {
@@ -71,22 +95,7 @@ export async function getLetters({ limit = 200 }: { limit?: number } = {}) {
       where: { userId: ownerId },
       orderBy: { createdAt: "desc" },
       take: Math.min(Math.max(limit, 1), 500),
-      select: {
-        id: true,
-        language: true,
-        companyEntity: true,
-        addressee: true,
-        title: true,
-        paragraph1: true,
-        paragraph2: true,
-        paragraph3: true,
-        closing: true,
-        includeSignature: true,
-        signerName: true,
-        signerPosition: true,
-        createdAt: true,
-        updatedAt: true,
-      },
+      select: letterSelect,
     });
     return { success: true as const, data: rows };
   } catch {
@@ -123,37 +132,29 @@ export async function createLetter(input: z.infer<typeof createLetterSchema>) {
     }
 
     const data = parsed.data;
+    const paragraphs = normalizeParagraphs(data.paragraphs);
+    if (paragraphs.length === 0) {
+      return { success: false as const, error: "يجب إدخال فقرة واحدة على الأقل" };
+    }
+
+    const tag = letterNumberTag(data.companyEntity);
+    const letterNumber = await generateNumber("letter", { tag });
+
     const letter = await prisma.letter.create({
       data: {
         userId: ownerId,
+        letterNumber,
         language: data.language,
         companyEntity: data.companyEntity,
         addressee: data.addressee.trim(),
         title: data.title.trim(),
-        paragraph1: data.paragraph1.trim(),
-        paragraph2: normalizeOptionalText(data.paragraph2),
-        paragraph3: normalizeOptionalText(data.paragraph3),
+        paragraphs,
         closing: normalizeOptionalText(data.closing),
         includeSignature: data.includeSignature,
         signerName: data.includeSignature ? normalizeOptionalText(data.signerName) : null,
         signerPosition: data.includeSignature ? normalizeOptionalText(data.signerPosition) : null,
       },
-      select: {
-        id: true,
-        language: true,
-        companyEntity: true,
-        addressee: true,
-        title: true,
-        paragraph1: true,
-        paragraph2: true,
-        paragraph3: true,
-        closing: true,
-        includeSignature: true,
-        signerName: true,
-        signerPosition: true,
-        createdAt: true,
-        updatedAt: true,
-      },
+      select: letterSelect,
     });
 
     await saveAddresseeOptionIfNeeded(ownerId, letter.addressee);
@@ -173,22 +174,7 @@ export async function getLetterById(id: string) {
     }
     const letter = await prisma.letter.findUnique({
       where: { id: trimmed },
-      select: {
-        id: true,
-        language: true,
-        companyEntity: true,
-        addressee: true,
-        title: true,
-        paragraph1: true,
-        paragraph2: true,
-        paragraph3: true,
-        closing: true,
-        includeSignature: true,
-        signerName: true,
-        signerPosition: true,
-        createdAt: true,
-        updatedAt: true,
-      },
+      select: letterSelect,
     });
     if (!letter) {
       return { success: false as const, error: "الخطاب غير موجود" };
@@ -209,22 +195,7 @@ export async function getLetterByIdForOwner(id: string) {
     }
     const letter = await prisma.letter.findFirst({
       where: { id: trimmed, userId: ownerId },
-      select: {
-        id: true,
-        language: true,
-        companyEntity: true,
-        addressee: true,
-        title: true,
-        paragraph1: true,
-        paragraph2: true,
-        paragraph3: true,
-        closing: true,
-        includeSignature: true,
-        signerName: true,
-        signerPosition: true,
-        createdAt: true,
-        updatedAt: true,
-      },
+      select: letterSelect,
     });
     if (!letter) {
       return { success: false as const, error: "الخطاب غير موجود" };

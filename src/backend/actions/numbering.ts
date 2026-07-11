@@ -17,7 +17,8 @@ type NumberType =
   | "shipment"
   | "trip"
   | "receipt"
-  | "purchaseOrder";
+  | "purchaseOrder"
+  | "letter";
 
 function purchaseNumberTag(opts?: { currency?: string | null; tag?: string | null }): string {
   const explicit = (opts?.tag ?? "").trim().toUpperCase();
@@ -201,6 +202,22 @@ export async function generateNumber(
         }
         nextNumber = 1;
         break;
+      case "letter":
+        prefix = (current as unknown as { letterPrefix?: string }).letterPrefix ?? "LTR";
+        if (opts?.tag) {
+          const tag = (opts.tag ?? "").trim().toUpperCase().slice(0, 2) || "XX";
+          const mapRaw = (current as unknown as { nextLetterNumberByTag?: unknown }).nextLetterNumberByTag;
+          const map =
+            mapRaw && typeof mapRaw === "object" && !Array.isArray(mapRaw)
+              ? (mapRaw as Record<string, unknown>)
+              : {};
+          const cur = Number(map[tag]);
+          nextNumber = Number.isFinite(cur) && cur > 0 ? cur : 1;
+          updateJson.nextLetterNumberByTag = { ...map, [tag]: nextNumber + 1 };
+          break;
+        }
+        nextNumber = 1;
+        break;
     }
 
     await tx.companySettings.update({
@@ -219,13 +236,16 @@ export async function generateNumber(
         type === "purchase" ||
         type === "creditNote" ||
         type === "debitNote" ||
-        type === "purchaseOrder") &&
-      (opts?.currency || (type === "purchase" && opts?.tag))
+        type === "purchaseOrder" ||
+        type === "letter") &&
+      (opts?.currency || (type === "purchase" && opts?.tag) || (type === "letter" && opts?.tag))
     ) {
       const tag =
         type === "purchase"
           ? purchaseNumberTag(opts)
-          : normalizeTagFromCurrency(opts.currency);
+          : type === "letter"
+            ? (opts?.tag ?? "").trim().toUpperCase().slice(0, 2) || "XX"
+            : normalizeTagFromCurrency(opts.currency);
       const padded = String(settings.nextNumber).padStart(5, "0");
       return `${settings.prefix}-${tag}-${padded}`;
     }
@@ -246,6 +266,7 @@ export async function generateNumber(
     trip: "TRP",
     receipt: "RCP",
     purchaseOrder: "PO",
+    letter: "LTR",
   } as const;
   if (
     (type === "invoice" ||
@@ -254,13 +275,16 @@ export async function generateNumber(
       type === "purchase" ||
       type === "creditNote" ||
       type === "debitNote" ||
-      type === "purchaseOrder") &&
-    (opts?.currency || (type === "purchase" && opts?.tag))
+      type === "purchaseOrder" ||
+      type === "letter") &&
+    (opts?.currency || (type === "purchase" && opts?.tag) || (type === "letter" && opts?.tag))
   ) {
     const tag =
       type === "purchase"
         ? purchaseNumberTag(opts)
-        : normalizeTagFromCurrency(opts.currency);
+        : type === "letter"
+          ? (opts?.tag ?? "").trim().toUpperCase().slice(0, 2) || "XX"
+          : normalizeTagFromCurrency(opts.currency);
     return `${prefixMap[type]}-${tag}-00001`;
   }
   const year = new Date().getFullYear();

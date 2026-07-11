@@ -35,7 +35,7 @@ export async function GET(request: NextRequest, context: Params) {
 
     const letter = await prisma.letter.findFirst({
       where: { id, userId: ownerId },
-      select: { id: true, title: true },
+      select: { id: true, title: true, letterNumber: true },
     });
 
     if (!letter) {
@@ -48,7 +48,7 @@ export async function GET(request: NextRequest, context: Params) {
       return NextResponse.json({ success: false, error: "Letter not found" }, { status: 404 });
     }
 
-    const filename = encodeURIComponent(letter.title.slice(0, 80) || "letter");
+    const filename = encodeURIComponent(letter.letterNumber || letter.title.slice(0, 80) || "letter");
 
     return new NextResponse(new Uint8Array(buffer), {
       headers: {

@@ -961,6 +961,8 @@ model CompanySettings {
   tripPrefix         String   @default("TRP")
   receiptPrefix      String   @default("RCP")
   purchaseOrderPrefix String  @default("PO")
+  /** Official correspondence letters (dashboard letters tab). */
+  letterPrefix       String   @default("LTR")
   nextInvoiceNumber  Int      @default(1)
   nextDraftInvoiceNumber Int  @default(1)
   nextPurchaseNumber Int      @default(1)
@@ -980,6 +982,8 @@ model CompanySettings {
   nextTripNumber     Int      @default(1)
   nextReceiptNumber  Int      @default(1)
   nextPurchaseOrderNumberByTag Json @default("{}")
+  /** Per-tag letter numbering, e.g. { "SA": 12, "BH": 3 }. */
+  nextLetterNumberByTag Json @default("{}")
   defaultCurrency    String   @default("USD")
   defaultTaxRate     Float    @default(0)
   /** Default tax rate per currency code (e.g. { "SAR": 15, "BHD": 0 }). */
@@ -1038,14 +1042,14 @@ model QrLink {
 
 model Letter {
   id               String                @id @default(cuid())
+  /** e.g. LTR-SA-00001 */
+  letterNumber     String                @unique
   userId           String
   language         LetterLanguage        @default(AR)
   companyEntity    InternalCompanyEntity
   addressee        String
   title            String
-  paragraph1       String
-  paragraph2       String?
-  paragraph3       String?
+  paragraphs       String[]
   closing          String?
   includeSignature Boolean               @default(false)
   signerName       String?

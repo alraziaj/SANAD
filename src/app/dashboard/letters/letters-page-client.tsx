@@ -2,16 +2,16 @@
 
 import { createPortal } from "react-dom";
 import { useEffect, useState, useTransition } from "react";
-import { FileDown, Loader2, Plus, X } from "lucide-react";
+import { FileDown, Loader2, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useDashboardModalOverlay } from "@/components/dashboard/dashboard-modal-context";
 import {
   createLetter,
-  DEFAULT_LETTER_ADDRESSEE,
   getLetterAddresseeOptions,
   getLetters,
   type LetterRow,
 } from "@/backend/actions/letter-actions";
+import { DEFAULT_LETTER_ADDRESSEE } from "@/frontend/constants/letter";
 import { formatDate } from "@/frontend/format";
 import { INTERNAL_COMPANY_OPTIONS } from "@/frontend/constants/internal-companies";
 import { InternalCompanyEntity, LetterLanguage } from "@/generated/prisma/browser";
@@ -21,9 +21,7 @@ type FormState = {
   companyEntity: InternalCompanyEntity;
   addressee: string;
   title: string;
-  paragraph1: string;
-  paragraph2: string;
-  paragraph3: string;
+  paragraphs: string[];
   closing: string;
   includeSignature: boolean;
   signerName: string;
@@ -35,9 +33,7 @@ const EMPTY_FORM: FormState = {
   companyEntity: InternalCompanyEntity.SAUDI,
   addressee: DEFAULT_LETTER_ADDRESSEE,
   title: "",
-  paragraph1: "",
-  paragraph2: "",
-  paragraph3: "",
+  paragraphs: [""],
   closing: "",
   includeSignature: false,
   signerName: "",
@@ -89,6 +85,24 @@ export function LettersPageClient({
     setForm(EMPTY_FORM);
   }
 
+  function addParagraph() {
+    setForm((f) => ({ ...f, paragraphs: [...f.paragraphs, ""] }));
+  }
+
+  function removeParagraph(index: number) {
+    setForm((f) => {
+      if (f.paragraphs.length <= 1) return f;
+      return { ...f, paragraphs: f.paragraphs.filter((_, i) => i !== index) };
+    });
+  }
+
+  function updateParagraph(index: number, value: string) {
+    setForm((f) => ({
+      ...f,
+      paragraphs: f.paragraphs.map((p, i) => (i === index ? value : p)),
+    }));
+  }
+
   async function refreshList() {
     const [lettersRes, addresseeRes] = await Promise.all([
       getLetters({ limit: 200 }),
@@ -98,7 +112,7 @@ export function LettersPageClient({
     if (addresseeRes.success) setAddresseeOptions(addresseeRes.data);
   }
 
-  async function downloadPdf(id: string, title: string) {
+  async function downloadPdf(id: string, letterNumber: string) {
     setBusyPdf(id);
     try {
       const res = await fetch(`/api/letters/${id}/pdf`, { credentials: "include" });
@@ -111,7 +125,7 @@ export function LettersPageClient({
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${title.slice(0, 80) || "letter"}.pdf`;
+      a.download = `${letterNumber || "letter"}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -128,8 +142,9 @@ export function LettersPageClient({
       toast.error("العنوان مطلوب.");
       return;
     }
-    if (!form.paragraph1.trim()) {
-      toast.error("الفقرة الأولى مطلوبة.");
+    const paragraphs = form.paragraphs.map((p) => p.trim()).filter(Boolean);
+    if (paragraphs.length === 0) {
+      toast.error("يجب إدخال فقرة واحدة على الأقل.");
       return;
     }
 
@@ -139,9 +154,7 @@ export function LettersPageClient({
         companyEntity: form.companyEntity,
         addressee: form.addressee.trim() || DEFAULT_LETTER_ADDRESSEE,
         title: form.title,
-        paragraph1: form.paragraph1,
-        paragraph2: form.paragraph2 || null,
-        paragraph3: form.paragraph3 || null,
+        paragraphs,
         closing: form.closing || null,
         includeSignature: form.includeSignature,
         signerName: form.includeSignature ? form.signerName || null : null,
@@ -156,7 +169,7 @@ export function LettersPageClient({
       toast.success("تم إنشاء الخطاب");
       closeModal();
       await refreshList();
-      void downloadPdf(res.data.id, res.data.title);
+      void downloadPdf(res.data.id, res.data.letterNumber);
     });
   }
 
@@ -191,7 +204,10 @@ export function LettersPageClient({
             const loading = busyPdf === letter.id;
             return (
               <div key={letter.id} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-                <h3 className="font-semibold text-brand-dark">{letter.title}</h3>
+                <p className="font-mono text-xs text-gray-500" dir="ltr">
+                  {letter.letterNumber}
+                </p>
+                <h3 className="mt-1 font-semibold text-brand-dark">{letter.title}</h3>
                 <p className="mt-1 text-sm text-gray-600">{companyLabel(letter.companyEntity)}</p>
                 <p className="mt-1 text-sm text-gray-600">{letter.addressee}</p>
                 <div className="mt-3 flex items-center justify-between gap-2">
@@ -202,7 +218,7 @@ export function LettersPageClient({
                 </div>
                 <button
                   type="button"
-                  onClick={() => void downloadPdf(letter.id, letter.title)}
+                  onClick={() => void downloadPdf(letter.id, letter.letterNumber)}
                   disabled={loading || busyPdf !== null}
                   className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-brand-light/40 bg-brand-light/10 px-3 py-2 text-sm font-semibold text-brand-dark hover:bg-brand-light/20 disabled:opacity-50"
                 >
@@ -220,6 +236,7 @@ export function LettersPageClient({
         <table className="w-full text-sm">
           <thead className="border-b border-gray-200 bg-gray-50 text-right">
             <tr>
+              <th className="px-4 py-3 font-semibold text-gray-700">الرقم</th>
               <th className="px-4 py-3 font-semibold text-gray-700">العنوان</th>
               <th className="px-4 py-3 font-semibold text-gray-700">الشركة</th>
               <th className="px-4 py-3 font-semibold text-gray-700">المخاطب</th>
@@ -231,7 +248,7 @@ export function LettersPageClient({
           <tbody className="divide-y divide-gray-100">
             {letters.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-12 text-center text-gray-500">
+                <td colSpan={7} className="px-4 py-12 text-center text-gray-500">
                   لا توجد خطابات بعد.
                 </td>
               </tr>
@@ -240,6 +257,9 @@ export function LettersPageClient({
                 const loading = busyPdf === letter.id;
                 return (
                   <tr key={letter.id} className="hover:bg-gray-50/80">
+                    <td className="px-4 py-3 font-mono text-xs text-gray-600" dir="ltr">
+                      {letter.letterNumber}
+                    </td>
                     <td className="px-4 py-3 font-medium text-brand-dark">{letter.title}</td>
                     <td className="px-4 py-3 text-gray-700">{companyLabel(letter.companyEntity)}</td>
                     <td className="px-4 py-3 text-gray-700">{letter.addressee}</td>
@@ -250,7 +270,7 @@ export function LettersPageClient({
                     <td className="px-4 py-3">
                       <button
                         type="button"
-                        onClick={() => void downloadPdf(letter.id, letter.title)}
+                        onClick={() => void downloadPdf(letter.id, letter.letterNumber)}
                         disabled={loading || busyPdf !== null}
                         className="inline-flex items-center gap-1.5 rounded-lg border border-brand-light/40 bg-brand-light/10 px-2.5 py-1.5 text-xs font-semibold text-brand-dark hover:bg-brand-light/20 disabled:opacity-50"
                       >
@@ -379,41 +399,49 @@ export function LettersPageClient({
                           />
                         </div>
 
-                        <div>
-                          <label className="mb-1.5 block text-sm font-medium text-gray-800">
-                            الفقرة الأولى <span className="text-red-600">*</span>
-                          </label>
-                          <textarea
-                            required
-                            rows={4}
-                            value={form.paragraph1}
-                            onChange={(e) => setForm((f) => ({ ...f, paragraph1: e.target.value }))}
-                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                          />
-                        </div>
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-medium text-gray-800">
+                              الفقرات <span className="text-red-600">*</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={addParagraph}
+                              className="inline-flex items-center gap-1 rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs font-semibold text-brand-dark hover:bg-gray-50"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              إضافة فقرة
+                            </button>
+                          </div>
 
-                        <div>
-                          <label className="mb-1.5 block text-sm font-medium text-gray-800">
-                            الفقرة الثانية (اختياري)
-                          </label>
-                          <textarea
-                            rows={3}
-                            value={form.paragraph2}
-                            onChange={(e) => setForm((f) => ({ ...f, paragraph2: e.target.value }))}
-                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="mb-1.5 block text-sm font-medium text-gray-800">
-                            الفقرة الثالثة (اختياري)
-                          </label>
-                          <textarea
-                            rows={3}
-                            value={form.paragraph3}
-                            onChange={(e) => setForm((f) => ({ ...f, paragraph3: e.target.value }))}
-                            className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
-                          />
+                          {form.paragraphs.map((paragraph, index) => (
+                            <div key={index} className="rounded-xl border border-gray-200 bg-gray-50/50 p-3">
+                              <div className="mb-2 flex items-center justify-between gap-2">
+                                <label className="text-sm text-gray-700">
+                                  الفقرة {index + 1}
+                                  {index === 0 ? <span className="text-red-600"> *</span> : null}
+                                </label>
+                                {form.paragraphs.length > 1 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => removeParagraph(index)}
+                                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-red-600 hover:bg-red-50"
+                                    aria-label={`حذف الفقرة ${index + 1}`}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    حذف
+                                  </button>
+                                ) : null}
+                              </div>
+                              <textarea
+                                required={index === 0}
+                                rows={4}
+                                value={paragraph}
+                                onChange={(e) => updateParagraph(index, e.target.value)}
+                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/30"
+                              />
+                            </div>
+                          ))}
                         </div>
 
                         <div>

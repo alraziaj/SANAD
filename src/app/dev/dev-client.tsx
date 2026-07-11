@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 
 const DEV_PASSKEY = "7130";
+const DEV_USERNAME = "Developer";
 const SESSION_KEY = "dev_balance_session";
 const MONTHCARDS_KEY = "dev_balance_monthcards_v2";
 const META_KEY = "dev_balance_meta_v2";

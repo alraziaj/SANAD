@@ -17,6 +17,7 @@ export default async function LetterVerifyPage({ params }: Props) {
     where: { id: trimmed },
     select: {
       id: true,
+      letterNumber: true,
       title: true,
       createdAt: true,
     },
@@ -39,6 +40,12 @@ export default async function LetterVerifyPage({ params }: Props) {
         </div>
 
         <dl className="space-y-4 rounded-xl border border-gray-100 bg-gray-50/80 p-5">
+          <div>
+            <dt className="text-sm text-gray-500">رقم الخطاب</dt>
+            <dd className="mt-1 font-mono font-semibold text-gray-900" dir="ltr">
+              {letter.letterNumber}
+            </dd>
+          </div>
           <div>
             <dt className="text-sm text-gray-500">العنوان</dt>
             <dd className="mt-1 font-semibold text-gray-900">{letter.title}</dd>
