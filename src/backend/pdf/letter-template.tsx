@@ -3,6 +3,7 @@ import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/render
 import { colors, formatDate, PDF_FONT_FAMILY } from "./shared-styles";
 import { publicImageDataUri } from "./pdf-assets";
 import { sanitizeForPdfTextSafe as sanitizeForPdfText } from "./pdf-text-sanitize";
+import { ArabicPdfTextLine, prepareArabicPdfLine } from "./pdf-arabic-text";
 import type { InternalCompanyEntity, LetterLanguage } from "@/generated/prisma/client";
 
 export type LetterPdfData = {
@@ -136,18 +137,20 @@ const letterStyles = StyleSheet.create({
     marginBottom: 20,
   },
   signatureBlock: {
-    marginTop: 24,
-    marginBottom: 8,
+    marginTop: 16,
+    marginBottom: 4,
+    width: 200,
   },
   signatureLine: {
     fontSize: FONT_SIZE,
-    marginBottom: 4,
+    marginBottom: 0,
+    lineHeight: 1.35,
   },
   signatureRule: {
-    marginTop: 28,
+    marginTop: 4,
     borderBottomWidth: 1,
     borderBottomColor: "#9ca3af",
-    width: 180,
+    width: "100%",
   },
   dateLine: {
     position: "absolute",
@@ -184,6 +187,20 @@ function textAlignForLanguage(language: LetterLanguage): "left" | "right" {
   return language === "EN" ? "left" : "right";
 }
 
+/** Arabic signatures sit left; English signatures sit right. */
+function signatureAlignForLanguage(language: LetterLanguage): "left" | "right" {
+  return language === "EN" ? "right" : "left";
+}
+
+function formatSignerLabel(name: string | null, position: string | null): string | null {
+  const n = sanitizeForPdfText(name ?? "").trim();
+  const p = sanitizeForPdfText(position ?? "").trim();
+  if (n && p) return `${n}-${p}`;
+  if (n) return n;
+  if (p) return p;
+  return null;
+}
+
 function renderMultilineText(
   raw: string | null | undefined,
   language: LetterLanguage,
@@ -192,17 +209,38 @@ function renderMultilineText(
 ) {
   const text = sanitizeForPdfText(raw ?? "");
   if (!text) return null;
+  const isArabic = language === "AR";
   const align = textAlignForLanguage(language);
   const lines = text.split(/\r?\n/);
   return (
     <View key={keyPrefix} style={letterStyles.paragraphBlock}>
-      {lines.map((line, i) => (
-        <Text key={i} style={[style as never, { textAlign: align }]}>
-          {line || " "}
-        </Text>
-      ))}
+      {lines.map((line, i) =>
+        isArabic ? (
+          <ArabicPdfTextLine key={i} line={line} style={style} />
+        ) : (
+          <Text key={i} style={[style as never, { textAlign: align }]}>
+            {line || " "}
+          </Text>
+        ),
+      )}
     </View>
   );
+}
+
+function renderPdfText(
+  raw: string | null | undefined,
+  language: LetterLanguage,
+  style: object,
+  align: "left" | "right" | "center" = "right",
+) {
+  const text = sanitizeForPdfText(raw ?? "");
+  if (!text) return null;
+  if (language === "AR") {
+    return (
+      <Text style={[style as never, { textAlign: align }]}>{prepareArabicPdfLine(text)}</Text>
+    );
+  }
+  return <Text style={[style as never, { textAlign: align }]}>{text}</Text>;
 }
 
 function LetterHeader({
@@ -295,6 +333,8 @@ export function LetterPdfTemplate({ letter, qrDataUri = null }: Props) {
 
   const dateLabel = formatDate(letter.createdAt);
   const qrCaption = isArabic ? "تحقق من الخطاب" : "Verify letter";
+  const signerLabel = formatSignerLabel(letter.signerName, letter.signerPosition);
+  const signatureAlign = signatureAlignForLanguage(letter.language);
 
   return (
     <Document>
@@ -311,11 +351,9 @@ export function LetterPdfTemplate({ letter, qrDataUri = null }: Props) {
 
         <View style={letterStyles.body}>
           <Text style={letterStyles.letterNumber}>{letter.letterNumber}</Text>
-          <Text style={letterStyles.title}>{sanitizeForPdfText(letter.title)}</Text>
+          {renderPdfText(letter.title, letter.language, letterStyles.title, "center")}
 
-          <Text style={[letterStyles.addressee, { textAlign: align }]}>
-            {sanitizeForPdfText(letter.addressee)}
-          </Text>
+          {renderPdfText(letter.addressee, letter.language, letterStyles.addressee, align)}
 
           {letter.paragraphs.map((paragraph, idx) =>
             renderMultilineText(paragraph, letter.language, letterStyles.paragraphLine, `p-${idx}`),
@@ -323,32 +361,29 @@ export function LetterPdfTemplate({ letter, qrDataUri = null }: Props) {
 
           {letter.closing ? (
             <View style={letterStyles.closingBlock}>
-              {letter.closing.split(/\r?\n/).map((line, i) => (
-                <Text key={i} style={[letterStyles.paragraphLine, { textAlign: align }]}>
-                  {sanitizeForPdfText(line) || " "}
-                </Text>
-              ))}
+              {letter.closing.split(/\r?\n/).map((line, i) =>
+                isArabic ? (
+                  <ArabicPdfTextLine key={i} line={line} style={letterStyles.paragraphLine} />
+                ) : (
+                  <Text key={i} style={[letterStyles.paragraphLine, { textAlign: align }]}>
+                    {sanitizeForPdfText(line) || " "}
+                  </Text>
+                ),
+              )}
             </View>
           ) : null}
 
           {letter.includeSignature ? (
-            <View style={letterStyles.signatureBlock}>
-              {letter.signerName ? (
-                <Text style={[letterStyles.signatureLine, { textAlign: align }]}>
-                  {sanitizeForPdfText(letter.signerName)}
-                </Text>
-              ) : null}
-              {letter.signerPosition ? (
-                <Text style={[letterStyles.signatureLine, { textAlign: align }]}>
-                  {sanitizeForPdfText(letter.signerPosition)}
-                </Text>
-              ) : null}
-              <View
-                style={[
-                  letterStyles.signatureRule,
-                  { alignSelf: isArabic ? "flex-end" : "flex-start" },
-                ]}
-              />
+            <View
+              style={[
+                letterStyles.signatureBlock,
+                { alignSelf: isArabic ? "flex-start" : "flex-end" },
+              ]}
+            >
+              {signerLabel
+                ? renderPdfText(signerLabel, letter.language, letterStyles.signatureLine, signatureAlign)
+                : null}
+              <View style={letterStyles.signatureRule} />
             </View>
           ) : null}
         </View>
