@@ -1,9 +1,8 @@
 import React from "react";
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
-import { formatDate, sharedStyles } from "./shared-styles";
+import { colors, formatDate, PDF_FONT_FAMILY } from "./shared-styles";
 import { publicImageDataUri } from "./pdf-assets";
 import { sanitizeForPdfTextSafe as sanitizeForPdfText } from "./pdf-text-sanitize";
-import { PDF_FONT_FAMILY } from "./shared-styles";
 import type { InternalCompanyEntity, LetterLanguage } from "@/generated/prisma/client";
 
 export type LetterPdfData = {
@@ -42,15 +41,73 @@ const FONT_SIZE = 12;
 const letterStyles = StyleSheet.create({
   page: {
     padding: 40,
-    paddingTop: 168,
-    paddingBottom: 72,
+    paddingTop: 118,
+    paddingBottom: 88,
     fontSize: FONT_SIZE,
     fontFamily: PDF_FONT_FAMILY,
     color: "#111827",
     lineHeight: 1.5,
   },
+  header: {
+    position: "absolute",
+    top: 32,
+    left: 40,
+    right: 40,
+  },
+  headerRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+  },
+  headerCompanyCol: {
+    width: "40%",
+    paddingRight: 8,
+  },
+  headerCompanyNameAr: {
+    fontSize: 11,
+    fontWeight: "bold",
+    color: colors.primary,
+    marginBottom: 1,
+    lineHeight: 1.2,
+  },
+  headerCompanyNameEn: {
+    fontSize: 8,
+    color: colors.textLight,
+    marginBottom: 2,
+    lineHeight: 1.15,
+  },
+  headerMetaLine: {
+    fontSize: 7.5,
+    color: colors.textLight,
+    marginBottom: 0.5,
+    lineHeight: 1.15,
+  },
+  headerLogoCol: {
+    width: "32%",
+    alignItems: "center",
+    paddingTop: 2,
+  },
+  logo: {
+    width: 132,
+    height: 42,
+    objectFit: "contain",
+  },
+  headerQrCol: {
+    width: 80,
+    alignItems: "flex-end",
+  },
+  qrImage: {
+    width: 68,
+    height: 68,
+  },
+  qrCaption: {
+    fontSize: 7,
+    color: colors.textLight,
+    marginTop: 2,
+    textAlign: "right",
+  },
   body: {
-    marginTop: 8,
+    marginTop: 4,
   },
   letterNumber: {
     fontSize: 10,
@@ -92,31 +149,35 @@ const letterStyles = StyleSheet.create({
     borderBottomColor: "#9ca3af",
     width: 180,
   },
-  footer: {
-    position: "absolute",
-    bottom: 28,
-    left: 40,
-    right: 40,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-end",
-  },
-  qrWrap: {
-    alignItems: "flex-end",
-  },
-  qrImage: {
-    width: 72,
-    height: 72,
-  },
-  qrCaption: {
-    fontSize: 8,
-    color: "#6b7280",
-    marginTop: 4,
-    textAlign: "right",
-  },
   dateLine: {
+    position: "absolute",
+    bottom: 72,
+    left: 40,
     fontSize: FONT_SIZE,
     color: "#4b5563",
+  },
+  contactFooter: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+  },
+  contactFooterAccent: {
+    height: 3,
+    backgroundColor: colors.accent,
+  },
+  contactFooterBody: {
+    backgroundColor: colors.primary,
+    paddingVertical: 10,
+    paddingHorizontal: 40,
+    alignItems: "center",
+  },
+  contactFooterLine: {
+    fontSize: 8.5,
+    color: colors.white,
+    textAlign: "center",
+    lineHeight: 1.35,
+    marginBottom: 1,
   },
 });
 
@@ -145,6 +206,73 @@ function renderMultilineText(
   );
 }
 
+function LetterHeader({
+  companyNameAr,
+  companyNameEn,
+  cr,
+  vat,
+  logoSrc,
+  qrDataUri,
+  qrCaption,
+}: {
+  companyNameAr: string;
+  companyNameEn: string;
+  cr: string;
+  vat: string;
+  logoSrc: string;
+  qrDataUri?: string | null;
+  qrCaption: string;
+}) {
+  return (
+    <View style={letterStyles.header} fixed>
+      <View style={letterStyles.headerRow}>
+        <View style={letterStyles.headerCompanyCol}>
+          <Text style={letterStyles.headerCompanyNameAr}>{companyNameAr}</Text>
+          <Text style={letterStyles.headerCompanyNameEn}>{companyNameEn}</Text>
+          <Text style={letterStyles.headerMetaLine}>{cr}</Text>
+          <Text style={letterStyles.headerMetaLine}>{vat}</Text>
+        </View>
+        <View style={letterStyles.headerLogoCol}>
+          {logoSrc ? (
+            // eslint-disable-next-line jsx-a11y/alt-text
+            <Image src={logoSrc} style={letterStyles.logo} />
+          ) : null}
+        </View>
+        <View style={letterStyles.headerQrCol}>
+          {qrDataUri ? (
+            <>
+              {/* eslint-disable-next-line jsx-a11y/alt-text */}
+              <Image src={qrDataUri} style={letterStyles.qrImage} />
+              <Text style={letterStyles.qrCaption}>{qrCaption}</Text>
+            </>
+          ) : null}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function LetterContactFooter({
+  address,
+  phone,
+  email,
+}: {
+  address: string;
+  phone: string;
+  email: string;
+}) {
+  return (
+    <View style={letterStyles.contactFooter} fixed>
+      <View style={letterStyles.contactFooterAccent} />
+      <View style={letterStyles.contactFooterBody}>
+        <Text style={letterStyles.contactFooterLine}>{address}</Text>
+        <Text style={letterStyles.contactFooterLine}>{phone}</Text>
+        <Text style={letterStyles.contactFooterLine}>{email}</Text>
+      </View>
+    </View>
+  );
+}
+
 type Props = {
   letter: LetterPdfData;
   qrDataUri?: string | null;
@@ -152,74 +280,35 @@ type Props = {
 
 export function LetterPdfTemplate({ letter, qrDataUri = null }: Props) {
   const isSaudi = letter.companyEntity === "SAUDI";
-  const isBahrain = letter.companyEntity === "BAHRAIN";
   const isArabic = letter.language === "AR";
   const align = textAlignForLanguage(letter.language);
 
   const ksaLogoSrc = publicImageDataUri("Logo_formal_KSA.png") ?? "";
   const bhLogoSrc = publicImageDataUri("logo_formal_Bahrain.png") ?? "";
 
+  const companyNameAr = isSaudi ? KSA_COMPANY_AR : BH_COMPANY_AR;
+  const companyNameEn = isSaudi ? KSA_COMPANY_EN : BH_COMPANY_EN;
+  const cr = isSaudi ? KSA_CR : BH_CR;
+  const vat = isSaudi ? KSA_VAT : BH_VAT;
+  const address = isSaudi ? KSA_ADDRESS : BH_ADDRESS;
+  const phone = isSaudi ? KSA_PHONE : BH_PHONE;
+  const logoSrc = isSaudi ? ksaLogoSrc : bhLogoSrc;
+
   const dateLabel = formatDate(letter.createdAt);
+  const qrCaption = isArabic ? "تحقق من الخطاب" : "Verify letter";
 
   return (
     <Document>
       <Page size="A4" style={letterStyles.page}>
-        {isSaudi ? (
-          <View style={sharedStyles.headerKsa} fixed>
-            <View style={sharedStyles.headerKsaRow}>
-              <View style={sharedStyles.headerKsaCompany}>
-                <Text style={sharedStyles.companyNameKsaHeader}>{KSA_COMPANY_AR}</Text>
-                <Text style={sharedStyles.companyDetail}>{KSA_COMPANY_EN}</Text>
-                <Text style={sharedStyles.companyDetail}>{KSA_ADDRESS}</Text>
-                <Text style={sharedStyles.companyDetail}>{KSA_PHONE}</Text>
-                <Text style={sharedStyles.companyDetail}>{SHARED_EMAIL}</Text>
-                <Text style={sharedStyles.companyDetail}>{KSA_CR}</Text>
-                <Text style={sharedStyles.companyDetail}>{KSA_VAT}</Text>
-              </View>
-              <View style={sharedStyles.headerKsaCenter}>
-                {ksaLogoSrc ? (
-                  // eslint-disable-next-line jsx-a11y/alt-text
-                  <Image src={ksaLogoSrc} style={sharedStyles.logoKsaCenter} />
-                ) : null}
-              </View>
-              <View style={sharedStyles.headerKsaQrWrap} />
-            </View>
-          </View>
-        ) : isBahrain ? (
-          <View style={sharedStyles.header} fixed>
-            <View style={sharedStyles.headerLogoCorner}>
-              {bhLogoSrc ? (
-                // eslint-disable-next-line jsx-a11y/alt-text
-                <Image src={bhLogoSrc} style={sharedStyles.logoCompact} />
-              ) : null}
-            </View>
-            <View style={sharedStyles.headerBody}>
-              <View style={sharedStyles.headerLeftCol}>
-                <Text style={[sharedStyles.companyName, { fontSize: 16, marginBottom: 2 }] as never}>
-                  {BH_COMPANY_AR}
-                </Text>
-                <Text style={[sharedStyles.companyDetail, { fontSize: 8, marginBottom: 1 }] as never}>
-                  {BH_COMPANY_EN}
-                </Text>
-                <Text style={[sharedStyles.companyDetail, { fontSize: 8, marginBottom: 1 }] as never}>
-                  {BH_ADDRESS}
-                </Text>
-                <Text style={[sharedStyles.companyDetail, { fontSize: 8, marginBottom: 1 }] as never}>
-                  {BH_PHONE}
-                </Text>
-                <Text style={[sharedStyles.companyDetail, { fontSize: 8, marginBottom: 1 }] as never}>
-                  {SHARED_EMAIL}
-                </Text>
-                <Text style={[sharedStyles.companyDetail, { fontSize: 8, marginBottom: 1 }] as never}>
-                  {BH_CR}
-                </Text>
-                <Text style={[sharedStyles.companyDetail, { fontSize: 8, marginBottom: 1 }] as never}>
-                  {BH_VAT}
-                </Text>
-              </View>
-            </View>
-          </View>
-        ) : null}
+        <LetterHeader
+          companyNameAr={companyNameAr}
+          companyNameEn={companyNameEn}
+          cr={cr}
+          vat={vat}
+          logoSrc={logoSrc}
+          qrDataUri={qrDataUri}
+          qrCaption={qrCaption}
+        />
 
         <View style={letterStyles.body}>
           <Text style={letterStyles.letterNumber}>{letter.letterNumber}</Text>
@@ -265,18 +354,11 @@ export function LetterPdfTemplate({ letter, qrDataUri = null }: Props) {
           ) : null}
         </View>
 
-        <View style={letterStyles.footer} fixed>
-          <Text style={[letterStyles.dateLine, { textAlign: align }]}>{dateLabel}</Text>
-          {qrDataUri ? (
-            <View style={letterStyles.qrWrap}>
-              {/* eslint-disable-next-line jsx-a11y/alt-text */}
-              <Image src={qrDataUri} style={letterStyles.qrImage} />
-              <Text style={letterStyles.qrCaption}>
-                {isArabic ? "تحقق من الخطاب" : "Verify letter"}
-              </Text>
-            </View>
-          ) : null}
-        </View>
+        <Text style={[letterStyles.dateLine, { textAlign: align }]} fixed>
+          {dateLabel}
+        </Text>
+
+        <LetterContactFooter address={address} phone={phone} email={SHARED_EMAIL} />
       </Page>
     </Document>
   );
