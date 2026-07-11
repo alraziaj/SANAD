@@ -42,7 +42,7 @@ const FONT_SIZE = 12;
 const letterStyles = StyleSheet.create({
   page: {
     padding: 40,
-    paddingTop: 118,
+    paddingTop: 108,
     paddingBottom: 72,
     fontSize: FONT_SIZE,
     fontFamily: PDF_FONT_FAMILY,
@@ -98,23 +98,18 @@ const letterStyles = StyleSheet.create({
     alignItems: "flex-end",
   },
   qrImage: {
-    width: 68,
-    height: 68,
+    width: 64,
+    height: 64,
   },
-  qrCaption: {
-    fontSize: 7,
+  qrLetterNumber: {
+    fontSize: 7.5,
     color: colors.textLight,
-    marginTop: 2,
-    textAlign: "right",
+    marginTop: 3,
+    textAlign: "center",
+    width: "100%",
   },
   body: {
     marginTop: 4,
-  },
-  letterNumber: {
-    fontSize: 10,
-    color: "#6b7280",
-    textAlign: "center",
-    marginBottom: 8,
   },
   title: {
     fontSize: FONT_SIZE,
@@ -173,12 +168,29 @@ const letterStyles = StyleSheet.create({
     backgroundColor: colors.primary,
     paddingVertical: 7,
     paddingHorizontal: 40,
+    flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
   },
-  contactFooterLine: {
+  contactFooterPhone: {
+    fontSize: 8,
+    color: colors.white,
+    textAlign: "left",
+    width: "30%",
+    lineHeight: 1.2,
+  },
+  contactFooterAddress: {
     fontSize: 8,
     color: colors.white,
     textAlign: "center",
+    width: "40%",
+    lineHeight: 1.2,
+  },
+  contactFooterEmail: {
+    fontSize: 8,
+    color: colors.white,
+    textAlign: "right",
+    width: "30%",
     lineHeight: 1.2,
   },
 });
@@ -250,7 +262,7 @@ function LetterHeader({
   vat,
   logoSrc,
   qrDataUri,
-  qrCaption,
+  letterNumber,
 }: {
   companyNameAr: string;
   companyNameEn: string;
@@ -258,7 +270,7 @@ function LetterHeader({
   vat: string;
   logoSrc: string;
   qrDataUri?: string | null;
-  qrCaption: string;
+  letterNumber: string;
 }) {
   return (
     <View style={letterStyles.header} fixed>
@@ -280,9 +292,15 @@ function LetterHeader({
             <>
               {/* eslint-disable-next-line jsx-a11y/alt-text */}
               <Image src={qrDataUri} style={letterStyles.qrImage} />
-              <Text style={letterStyles.qrCaption}>{qrCaption}</Text>
+              <View style={{ flexDirection: "row", justifyContent: "center", width: "100%" }}>
+                <Text style={letterStyles.qrLetterNumber}>{letterNumber}</Text>
+              </View>
             </>
-          ) : null}
+          ) : (
+            <View style={{ flexDirection: "row", justifyContent: "flex-end", width: "100%" }}>
+              <Text style={letterStyles.qrLetterNumber}>{letterNumber}</Text>
+            </View>
+          )}
         </View>
       </View>
     </View>
@@ -302,9 +320,9 @@ function LetterContactFooter({
     <View style={letterStyles.contactFooter} fixed>
       <View style={letterStyles.contactFooterAccent} />
       <View style={letterStyles.contactFooterBody}>
-        <Text style={letterStyles.contactFooterLine}>
-          {address} · {phone} · {email}
-        </Text>
+        <Text style={letterStyles.contactFooterPhone}>{phone}</Text>
+        <Text style={letterStyles.contactFooterAddress}>{address}</Text>
+        <Text style={letterStyles.contactFooterEmail}>{email}</Text>
       </View>
     </View>
   );
@@ -332,7 +350,6 @@ export function LetterPdfTemplate({ letter, qrDataUri = null }: Props) {
   const logoSrc = isSaudi ? ksaLogoSrc : bhLogoSrc;
 
   const dateLabel = formatDate(letter.createdAt);
-  const qrCaption = isArabic ? "تحقق من الخطاب" : "Verify letter";
   const signerLabel = formatSignerLabel(letter.signerName, letter.signerPosition);
   const signatureAlign = signatureAlignForLanguage(letter.language);
 
@@ -346,11 +363,10 @@ export function LetterPdfTemplate({ letter, qrDataUri = null }: Props) {
           vat={vat}
           logoSrc={logoSrc}
           qrDataUri={qrDataUri}
-          qrCaption={qrCaption}
+          letterNumber={letter.letterNumber}
         />
 
         <View style={letterStyles.body}>
-          <Text style={letterStyles.letterNumber}>{letter.letterNumber}</Text>
           {renderPdfText(letter.title, letter.language, letterStyles.title, "center")}
 
           {renderPdfText(letter.addressee, letter.language, letterStyles.addressee, align)}

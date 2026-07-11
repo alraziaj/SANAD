@@ -2,55 +2,68 @@ import React from "react";
 import { Text, View } from "@react-pdf/renderer";
 import { sanitizeForPdfTextSafe } from "./pdf-text-sanitize";
 
-/** Unicode bidi controls — @react-pdf/textkit has no real RTL mode. */
-const RLI = "\u2067";
-const PDI = "\u2069";
-const RLM = "\u200F";
-const LRI = "\u2066";
-
 const ARABIC_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"] as const;
 
 const LIST_LINE_RE = /^(\s*)(\d+)([.)])(\s*)(.+)$/;
+const LTR_RUN_RE = /\([^)]*\)|[A-Za-z0-9@.+\-_/|:]+/g;
 
 function toArabicIndicDigits(num: string): string {
   return num.replace(/\d/g, (d) => ARABIC_DIGITS[parseInt(d, 10)] ?? d);
 }
 
-/** Wrap Latin/parenthetical islands so they do not flip the whole line LTR. */
-function isolateLtrRuns(line: string): string {
-  return line.replace(/\([^)]*\)/g, (m) => `${LRI}${m}${PDI}`);
+type Segment = { text: string; ltr: boolean };
+
+/** Split a line into Arabic and LTR islands — each island is its own <Text> (no bidi control chars). */
+function parseLineSegments(line: string): Segment[] {
+  const segments: Segment[] = [];
+  let last = 0;
+  let match: RegExpExecArray | null;
+  LTR_RUN_RE.lastIndex = 0;
+  while ((match = LTR_RUN_RE.exec(line)) !== null) {
+    if (match.index > last) {
+      segments.push({ text: line.slice(last, match.index), ltr: false });
+    }
+    segments.push({ text: match[0], ltr: true });
+    last = match.index + match[0].length;
+  }
+  if (last < line.length) {
+    segments.push({ text: line.slice(last), ltr: false });
+  }
+  if (segments.length === 0) {
+    segments.push({ text: line, ltr: false });
+  }
+  return segments;
 }
 
-/**
- * Prepare a single Arabic line for PDF textkit:
- * - RTL isolate wrapper
- * - Arabic-Indic list markers (١. instead of 1.)
- * - RLM before trailing punctuation so periods stay at sentence end
- */
-export function prepareArabicPdfLine(raw: string): string {
-  const line = sanitizeForPdfTextSafe(raw);
-  if (!line.trim()) return line || " ";
-
-  let body = line;
-  let prefix = "";
-
-  const listMatch = body.match(LIST_LINE_RE);
-  if (listMatch) {
-    const [, sp, num, dot, sp2, rest] = listMatch;
-    prefix = `${sp}${toArabicIndicDigits(num)}${dot}${sp2}`;
-    body = rest;
+function ArabicMixedLine({ line, style }: { line: string; style: object }) {
+  const segments = parseLineSegments(line);
+  if (segments.length === 1 && !segments[0].ltr) {
+    return (
+      <Text style={[style as never, { textAlign: "right" }]}>{segments[0].text || " "}</Text>
+    );
   }
+  return (
+    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", width: "100%", alignItems: "baseline" }}>
+      {segments.map((seg, i) => (
+        <Text
+          key={i}
+          style={[style as never, { textAlign: seg.ltr ? "left" : "right" }]}
+        >
+          {seg.text}
+        </Text>
+      ))}
+    </View>
+  );
+}
 
-  body = isolateLtrRuns(body);
-  body = body.replace(/([.!?،؛:]+)(\s*)$/, `${RLM}$1$2`);
-
-  const combined = prefix ? `${prefix}${body}` : body;
-  return `${RLI}${combined}${PDI}`;
+/** Sanitize only — never inject Unicode bidi controls (they render as garbage glyphs in Tajawal). */
+export function prepareArabicPdfLine(raw: string): string {
+  return sanitizeForPdfTextSafe(raw) || " ";
 }
 
 type LineStyle = object;
 
-/** Render one Arabic line with list-marker layout when the line starts with 1. / 2. etc. */
+/** Render one Arabic line; list markers use a separate column so digits stay ordered. */
 export function ArabicPdfTextLine({ line, style }: { line: string; style: LineStyle }) {
   const sanitized = sanitizeForPdfTextSafe(line);
   if (!sanitized.trim()) {
@@ -70,14 +83,14 @@ export function ArabicPdfTextLine({ line, style }: { line: string; style: LineSt
         }}
       >
         <Text style={[style as never, { flexShrink: 0, textAlign: "right", marginHorizontal: 2 }]}>
-          {`${RLI}${marker}${PDI}`}
+          {marker}
         </Text>
-        <Text style={[style as never, { flex: 1, textAlign: "right" }]}>{prepareArabicPdfLine(rest)}</Text>
+        <View style={{ flex: 1 }}>
+          <ArabicMixedLine line={rest} style={style} />
+        </View>
       </View>
     );
   }
 
-  return (
-    <Text style={[style as never, { textAlign: "right" }]}>{prepareArabicPdfLine(sanitized)}</Text>
-  );
+  return <ArabicMixedLine line={sanitized} style={style} />;
 }
