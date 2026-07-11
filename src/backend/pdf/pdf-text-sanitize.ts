@@ -2,8 +2,11 @@
 export function sanitizeForPdfText(raw: string | null | undefined): string {
   if (raw == null) return "";
   return raw
+    .normalize("NFC")
     .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
-    .replace(/[\u200b-\u200d\ufeff]/g, "");
+    .replace(/[\u200b-\u200d\ufeff\u2060]/g, "")
+    .replace(/\u06D4/g, ".")
+    .replace(/[\u2013\u2014\u2212]/g, "-");
 }
 
 /**

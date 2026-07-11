@@ -3,7 +3,6 @@ import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/render
 import { colors, formatDate, PDF_FONT_FAMILY } from "./shared-styles";
 import { publicImageDataUri } from "./pdf-assets";
 import { sanitizeForPdfTextSafe as sanitizeForPdfText } from "./pdf-text-sanitize";
-import { ArabicPdfTextLine, prepareArabicPdfLine } from "./pdf-arabic-text";
 import type { InternalCompanyEntity, LetterLanguage } from "@/generated/prisma/client";
 
 export type LetterPdfData = {
@@ -217,20 +216,15 @@ function renderMultilineText(
 ) {
   const text = sanitizeForPdfText(raw ?? "");
   if (!text) return null;
-  const isArabic = language === "AR";
   const align = textAlignForLanguage(language);
   const lines = text.split(/\r?\n/);
   return (
     <View key={keyPrefix} style={letterStyles.paragraphBlock}>
-      {lines.map((line, i) =>
-        isArabic ? (
-          <ArabicPdfTextLine key={i} line={line} style={style} />
-        ) : (
+      {lines.map((line, i) => (
           <Text key={i} style={[style as never, { textAlign: align }]}>
             {line || " "}
           </Text>
-        ),
-      )}
+        ))}
     </View>
   );
 }
@@ -239,15 +233,11 @@ function renderPdfText(
   raw: string | null | undefined,
   language: LetterLanguage,
   style: object,
-  align: "left" | "right" | "center" = "right",
+  alignOverride?: "left" | "right" | "center",
 ) {
   const text = sanitizeForPdfText(raw ?? "");
   if (!text) return null;
-  if (language === "AR") {
-    return (
-      <Text style={[style as never, { textAlign: align }]}>{prepareArabicPdfLine(text)}</Text>
-    );
-  }
+  const align = alignOverride ?? textAlignForLanguage(language);
   return <Text style={[style as never, { textAlign: align }]}>{text}</Text>;
 }
 
@@ -371,15 +361,11 @@ export function LetterPdfTemplate({ letter, qrDataUri = null }: Props) {
 
           {letter.closing ? (
             <View style={letterStyles.closingBlock}>
-              {letter.closing.split(/\r?\n/).map((line, i) =>
-                isArabic ? (
-                  <ArabicPdfTextLine key={i} line={line} style={letterStyles.paragraphLine} />
-                ) : (
+              {letter.closing.split(/\r?\n/).map((line, i) => (
                   <Text key={i} style={[letterStyles.paragraphLine, { textAlign: align }]}>
                     {sanitizeForPdfText(line) || " "}
                   </Text>
-                ),
-              )}
+                ))}
             </View>
           ) : null}
 
