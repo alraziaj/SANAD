@@ -3,6 +3,11 @@ import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/render
 import { colors, formatDate, PDF_FONT_FAMILY } from "./shared-styles";
 import { publicImageDataUri } from "./pdf-assets";
 import { sanitizeForPdfTextSafe as sanitizeForPdfText } from "./pdf-text-sanitize";
+import {
+  ArabicLetterLine,
+  ArabicLetterParagraph,
+  gluePeriodsAfterArabic,
+} from "./pdf-letter-arabic";
 import type { InternalCompanyEntity, LetterLanguage } from "@/generated/prisma/client";
 
 export type LetterPdfData = {
@@ -216,15 +221,24 @@ function renderMultilineText(
 ) {
   const text = sanitizeForPdfText(raw ?? "");
   if (!text) return null;
+  if (language === "AR") {
+    return (
+      <ArabicLetterParagraph
+        text={text}
+        style={style}
+        blockStyle={letterStyles.paragraphBlock}
+      />
+    );
+  }
   const align = textAlignForLanguage(language);
   const lines = text.split(/\r?\n/);
   return (
     <View key={keyPrefix} style={letterStyles.paragraphBlock}>
       {lines.map((line, i) => (
-          <Text key={i} style={[style as never, { textAlign: align }]}>
-            {line || " "}
-          </Text>
-        ))}
+        <Text key={i} style={[style as never, { textAlign: align }]}>
+          {line || " "}
+        </Text>
+      ))}
     </View>
   );
 }
@@ -238,6 +252,19 @@ function renderPdfText(
   const text = sanitizeForPdfText(raw ?? "");
   if (!text) return null;
   const align = alignOverride ?? textAlignForLanguage(language);
+  if (language === "AR") {
+    if (align === "center") {
+      return (
+        <Text style={[style as never, { textAlign: "center" }]}>
+          {gluePeriodsAfterArabic(text)}
+        </Text>
+      );
+    }
+    if (text.includes("\n")) {
+      return <ArabicLetterParagraph text={text} style={style} />;
+    }
+    return <ArabicLetterLine line={text} style={style} />;
+  }
   return <Text style={[style as never, { textAlign: align }]}>{text}</Text>;
 }
 
@@ -360,13 +387,21 @@ export function LetterPdfTemplate({ letter, qrDataUri = null }: Props) {
           )}
 
           {letter.closing ? (
-            <View style={letterStyles.closingBlock}>
-              {letter.closing.split(/\r?\n/).map((line, i) => (
+            isArabic ? (
+              <ArabicLetterParagraph
+                text={letter.closing}
+                style={letterStyles.paragraphLine}
+                blockStyle={letterStyles.closingBlock}
+              />
+            ) : (
+              <View style={letterStyles.closingBlock}>
+                {letter.closing.split(/\r?\n/).map((line, i) => (
                   <Text key={i} style={[letterStyles.paragraphLine, { textAlign: align }]}>
                     {sanitizeForPdfText(line) || " "}
                   </Text>
                 ))}
-            </View>
+              </View>
+            )
           ) : null}
 
           {letter.includeSignature ? (
