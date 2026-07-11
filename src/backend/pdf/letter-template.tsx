@@ -42,7 +42,7 @@ const letterStyles = StyleSheet.create({
   page: {
     padding: 40,
     paddingTop: 118,
-    paddingBottom: 88,
+    paddingBottom: 72,
     fontSize: FONT_SIZE,
     fontFamily: PDF_FONT_FAMILY,
     color: "#111827",
@@ -151,7 +151,7 @@ const letterStyles = StyleSheet.create({
   },
   dateLine: {
     position: "absolute",
-    bottom: 72,
+    bottom: 56,
     left: 40,
     fontSize: FONT_SIZE,
     color: "#4b5563",
@@ -168,16 +168,15 @@ const letterStyles = StyleSheet.create({
   },
   contactFooterBody: {
     backgroundColor: colors.primary,
-    paddingVertical: 10,
+    paddingVertical: 7,
     paddingHorizontal: 40,
     alignItems: "center",
   },
   contactFooterLine: {
-    fontSize: 8.5,
+    fontSize: 8,
     color: colors.white,
     textAlign: "center",
-    lineHeight: 1.35,
-    marginBottom: 1,
+    lineHeight: 1.2,
   },
 });
 
@@ -265,9 +264,9 @@ function LetterContactFooter({
     <View style={letterStyles.contactFooter} fixed>
       <View style={letterStyles.contactFooterAccent} />
       <View style={letterStyles.contactFooterBody}>
-        <Text style={letterStyles.contactFooterLine}>{address}</Text>
-        <Text style={letterStyles.contactFooterLine}>{phone}</Text>
-        <Text style={letterStyles.contactFooterLine}>{email}</Text>
+        <Text style={letterStyles.contactFooterLine}>
+          {address} · {phone} · {email}
+        </Text>
       </View>
     </View>
   );
