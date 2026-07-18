@@ -27,14 +27,26 @@ function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-export function HomePageClient({ initialStats }: { initialStats: DashboardStatsPayload }) {
+export function HomePageClient({
+  initialStats,
+  accountCurrency,
+  countryName,
+  countryCode,
+}: {
+  initialStats: DashboardStatsPayload;
+  accountCurrency: string;
+  countryName: string;
+  countryCode: string;
+}) {
+  const mainCurrency = (accountCurrency || "SAR").trim().toUpperCase();
+  const mainCountryLabel = (countryName || "").trim() || mainCurrency;
+
   const [excelOpen, setExcelOpen] = useState(false);
-  const [taxOpen, setTaxOpen] = useState<"SAR" | "BHD" | false>(false);
+  const [taxOpen, setTaxOpen] = useState(false);
   const [taxFrom, setTaxFrom] = useState(() => initialStats.range.startIso.slice(0, 10));
   const [taxTo, setTaxTo] = useState(() => initialStats.range.endIso.slice(0, 10));
   const [taxInvoicesScope, setTaxInvoicesScope] = useState<"ALL" | "PAID_ONLY">("ALL");
   const [taxFormat, setTaxFormat] = useState<"PDF" | "XLSX">("PDF");
-  const taxCurrency = taxOpen || "SAR";
   const [taxBusy, setTaxBusy] = useState(false);
 
   const [paymentsDocsOpen, setPaymentsDocsOpen] = useState(false);
@@ -44,7 +56,6 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
   const [paymentsDocsSupplier, setPaymentsDocsSupplier] = useState<string>("ALL");
   const [paymentsDocsSuppliers, setPaymentsDocsSuppliers] = useState<string[]>([]);
   const [paymentsDocsSuppliersLoading, setPaymentsDocsSuppliersLoading] = useState(false);
-  const [paymentsDocsCompany, setPaymentsDocsCompany] = useState<"ALL" | "SAUDI" | "BAHRAIN">("ALL");
 
   const [acctStmtOpen, setAcctStmtOpen] = useState(false);
 
@@ -52,17 +63,12 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
 
   const availableCurrencies = useMemo(() => {
     const s = new Set<string>(initialStats.availableCurrencies || []);
-    // Ensure we always allow the two main targets.
-    s.add("SAR");
-    s.add("BHD");
+    s.add(mainCurrency);
     return Array.from(s).sort((a, b) => a.localeCompare(b));
-  }, [initialStats.availableCurrencies]);
+  }, [initialStats.availableCurrencies, mainCurrency]);
 
-  // ZATCA is Saudi-only — hide the button unless the user actually has SAR data.
-  const hasSaudiData = useMemo(
-    () => (initialStats.availableCurrencies ?? []).some((c) => String(c).trim().toUpperCase() === "SAR"),
-    [initialStats.availableCurrencies],
-  );
+  // ZATCA is Saudi-only.
+  const showZatca = countryCode === "SA" || mainCurrency === "SAR";
 
   useEffect(() => {
     if (!paymentsDocsOpen) return;
@@ -106,9 +112,9 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
       toast.error("تاريخ (إلى) يجب أن يكون بعد (من).");
       return;
     }
-    const cur = (taxCurrency ?? "").trim().toUpperCase();
+    const cur = mainCurrency;
     if (!cur) {
-      toast.error("اختر العملة.");
+      toast.error("تعذر تحديد عملة الحساب.");
       return;
     }
     setTaxBusy(true);
@@ -162,7 +168,7 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
         from: paymentsDocsFrom,
         to: paymentsDocsTo,
         supplier: sup,
-        company: paymentsDocsCompany,
+        company: "ALL",
       });
       const res = await fetch(`/api/purchases/attachments/download-all?${qs.toString()}`, { credentials: "include" });
       if (!res.ok) {
@@ -196,18 +202,11 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
         <div className="me-auto w-full max-w-2xl">
           <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:gap-4">
           <ActionCard
-            onClick={() => setTaxOpen("SAR")}
+            onClick={() => setTaxOpen(true)}
             icon={Landmark}
             accent="sky"
-            title="تقرير ضريبي SAR"
-            ariaLabel="تقرير ضريبي - السعودية"
-          />
-          <ActionCard
-            onClick={() => setTaxOpen("BHD")}
-            icon={Landmark}
-            accent="sky"
-            title="تقرير ضريبي BHD"
-            ariaLabel="تقرير ضريبي - البحرين"
+            title={`تقرير ضريبي ${mainCurrency}`}
+            ariaLabel={`تقرير ضريبي — ${mainCountryLabel}`}
           />
           <ActionCard
             onClick={() => setPaymentsDocsOpen(true)}
@@ -230,7 +229,7 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
             title="كشف حساب"
             ariaLabel="كشف حساب"
           />
-          {hasSaudiData ? (
+          {showZatca ? (
             <ActionCard
               onClick={() => setZatcaOpen(true)}
               icon={ShieldCheck}
@@ -253,7 +252,7 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
         defaultCustomTo={initialStats.range.endIso.slice(0, 10)}
       />
 
-      {taxOpen !== false ? (
+      {taxOpen ? (
         <div
           className="fixed inset-0 z-[2147483647] flex items-center justify-center p-4"
           role="dialog"
@@ -275,8 +274,8 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 id="tax-report-title" className="text-lg font-bold text-brand-dark">
-                  تقرير ضريبي —{" "}
-                  {taxOpen === "SAR" ? "مؤسسة التميز لاين · السعودية" : "التميز للتجارة · البحرين"}
+                  تقرير ضريبي — {mainCountryLabel}
+                  {mainCountryLabel !== mainCurrency ? ` · ${mainCurrency}` : ""}
                 </h2>
                 <p className="mt-1 text-sm text-gray-600">
                   اختر الفترة وصيغة التصدير لضريبة المخرجات/المدخلات والرصيد النهائي.
@@ -329,10 +328,10 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
               <div className="sm:col-span-2">
                 <label className="mb-1.5 block text-sm font-medium text-gray-800">العملة</label>
                 <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-700">
-                  {taxOpen}
-                  <span className="text-xs font-normal text-gray-400">
-                    — {taxOpen === "SAR" ? "المملكة العربية السعودية" : "مملكة البحرين"}
-                  </span>
+                  {mainCurrency}
+                  {countryName ? (
+                    <span className="text-xs font-normal text-gray-400">— {countryName}</span>
+                  ) : null}
                 </div>
               </div>
               <div className="sm:col-span-2">
@@ -411,7 +410,7 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
                   مستندات المدفوعات
                 </h2>
                 <p className="mt-1 text-sm text-gray-600">
-                  اختر الشركة والجهة والفترة لتنزيل ملف ZIP يحتوي على المستندات المرافقة للمدفوعات.
+                  اختر الجهة والفترة لتنزيل ملف ZIP يحتوي على المستندات المرافقة للمدفوعات.
                 </p>
               </div>
               <button
@@ -426,19 +425,6 @@ export function HomePageClient({ initialStats }: { initialStats: DashboardStatsP
             </div>
 
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-sm font-medium text-gray-800">الشركة</label>
-                <select
-                  value={paymentsDocsCompany}
-                  onChange={(e) => setPaymentsDocsCompany(e.target.value as "ALL" | "SAUDI" | "BAHRAIN")}
-                  disabled={paymentsDocsBusy}
-                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
-                >
-                  <option value="ALL">كل الشركات</option>
-                  <option value="SAUDI">مؤسسة التميز لاين (السعودية · SAR)</option>
-                  <option value="BAHRAIN">التميز للتجارة العامة والخدمات اللوجستية (البحرين · BHD)</option>
-                </select>
-              </div>
               <div className="sm:col-span-2">
                 <label className="mb-1.5 block text-sm font-medium text-gray-800">الجهة</label>
                 <select

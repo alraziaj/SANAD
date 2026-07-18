@@ -38,12 +38,10 @@ export async function ensureGeneralClient() {
   return { success: true as const, data: client };
 }
 
-const INTERNAL_COMPANY_CLIENT_NAMES: Record<InternalCompanyEntity, string> = {
-  [InternalCompanyEntity.SAUDI]: "مؤسسة التميز لاين",
-  [InternalCompanyEntity.BAHRAIN]: "التميز للتجارة العامة والخدمات اللوجستية",
-};
-
-/** Clients linked to each internal company — used as payment cost-center presets. */
+/**
+ * Look up existing internal cost-center clients only — do not auto-create
+ * dual-company stubs for new platform tenants.
+ */
 export async function ensureInternalCompanyClients() {
   await requireSession();
 
@@ -59,17 +57,7 @@ export async function ensureInternalCompanyClients() {
     });
     if (existing) {
       data[opt.value] = existing;
-      continue;
     }
-
-    const created = await prisma.client.create({
-      data: {
-        name: INTERNAL_COMPANY_CLIENT_NAMES[opt.value],
-        linkedInternalCompany: opt.value,
-      },
-      select: { id: true, name: true },
-    });
-    data[opt.value] = created;
   }
 
   return { success: true as const, data };

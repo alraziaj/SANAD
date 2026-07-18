@@ -1,6 +1,7 @@
 "use client";
 
 import { updateSettings } from "@/backend/actions/settings-actions";
+import { changeOwnPassword } from "@/backend/actions/company-registration-actions";
 import type { EmployeeListRow } from "@/backend/actions/employee-actions";
 import type { Vehicle } from "@/generated/prisma/browser";
 import { QUOTE_CURRENCY_OPTIONS as CURRENCIES, normalizeQuoteCurrencyCode } from "@/frontend/constants/quote-currencies";
@@ -8,13 +9,23 @@ import { DEFAULT_EXCHANGE_RATES } from "@/frontend/currency/exchange-rates";
 import { PREDEFINED_COUNTRIES } from "@/frontend/constants/predefined-countries";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { SettingsCompanyInfoSection } from "./settings-company-info-section";
 import { SettingsResetSection } from "./settings-reset-section";
 import { SettingsStoresSection } from "./settings-stores-section";
 import { SettingsVehiclesSection } from "./settings-vehicles-section";
 import { EmployeesPageClient } from "@/app/dashboard/employees/employees-page-client";
 import type { Store } from "@/generated/prisma/browser";
 
-type SettingsTab = "countries" | "vat" | "stats" | "vehicles" | "stores" | "employees" | "reset";
+type SettingsTab =
+  | "company"
+  | "countries"
+  | "vat"
+  | "stats"
+  | "vehicles"
+  | "stores"
+  | "employees"
+  | "password"
+  | "reset";
 
 type Props = {
   initialCountries: string[];
@@ -58,11 +69,13 @@ function buildRateRows(baseCurrency: string, rawRates: Record<string, unknown> |
 }
 
 const BASE_TABS: { id: SettingsTab; label: string }[] = [
+  { id: "company", label: "معلومات الشركة" },
   { id: "countries", label: "الدول المعتمدة" },
   { id: "vat", label: "إعدادات الضريبة" },
   { id: "stats", label: "العملة وأسعار الصرف" },
   { id: "vehicles", label: "المركبات والسائقون" },
   { id: "stores", label: "المستودعات" },
+  { id: "password", label: "تغيير كلمة المرور" },
   { id: "reset", label: "إعادة ضبط" },
 ];
 
@@ -84,9 +97,9 @@ export function SettingsPageClient({
   initialEmployees,
 }: Props) {
   const TABS = isAdmin
-    ? [...BASE_TABS.slice(0, 5), EMPLOYEES_TAB, ...BASE_TABS.slice(5)]
+    ? [...BASE_TABS.slice(0, 6), EMPLOYEES_TAB, ...BASE_TABS.slice(6)]
     : BASE_TABS;
-  const [activeTab, setActiveTab] = useState<SettingsTab>("countries");
+  const [activeTab, setActiveTab] = useState<SettingsTab>("company");
   /** Toggle map: country name → active */
   const [countryActive, setCountryActive] = useState<Record<string, boolean>>(() => {
     const map: Record<string, boolean> = {};
@@ -352,6 +365,8 @@ export function SettingsPageClient({
       </div>
 
       <div className="mt-6">
+        {activeTab === "company" ? <SettingsCompanyInfoSection /> : null}
+
         {activeTab === "countries" ? (
           <section className="max-w-2xl rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <h2 className="text-lg font-semibold text-brand-dark">الدول المعتمدة</h2>
@@ -767,6 +782,8 @@ export function SettingsPageClient({
           />
         ) : null}
 
+        {activeTab === "password" ? <ChangePasswordSection /> : null}
+
         {activeTab === "reset" ? (
           <SettingsResetSection
             onResetSuccess={() => {
@@ -779,5 +796,85 @@ export function SettingsPageClient({
         ) : null}
       </div>
     </div>
+  );
+}
+
+function ChangePasswordSection() {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+    setErr(null);
+    if (newPassword !== confirm) {
+      setErr("كلمتا المرور غير متطابقتين.");
+      return;
+    }
+    setBusy(true);
+    const r = await changeOwnPassword({ currentPassword, newPassword });
+    setBusy(false);
+    if (!r.success) {
+      setErr(r.error);
+      return;
+    }
+    setMsg("تم تغيير كلمة المرور بنجاح.");
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirm("");
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="mx-auto max-w-md space-y-4 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+      <h2 className="text-lg font-bold text-brand-dark">تغيير كلمة المرور</h2>
+      <div>
+        <label className="mb-1 block text-sm font-medium text-gray-700">كلمة المرور الحالية</label>
+        <input
+          type="password"
+          required
+          autoComplete="current-password"
+          value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)}
+          className="w-full rounded-lg border border-gray-300 px-3 py-2"
+        />
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-medium text-gray-700">كلمة المرور الجديدة</label>
+        <input
+          type="password"
+          required
+          minLength={8}
+          autoComplete="new-password"
+          value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)}
+          className="w-full rounded-lg border border-gray-300 px-3 py-2"
+        />
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-medium text-gray-700">تأكيد كلمة المرور</label>
+        <input
+          type="password"
+          required
+          minLength={8}
+          autoComplete="new-password"
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+          className="w-full rounded-lg border border-gray-300 px-3 py-2"
+        />
+      </div>
+      {err ? <p className="text-sm text-red-600">{err}</p> : null}
+      {msg ? <p className="text-sm text-green-700">{msg}</p> : null}
+      <button
+        type="submit"
+        disabled={busy}
+        className="btn-crystal-pill btn-crystal-pill--green w-full py-2.5 text-sm font-semibold disabled:opacity-60"
+      >
+        {busy ? "جاري الحفظ…" : "حفظ"}
+      </button>
+    </form>
   );
 }

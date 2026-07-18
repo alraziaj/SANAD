@@ -1,7 +1,6 @@
 import React from "react";
 import { Document, Image, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 import { colors, sharedStyles, formatCurrencyNumber } from "./shared-styles";
-import { publicImageDataUri } from "./pdf-assets";
 import { sanitizeForPdfTextSafe as sanitizeForPdfText } from "./pdf-text-sanitize";
 import { RiyalIcon } from "./riyal-icon";
 import type { TaxReportRow } from "@/backend/reports/build-tax-report";
@@ -14,6 +13,17 @@ type Props = {
   toIso: string;
   rows: TaxReportRow[];
   totals: { debit: number; credit: number; balance: number; payable: number; refundable: number };
+  letterhead: {
+    companyNameAr: string;
+    companyNameEn: string;
+    email: string;
+    phone: string;
+    address: string;
+    countryName: string;
+    cr: string;
+    vat: string;
+    logoDataUri: string | null;
+  };
 };
 
 const styles = StyleSheet.create({
@@ -81,22 +91,18 @@ function MoneyWithCurrency({ amount, currency, color }: { amount: number; curren
   );
 }
 
-export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals }: Props) {
+export function TaxReportPdfTemplate({ currency, fromIso, toIso, rows, totals, letterhead }: Props) {
   const cur = (currency ?? "").toUpperCase();
-  const isBahrain = cur === "BHD";
-  const ksaLogoSrc = publicImageDataUri("Logo_formal_KSA.png") ?? "";
-  const bhLogoSrc = publicImageDataUri("logo_formal_Bahrain.png") ?? "";
-  const logoSrc = isBahrain ? bhLogoSrc : ksaLogoSrc;
+  const logoSrc = letterhead.logoDataUri ?? "";
 
-  const companyNameAr = isBahrain ? "التميز للتجارة العامة والخدمات اللوجستية" : "مؤسسة التميز لاين";
-  const companyNameEn = isBahrain
-    ? "Excellence for General Trading and Logistics"
-    : "Al Tamayoz Line Est.";
-  const companyEmail = "info@tamayozline.com";
-  const companyPhone = isBahrain ? "+973 33800854 | +973 33300736" : "+966 538658447";
-  const companyAddress = isBahrain ? "مملكة البحرين" : "المملكة العربية السعودية، الخبر · الدمام";
-  const companyCr = isBahrain ? "رقم السجل التجاري: 82568-1" : "رقم السجل التجاري: 2050180876";
-  const companyVat = isBahrain ? "الرقم الضريبي: 220015783200002" : "الرقم الضريبي: 312001104400003";
+  const companyNameAr = letterhead.companyNameAr || "SANAD";
+  const companyNameEn = letterhead.companyNameEn || "SANAD";
+  const companyEmail = letterhead.email || "";
+  const companyPhone = letterhead.phone || "";
+  const companyAddress =
+    letterhead.address || letterhead.countryName || "";
+  const companyCr = letterhead.cr || "";
+  const companyVat = letterhead.vat || "";
 
   // Reserve space for fixed header/footer so rows are not clipped at page breaks.
   const pageStyle = { ...sharedStyles.page, paddingTop: 220, paddingBottom: 56 };

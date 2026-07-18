@@ -3,6 +3,7 @@ import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
 import { renderToBuffer } from "@react-pdf/renderer";
 import React from "react";
 import { TaxReportPdfTemplate } from "@/backend/pdf/tax-report-template";
+import { resolveCompanyLetterhead } from "@/backend/pdf/company-letterhead";
 import { buildTaxReport } from "@/backend/reports/build-tax-report";
 
 export const runtime = "nodejs";
@@ -35,13 +36,16 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "تاريخ (إلى) يجب أن يكون بعد (من)." }, { status: 400 });
     }
 
-    const report = await buildTaxReport({
-      ownerId,
-      from,
-      to,
-      currency,
-      invoicesScope,
-    });
+    const [report, letterhead] = await Promise.all([
+      buildTaxReport({
+        ownerId,
+        from,
+        to,
+        currency,
+        invoicesScope,
+      }),
+      resolveCompanyLetterhead(ownerId),
+    ]);
 
     const buffer = await renderToBuffer(
       <TaxReportPdfTemplate
@@ -50,6 +54,7 @@ export async function GET(request: NextRequest) {
         toIso={report.toIso}
         rows={report.rows}
         totals={report.totals}
+        letterhead={letterhead}
       />,
     );
 

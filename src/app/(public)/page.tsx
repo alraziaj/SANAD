@@ -7,8 +7,14 @@ export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocaleFromCookies();
   const m = dictionaries[locale];
   return {
-    title: locale === "ar" ? "التميز" : "Tamayoz",
+    title: {
+      absolute: locale === "ar" ? "سند" : "SANAD",
+    },
     description: m.meta.defaultDescription,
+    icons: {
+      icon: [{ url: "/sanad-logo.png", type: "image/png" }],
+      apple: [{ url: "/sanad-logo.png", type: "image/png" }],
+    },
   };
 }
 

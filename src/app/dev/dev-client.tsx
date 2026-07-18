@@ -21,8 +21,10 @@ import {
   Menu,
   Plus,
   Settings as SettingsIcon,
+  ClipboardList,
   Wallet,
 } from "lucide-react";
+import { DevRequestsView } from "./dev-requests-view";
 
 const DEV_PASSKEY = "7130";
 const DEV_USERNAME = "Developer";
@@ -119,7 +121,7 @@ const DEFAULT_META: Meta = {
   announcements: [],
 };
 
-type DevView = "balance" | "announcements" | "settings";
+type DevView = "balance" | "announcements" | "requests" | "settings";
 
 function uid() {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -361,6 +363,7 @@ function LoginScreen({ onSuccess }: { onSuccess: () => void }) {
 const DEV_NAV: { id: DevView; label: string; icon: typeof Wallet }[] = [
   { id: "balance", label: "Balance", icon: Wallet },
   { id: "announcements", label: "Announcements", icon: Bell },
+  { id: "requests", label: "Requests", icon: ClipboardList },
 ];
 
 function DashboardShell({ onLogout }: { onLogout: () => void }) {
@@ -609,6 +612,7 @@ function DashboardShell({ onLogout }: { onLogout: () => void }) {
           {view === "announcements" ? (
             <AnnouncementsView meta={meta} setMeta={setMeta} />
           ) : null}
+          {view === "requests" ? <DevRequestsView /> : null}
           {view === "settings" ? (
             <SettingsView
               meta={meta}

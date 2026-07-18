@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { requireSession, getOwnerUserId } from "@/backend/auth-utils";
 import { buildTaxReport } from "@/backend/reports/build-tax-report";
+import { resolveCompanyLetterhead } from "@/backend/pdf/company-letterhead";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,18 +44,18 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "تاريخ (إلى) يجب أن يكون بعد (من)." }, { status: 400 });
     }
 
-    const report = await buildTaxReport({
-      ownerId,
-      from,
-      to,
-      currency,
-      invoicesScope,
-    });
+    const [report, letterhead] = await Promise.all([
+      buildTaxReport({
+        ownerId,
+        from,
+        to,
+        currency,
+        invoicesScope,
+      }),
+      resolveCompanyLetterhead(ownerId),
+    ]);
 
-    const isBahrain = report.currency === "BHD";
-    const companyNameAr = isBahrain
-      ? "التميز للتجارة العامة والخدمات اللوجستية"
-      : "مؤسسة التميز لاين";
+    const companyNameAr = letterhead.companyNameAr || "SANAD";
 
     const metaRows = [
       ["تقرير الضريبة", "VAT Report"],

@@ -82,8 +82,8 @@ function newLine(): PoLine {
 }
 
 function companyLabel(companyType: string, customName: string | null | undefined): string {
-  if (companyType === "SAUDI") return "التميز لاين (السعودية)";
-  if (companyType === "BAHRAIN") return "التميز للتجارة (البحرين)";
+  if (companyType === "SAUDI") return "السعودية";
+  if (companyType === "BAHRAIN") return "البحرين";
   return customName?.trim() || "شركة مخصصة";
 }
 
@@ -536,7 +536,7 @@ export function PurchaseOrdersPageClient({ initialPurchaseOrders }: Props) {
                       className={`rounded-xl border-2 p-3 text-start transition-colors ${
                         companyType === "SAUDI" ? "border-brand-dark bg-brand-dark/5" : "border-gray-200 hover:border-gray-300"
                       }`}>
-                      <p className="text-sm font-semibold text-brand-dark">مؤسسة التميز لاين</p>
+                      <p className="text-sm font-semibold text-brand-dark">السعودية · SAR</p>
                       <p className="mt-0.5 text-[11px] text-gray-400">السعودية · SAR</p>
                     </button>
 
@@ -545,7 +545,7 @@ export function PurchaseOrdersPageClient({ initialPurchaseOrders }: Props) {
                       className={`rounded-xl border-2 p-3 text-start transition-colors ${
                         companyType === "BAHRAIN" ? "border-brand-dark bg-brand-dark/5" : "border-gray-200 hover:border-gray-300"
                       }`}>
-                      <p className="text-sm font-semibold text-brand-dark">التميز للتجارة العامة</p>
+                      <p className="text-sm font-semibold text-brand-dark">البحرين · BHD</p>
                       <p className="mt-0.5 text-[11px] text-gray-400">البحرين · BHD</p>
                     </button>
 

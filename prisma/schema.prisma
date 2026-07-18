@@ -135,6 +135,7 @@ model User {
   storeMovementsLinked    StoreMovement[] @relation("StoreMovementLinkedBy")
   storeMovementsKept      StoreMovement[] @relation("StoreMovementKeeper")
   storeMovementsDispensed StoreMovement[] @relation("StoreMovementDispenser")
+  companyProfile          CompanyProfile?
 
   @@index([adminId])
 }
@@ -1074,4 +1075,68 @@ model LetterAddresseeOption {
 
   @@unique([userId, value])
   @@index([userId])
+}
+
+enum CompanyRegistrationStatus {
+  PENDING
+  APPROVED
+  DECLINED
+}
+
+/** Public “Get started” company signup requests — reviewed in /dev. */
+model CompanyRegistrationRequest {
+  id                     String                     @id @default(cuid())
+  companyName            String
+  taxNumber              String
+  commercialRegistration String
+  businessAddress        String
+  nationalAddress        String
+  /** Unique login username (letters/digits only). Becomes User.username on approve. */
+  username               String
+  phone                  String
+  mobile                 String
+  email                  String
+  businessType           String
+  countryCode            String   @default("SA")
+  countryName            String   @default("السعودية")
+  currency               String   @default("SAR")
+  status                 CompanyRegistrationStatus  @default(PENDING)
+  declineReason          String?
+  approvedUserId         String?
+  createdAt              DateTime                   @default(now())
+  updatedAt              DateTime                   @updatedAt
+  reviewedAt             DateTime?
+
+  @@index([status, createdAt])
+  @@index([username])
+  @@index([phone])
+  @@index([email])
+}
+
+/** Per-tenant company profile created when a registration request is approved. */
+model CompanyProfile {
+  id                     String   @id @default(cuid())
+  userId                 String   @unique
+  companyName            String
+  /** Login username (mirrors User.username). */
+  username               String   @default("")
+  taxNumber              String
+  commercialRegistration String
+  businessAddress        String
+  nationalAddress        String
+  phone                  String
+  mobile                 String
+  email                  String
+  businessType           String
+  /** ISO-ish country code from registration (e.g. SA, BH, MY). */
+  countryCode            String   @default("SA")
+  countryName            String   @default("السعودية")
+  /** Main account currency derived from country (e.g. SAR, BHD, MYR). */
+  currency               String   @default("SAR")
+  /** Relative storage key under company-logos upload root. */
+  logoStorageKey         String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

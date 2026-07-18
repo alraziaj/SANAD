@@ -3,7 +3,7 @@
 import { prisma } from "@/backend/prisma";
 import { settingsSchema } from "@/frontend/validations/settings";
 import { parseOperatingCountries } from "@/frontend/settings/operating-countries";
-import { requireSession } from "@/backend/auth-utils";
+import { getOwnerUserId, requireSession } from "@/backend/auth-utils";
 
 export async function getSettings() {
   await requireSession();
@@ -12,6 +12,27 @@ export async function getSettings() {
 
   if (!settings) {
     settings = await prisma.companySettings.create({ data: {} });
+  }
+
+  // Per-tenant main currency from company registration/profile (not fixed BH/SA).
+  try {
+    const ownerId = await getOwnerUserId();
+    const profile = await prisma.companyProfile.findUnique({
+      where: { userId: ownerId },
+      select: { currency: true },
+    });
+    if (profile?.currency) {
+      return {
+        success: true as const,
+        data: {
+          ...settings,
+          defaultCurrency: profile.currency,
+          statsBaseCurrency: profile.currency,
+        },
+      };
+    }
+  } catch {
+    /* session without owner — return raw settings */
   }
 
   return { success: true as const, data: settings };

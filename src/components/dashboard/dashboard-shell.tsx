@@ -171,26 +171,21 @@ function DashboardShellInner({
             : "w-60 border-s opacity-100"
         }`}
       >
-        <div className="border-b border-white/10 px-3 py-4">
+        <div className="border-b border-white/10 px-3 py-2.5">
           <Link
             href="/dashboard"
-            className="group block w-full"
+            className="flex items-center gap-2.5 px-1"
             onClick={(e) => onDashboardNavClick(e, "/dashboard")}
           >
-            <div className="relative mx-auto flex w-full items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-b from-white/10 via-white/[0.06] to-white/[0.03] px-4 py-3 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.55)] ring-1 ring-white/10 backdrop-blur-sm transition-[transform,box-shadow,background] duration-300 group-hover:from-white/15 group-hover:to-white/5 group-hover:shadow-[0_12px_28px_-12px_rgba(0,0,0,0.6)]">
-              <span
-                aria-hidden
-                className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent"
-              />
-              <Image
-                src="/Logo-Ar&En-White.png"
-                alt="Al Tamayoz | التميز"
-                width={520}
-                height={200}
-                className="h-14 w-auto object-contain brightness-0 invert lg:h-16"
-                priority
-              />
-            </div>
+            <Image
+              src="/sanad-logo.png"
+              alt="SANAD"
+              width={40}
+              height={40}
+              className="h-9 w-9 shrink-0 object-contain"
+              priority
+            />
+            <span className="font-brand font-brand-on-dark text-lg leading-none tracking-wide">SANAD</span>
           </Link>
         </div>
         <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -264,11 +259,11 @@ function DashboardShellInner({
                   onClick={(e) => onDashboardNavClick(e, "/dashboard")}
                 >
                   <Image
-                    src="/Logo-Ar&En-White.png"
-                    alt="Al Tamayoz | التميز"
-                    width={360}
-                    height={140}
-                    className="h-10 w-auto object-contain"
+                    src="/sanad-logo.png"
+                    alt="SANAD"
+                    width={120}
+                    height={120}
+                    className="h-9 w-auto object-contain"
                     priority
                   />
                 </Link>

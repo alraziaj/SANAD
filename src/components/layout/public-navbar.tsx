@@ -8,7 +8,6 @@ import { useEffect, useMemo, useState } from "react";
 import { LanguageSwitcher } from "./language-switcher";
 import { MobileNav } from "./mobile-nav";
 
-
 export function PublicNavbar() {
   const { messages: m, locale } = useLocale();
   const navItems = useMemo(
@@ -53,9 +52,7 @@ export function PublicNavbar() {
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      // When the navbar is transparent on the home hero, use a dark theme-color so the
-      // mobile status bar blends with the hero image overlay (feels like one piece).
-      meta.setAttribute("content", barSolid ? "#ffffff" : "#0b1220");
+      meta.setAttribute("content", barSolid ? "#EFFFDF" : "#EFFFDF");
     }
   }, [barSolid]);
 
@@ -79,32 +76,31 @@ export function PublicNavbar() {
       <nav
         className={`fixed start-0 end-0 top-0 z-50 pt-[env(safe-area-inset-top)] transition-[background-color,box-shadow,backdrop-filter,border-color] duration-300 ${
           barSolid
-            ? "border-b border-black/10 bg-white/95 shadow-md backdrop-blur-[15px]"
+            ? "border-b border-black/8 bg-white/70 shadow-sm backdrop-blur-[18px]"
             : "border-transparent bg-transparent shadow-none backdrop-blur-none"
         }`}
       >
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4">
-          <Link href="/" className="transition-transform duration-300 hover:scale-105">
+          <Link href="/" className="flex items-center gap-2 transition-transform duration-300 hover:scale-[1.03]">
             <Image
-              src="/al-tamayoz-logo.png"
-              alt="Al Tamayoz | التميز"
-              width={300}
-              height={300}
-              className={`h-[32px] w-auto object-contain sm:h-[40px] ${barSolid ? "" : "brightness-0 invert"}`}
+              src="/sanad-logo.png"
+              alt="SANAD"
+              width={160}
+              height={160}
+              className="h-[36px] w-auto object-contain sm:h-[42px]"
               priority
             />
+            <span className="font-brand text-xl sm:text-2xl">
+              {m.landing.brandName}
+            </span>
           </Link>
 
-          <ul className="hidden items-center gap-6 md:flex">
+          <ul className="hidden items-center gap-5 md:flex">
             {navItems.map((item) => (
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  className={`nav-link-underline rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                    barSolid
-                      ? "text-brand-dark hover:bg-brand-light/10 hover:text-brand-light"
-                      : "text-white hover:bg-white/10 hover:text-brand-light"
-                  }`}
+                  className="nav-link-underline rounded-lg px-3 py-1.5 text-sm font-medium text-[var(--sanad-ink)]/85 transition-colors hover:bg-brand-accent/10 hover:text-brand-accent"
                 >
                   {item.label}
                 </Link>
@@ -115,8 +111,8 @@ export function PublicNavbar() {
             </li>
             <li>
               <Link
-                href="/login"
-                className="btn-crystal-pill btn-crystal-pill--blue px-5 py-2 text-sm font-semibold"
+                href="/user"
+                className="btn-crystal-pill btn-crystal-pill--green px-5 py-2 text-sm font-semibold"
               >
                 {m.nav.login}
               </Link>
@@ -127,9 +123,7 @@ export function PublicNavbar() {
             <LanguageSwitcher variant={barSolid ? "solid" : "transparent"} />
             <button
               type="button"
-              className={`mobile-menu-btn rounded-md p-2 ${
-                barSolid ? "text-brand-dark hover:bg-black/5" : "text-white hover:bg-white/10"
-              }`}
+              className="mobile-menu-btn rounded-md p-2 text-[var(--sanad-ink)] hover:bg-black/5"
               aria-label={m.aria.openMenu}
               aria-expanded={mobileOpen}
               onClick={() => setMobileOpen(true)}

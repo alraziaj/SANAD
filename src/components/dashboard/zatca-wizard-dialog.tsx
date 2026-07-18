@@ -79,7 +79,7 @@ const REQUIREMENTS: Requirement[] = [
   {
     id: "international-sales",
     num: "٥",
-    title: "دولي تصدير — مؤسسة التميز لاين · السعودية",
+    title: "دولي تصدير — السعودية",
     format: "XLSX",
     description:
       "فواتير التصدير من المنشأة السعودية (بالريال السعودي ومُعلَّمة كدولية). يحترم نسبة الضريبة المسجَّلة على كل فاتورة (عادةً صفر — Zero-rated).",
@@ -94,7 +94,7 @@ const REQUIREMENTS: Requirement[] = [
   {
     id: "international-purchases",
     num: "٦",
-    title: "دولي استيراد — مؤسسة التميز لاين · السعودية",
+    title: "دولي استيراد — السعودية",
     format: "XLSX",
     description:
       "فواتير الاستيراد للمنشأة السعودية بالريال (SAR): بيانات جمركية (نوع الدفع «جمارك») وفواتير الشركة المرتبطة من البحرين (BHD) مع تحويل المبالغ تلقائياً حسب أسعار الصرف في الإعدادات.",
@@ -144,7 +144,7 @@ type Props = {
   demo?: boolean;
 };
 
-const SAUDI_ENTITY_NAME = "مؤسسة التميز لاين · السعودية";
+const SAUDI_ENTITY_NAME = "السعودية";
 
 export function ZatcaWizardDialog({ open, onClose, availableCurrencies, demo }: Props) {
   const [page, setPage] = useState(0);

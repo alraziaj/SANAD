@@ -26,9 +26,9 @@ export function InvoiceTagMismatchUpgradeDialog({
 
   const bahrainLabel =
     INTERNAL_COMPANY_OPTIONS.find((o) => o.value === "BAHRAIN")?.labelAr ??
-    "التميز للتجارة العامة والخدمات اللوجستية (البحرين)";
+    "البحرين · BHD";
   const saudiLabel =
-    INTERNAL_COMPANY_OPTIONS.find((o) => o.value === "SAUDI")?.labelAr ?? "مؤسسة التميز لاين (السعودية)";
+    INTERNAL_COMPANY_OPTIONS.find((o) => o.value === "SAUDI")?.labelAr ?? "السعودية · SAR";
 
   return (
     <div

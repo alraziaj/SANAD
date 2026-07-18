@@ -396,7 +396,7 @@ export function AccountStatementDialog({
                   ))}
                 </select>
                 <p className="mt-1 text-[11px] text-gray-500">
-                  يتم عرض بيانات الشركة في الهيدر حسب العملة (SAR للسعودية، BHD للبحرين).
+                  يتم عرض بيانات الشركة في الهيدر حسب معلومات الشركة وعملة الحساب.
                 </p>
               </div>
 

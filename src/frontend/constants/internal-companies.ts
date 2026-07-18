@@ -8,13 +8,13 @@ export const INTERNAL_COMPANY_OPTIONS: {
 }[] = [
   {
     value: InternalCompanyEntity.BAHRAIN,
-    labelAr: "التميز للتجارة العامة والخدمات اللوجستية (البحرين · BHD)",
+    labelAr: "البحرين · BHD",
     currency: "BHD",
     countryAr: "البحرين",
   },
   {
     value: InternalCompanyEntity.SAUDI,
-    labelAr: "مؤسسة التميز لاين (السعودية · SAR)",
+    labelAr: "السعودية · SAR",
     currency: "SAR",
     countryAr: "السعودية",
   },
@@ -43,8 +43,5 @@ export function interCompanySellerEntity(buyerEntity: InternalCompanyEntity): In
 
 /** Arabic short name of the selling entity (counterparty on inter-company purchase rows). */
 export function interCompanySellerLabelAr(buyerEntity: InternalCompanyEntity): string {
-  const seller = interCompanySellerEntity(buyerEntity);
-  const label = internalCompanyLabelAr(seller);
-  const idx = label.indexOf(" (");
-  return idx >= 0 ? label.slice(0, idx) : label;
+  return internalCompanyLabelAr(interCompanySellerEntity(buyerEntity));
 }

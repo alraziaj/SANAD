@@ -62,6 +62,12 @@ export const auth = betterAuth({
   },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      // Company accounts are provisioned via /dev approval only.
+      if (ctx.path === "/sign-up/email") {
+        throw new APIError("BAD_REQUEST", {
+          message: "التسجيل المباشر غير متاح. قدّم طلب انضمام من صفحة التسجيل.",
+        });
+      }
       // Block specific emails from signing in (and signing up) via email+password.
       if (ctx.path !== "/sign-in/email" && ctx.path !== "/sign-up/email") return;
       const emailRaw = typeof ctx.body?.email === "string" ? ctx.body.email : "";

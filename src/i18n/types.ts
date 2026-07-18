@@ -1,5 +1,5 @@
-export type Locale = "ar" | "en";
+export type Locale = "ar" | "en" | "tr";
 
-export const locales: Locale[] = ["ar", "en"];
+export const locales: Locale[] = ["ar", "en", "tr"];
 
 export const defaultLocale: Locale = "ar";

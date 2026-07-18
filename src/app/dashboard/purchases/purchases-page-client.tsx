@@ -715,11 +715,11 @@ export function PurchasesPageClient({
     () => [
       {
         id: internalCompanyClients[InternalCompanyEntity.SAUDI].id,
-        label: "مدفوعات لـ(مؤسسة التميز لاين)",
+        label: "مدفوعات · السعودية",
       },
       {
         id: internalCompanyClients[InternalCompanyEntity.BAHRAIN].id,
-        label: "مدفوعات لـ(التميز للتجارة العامة والخدمات اللوجستية)",
+        label: "مدفوعات · البحرين",
       },
     ],
     [internalCompanyClients],
@@ -1414,8 +1414,8 @@ export function PurchasesPageClient({
             className="h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25 sm:h-9 sm:w-auto sm:min-w-[12rem]"
           >
             <option value="">مركز التكلفة: الكل</option>
-            <option value="SAUDI">مؤسسة التميز لاين (السعودية · SAR)</option>
-            <option value="BAHRAIN">التميز للتجارة العامة والخدمات اللوجستية (البحرين · BHD)</option>
+            <option value="SAUDI">السعودية · SAR</option>
+            <option value="BAHRAIN">البحرين · BHD</option>
           </select>
           <select
             value={filterPaymentType}
@@ -2267,8 +2267,8 @@ export function PurchasesPageClient({
                       className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand-light focus:outline-none focus:ring-2 focus:ring-brand-light/25"
                     >
                       <option value="ALL">كل الشركات</option>
-                      <option value="SAUDI">مؤسسة التميز لاين (السعودية · SAR)</option>
-                      <option value="BAHRAIN">التميز للتجارة العامة والخدمات اللوجستية (البحرين · BHD)</option>
+                      <option value="SAUDI">السعودية · SAR</option>
+                      <option value="BAHRAIN">البحرين · BHD</option>
                     </select>
                   </div>
                   <div className="sm:col-span-2">

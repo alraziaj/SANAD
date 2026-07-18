@@ -12,7 +12,7 @@ export default function AuthLayout({
       <div className="absolute end-4 top-4 z-10">
         <LanguageSwitcher variant="solid" />
       </div>
-      <div className="w-full max-w-md rounded-2xl border border-gray-200/80 bg-white p-8 shadow-xl">{children}</div>
+      <div className="w-full max-w-lg rounded-2xl border border-gray-200/80 bg-white p-8 shadow-xl">{children}</div>
     </div>
   );
 }

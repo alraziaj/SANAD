@@ -18,7 +18,7 @@ export function MobileNav({ open, onClose }: MobileNavProps) {
       { href: "/about", label: m.nav.about },
       { href: "/services", label: m.nav.services },
       { href: "/contact", label: m.nav.contact },
-      { href: "/login", label: m.nav.login },
+      { href: "/user", label: m.nav.login },
     ],
     [locale, m.nav.about, m.nav.contact, m.nav.home, m.nav.login, m.nav.services],
   );
@@ -44,13 +44,16 @@ export function MobileNav({ open, onClose }: MobileNavProps) {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
-          <Image
-            src="/al-tamayoz-logo.png"
-            alt="Al Tamayoz | التميز"
-            width={480}
-            height={180}
-            className="mx-auto h-24 w-auto object-contain brightness-0 invert"
-          />
+          <div className="flex flex-col items-center gap-2">
+            <Image
+              src="/sanad-logo.png"
+              alt="SANAD"
+              width={160}
+              height={160}
+              className="mx-auto h-16 w-auto object-contain brightness-0 invert"
+            />
+            <span className="font-brand font-brand-on-dark text-3xl">{m.landing.brandName}</span>
+          </div>
         </div>
         <nav className="py-4">
           {items.map((item) => (
