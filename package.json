@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "node ./node_modules/next/dist/bin/next dev -p 2000",
-    "build": "prisma migrate deploy && prisma db seed && next build",
+    "build": "prisma migrate deploy && next build",
+    "build:local": "prisma migrate deploy && prisma db seed && next build",
     "start": "next start -p 2000",
     "lint": "eslint",
     "postinstall": "prisma generate",

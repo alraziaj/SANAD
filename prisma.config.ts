@@ -6,10 +6,21 @@ import { config as loadEnv } from "dotenv";
 import { defineConfig } from "prisma/config";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
-loadEnv({ path: path.join(projectRoot, ".env") });
+// Never override env already set by Vercel / the shell.
+loadEnv({ path: path.join(projectRoot, ".env"), override: false });
 
-function fixUrl(url: string | undefined, fallback: string): string {
-  return (url ?? fallback).replace(/^postgres:\/\//, "postgresql://");
+function fixUrl(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  return url.replace(/^postgres:\/\//, "postgresql://");
+}
+
+const isVercel = Boolean(process.env.VERCEL);
+const databaseUrl = fixUrl(process.env.DIRECT_URL ?? process.env.DATABASE_URL);
+
+if (isVercel && !databaseUrl) {
+  throw new Error(
+    "DATABASE_URL is not set on Vercel. Add it in Project Settings → Environment Variables (use a hosted Postgres such as Neon).",
+  );
 }
 
 export default defineConfig({
@@ -21,10 +32,9 @@ export default defineConfig({
   },
   datasource: {
     // Use DIRECT_URL for migrations (bypasses pgbouncer pooler which blocks DDL statements).
-    // Falls back to DATABASE_URL, then local default.
-    url: fixUrl(
-      process.env["DIRECT_URL"] ?? process.env["DATABASE_URL"],
+    // Local fallback only when not on Vercel.
+    url:
+      databaseUrl ??
       "postgresql://postgres:postgres@127.0.0.1:5432/postgres?schema=public",
-    ),
   },
 });
