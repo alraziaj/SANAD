@@ -2,25 +2,37 @@ import { LocaleProvider } from "@/i18n/locale-context";
 import type { Locale } from "@/i18n/types";
 import { defaultLocale, locales } from "@/i18n/types";
 import type { Metadata, Viewport } from "next";
-import { Lalezar, Plus_Jakarta_Sans, Readex_Pro } from "next/font/google";
+import { Inter, Lalezar } from "next/font/google";
+import localFont from "next/font/local";
 import { cookies } from "next/headers";
 import "./globals.css";
 import { DashboardToaster } from "@/components/dashboard/dashboard-toaster";
 
-const jakartaLatin = Plus_Jakarta_Sans({
+/** Stands in for SF Pro on devices that do not have it. SF Pro itself may only be used on Apple devices. */
+const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-noto-latin",
+  variable: "--font-inter",
   display: "swap",
-  adjustFontFallback: true,
 });
 
-const readexArabic = Readex_Pro({
-  subsets: ["arabic"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-noto-arabic",
+/** IBM Plex Sans Arabic, limited to Arabic letters so Latin text falls through to SF Pro. */
+const plexArabic = localFont({
+  src: [
+    { path: "./fonts/plex-arabic-400.woff2", weight: "400" },
+    { path: "./fonts/plex-arabic-500.woff2", weight: "500" },
+    { path: "./fonts/plex-arabic-600.woff2", weight: "600" },
+    { path: "./fonts/plex-arabic-700.woff2", weight: "700" },
+  ],
+  variable: "--font-plex-arabic",
   display: "swap",
-  adjustFontFallback: true,
+  adjustFontFallback: false,
+  declarations: [
+    {
+      prop: "unicode-range",
+      value:
+        "U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC",
+    },
+  ],
 });
 
 const lalezar = Lalezar({
@@ -93,7 +105,7 @@ export default async function RootLayout({
     <html
       lang={locale}
       dir={rtl ? "rtl" : "ltr"}
-      className={`${jakartaLatin.variable} ${readexArabic.variable} ${lalezar.variable} h-full antialiased`}
+      className={`${inter.variable} ${plexArabic.variable} ${lalezar.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <body className="flex min-h-full flex-col font-sans">

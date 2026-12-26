@@ -53,9 +53,9 @@
   --color-sanad-teal: var(--sanad-teal);
   --color-ikea-blue: var(--ikea-blue);
   --color-ikea-yellow: var(--ikea-yellow);
-  --font-sans: var(--font-noto-arabic), var(--font-noto-latin), ui-sans-serif, system-ui, sans-serif;
-  --font-english: var(--font-noto-latin), var(--font-noto-arabic), ui-sans-serif, system-ui, sans-serif;
-  --font-brand: var(--font-lalezar), var(--font-noto-arabic), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-content);
+  --font-english: var(--font-content);
+  --font-brand: var(--font-lalezar), var(--font-plex-arabic), ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
@@ -83,10 +83,9 @@ h1, h2, h3, h4, h5, h6 {
   line-height: 1.15;
 }
 
-/* Apple-like system font stacks (best-effort; uses SF on Apple devices) */
-:root {
-  --font-system-en: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, Arial, system-ui, sans-serif;
-  --font-system-ar: -apple-system, BlinkMacSystemFont, "SF Arabic", "SF Pro Text", "Segoe UI", Tahoma, Arial, system-ui, sans-serif;
+/* Content type: Arabic letters in IBM Plex Sans Arabic, everything else in SF Pro (Inter where a device has no SF Pro) */
+html {
+  --font-content: var(--font-plex-arabic), -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", var(--font-inter), "Segoe UI", Roboto, Arial, sans-serif;
 }
 
 html[dir="rtl"] body,
@@ -99,25 +98,14 @@ html[dir="rtl"] h6 {
   letter-spacing: 0;
 }
 
-html[dir="rtl"] body {
-  font-family: var(--font-system-ar), var(--font-noto-arabic), var(--font-noto-latin), ui-sans-serif, system-ui, sans-serif;
-}
-
-html[dir="ltr"] body {
-  font-family: var(--font-system-en), var(--font-noto-latin), var(--font-noto-arabic), ui-sans-serif, system-ui, sans-serif;
-}
-
+body,
 .font-english {
-  font-family: var(--font-system-en), var(--font-noto-latin), var(--font-noto-arabic), ui-sans-serif, sans-serif;
-}
-
-html[dir="ltr"] .font-english {
-  font-family: var(--font-system-en), var(--font-noto-latin), var(--font-noto-arabic), ui-sans-serif, sans-serif;
+  font-family: var(--font-content);
 }
 
 /* Brand wordmark only — SANAD / سند (red on light; white on dark surfaces) */
 .font-brand {
-  font-family: var(--font-lalezar), var(--font-noto-arabic), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-lalezar), var(--font-plex-arabic), ui-sans-serif, system-ui, sans-serif;
   letter-spacing: 0.02em;
   font-weight: 400;
   color: #f21b3f;
